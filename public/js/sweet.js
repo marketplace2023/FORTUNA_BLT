@@ -7,7 +7,6 @@ const atlas = { S: 0, M: 1, H1: 2, H2: 3, H3: 4, H4: 5, L1: 6, L2: 7, L3: 8, L4:
 let accumulated = 0;
 let visibleBonbons = [];
 let phase = 'idle';
-let cascade = 0;
 
 export function tile(sym, def = {}) {
   const mult = /^M\d+$/.test(sym);
@@ -21,9 +20,9 @@ export function tile(sym, def = {}) {
 }
 const reels = createReelPresentation({ tile, prefix: 'sweet', symbols: ['H1', 'H2', 'H3', 'H4', 'L1', 'L2', 'L3', 'L4', 'L5', 'S'], speed: 450 });
 export const { stopReel, dispose, resize } = reels;
-export function roundStart() { accumulated = 0; visibleBonbons = []; phase = 'idle'; cascade = 0; }
+export function roundStart() { accumulated = 0; visibleBonbons = []; phase = 'idle'; }
 export async function rollOut(state, board, timing) {
-  visibleBonbons = []; phase = 'idle'; cascade = 0;
+  visibleBonbons = []; phase = 'idle';
   refresh(state);
   return reels.rollOut(state, board, timing);
 }
@@ -33,19 +32,17 @@ export function banner(kind, data, info, state) {
   const active = state.free;
   const bank = active ? accumulated : 0;
   const box = el('div', { class: `sweet-bank${active ? ' active' : ''}`, 'data-mult': bank, 'data-mode': active ? 'free' : 'base', 'data-phase': phase });
-  const title = active ? 'LA RECETA DEL BONUS' : '8+ IGUALES EN CUALQUIER POSICIÓN';
-  const detail = !active ? 'Bombones multiplicadores solo en giros gratis' : phase === 'collecting' ? 'Los bombones se suman antes de multiplicar' : cascade ? `Caída ${cascade} · el acumulador se conserva` : 'El acumulador se conserva entre giros gratis';
-  const text = el('div', { class: 'sweet-bank-text' }, el('strong', {}, title), el('span', {}, detail));
   if (active && visibleBonbons.length) {
-    const chips = el('div', { class: 'sweet-values', 'aria-label': 'Bombones visibles' });
+    const chips = el('div', { class: 'sweet-values', role: 'group', 'aria-label': 'Bombones visibles' });
     visibleBonbons.forEach((v, i) => { if (i) chips.append(el('small', {}, '+')); chips.append(el('span', {}, `×${v}`)); });
-    text.append(chips);
+    box.append(chips);
   }
-  box.append(text, el('div', { class: `sweet-total${String(bank).length > 3 ? ' wide' : ''}`, 'aria-label': active ? `Multiplicador ${bank ? 'por ' + bank : 'sin activar'}` : 'Acumulador disponible en giros gratis' }, el('span', {}, active ? bank ? `×${bank}` : '—' : 'BONUS')));
+  const value = active ? bank ? `×${bank}` : '—' : 'BONUS';
+  const label = active ? `Multiplicador acumulado ${bank ? 'por ' + bank : 'sin activar'}` : 'Acumulador disponible en giros gratis';
+  box.append(el('div', { class: `sweet-total${String(bank).length > 3 ? ' wide' : ''}`, role: 'img', 'aria-label': label }, el('span', {}, value)));
   return box;
 }
 export function tumbleFrame(frame, state) {
-  cascade = frame.step;
   visibleBonbons = frame.grid.flat().filter(s => /^M\d+$/.test(s)).map(s => Number(s.slice(1)));
   phase = 'tumbling'; refresh(state);
 }
@@ -68,7 +65,7 @@ export async function collectMultipliers(spin, state, { anim, wait, T }) {
   await wait(T(180));
 }
 export function freeState() {
-  accumulated = 0; visibleBonbons = []; phase = 'idle'; cascade = 0;
+  accumulated = 0; visibleBonbons = []; phase = 'idle';
 }
 export function glyph(g, info) {
   const entry = Object.entries(info.symbols).find(([, d]) => d.g === g);
