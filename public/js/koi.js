@@ -9,7 +9,7 @@ export function tile(sym, def = {}) {
     const i = atlas[sym] ?? 7;
     t.append(el('span', { class: 'koi-symbol', 'data-symbol': sym, style: { backgroundPosition: `${(i % 3) * 50}% ${Math.floor(i / 3) * 50}%` }, 'aria-hidden': 'true' }));
   }
-  if (sym === 'W') t.append(el('span', { class: 'lab' }, 'WILD'));
+  if (sym === 'W') t.append(el('span', { class: 'lab', 'aria-hidden': 'true' }, 'COMODÍN'));
   return t;
 }
 
@@ -18,14 +18,14 @@ export async function rollOut(state, board, timing) {
   dispose();
   state.cells.flat().forEach(n => { n.style.visibility = 'hidden'; });
   for (let c = 0; c < state.info.cols; c++) {
-    const window = el('div', { class: 'koi-reel-window', style: { left: `calc(${c} * var(--reel-width))` }, 'aria-hidden': 'true' });
+    const reelWindow = el('div', { class: 'koi-reel-window', style: { left: `calc(${c} * var(--reel-width))` }, 'aria-hidden': 'true' });
     const belt = el('div', { class: 'koi-reel-belt' });
     // Cosmetic animation only. The server's grid is never derived from this belt.
     const beltRows = symbols.length + state.info.rows;
     for (let r = 0; r < beltRows; r++) belt.append(el('div', { class: 'koi-reel-symbol' }, tile(symbols[(r + c * 2) % symbols.length])));
-    window.append(belt); board.append(window);
+    reelWindow.append(belt); board.append(reelWindow);
     const animation = belt.animate([{ transform: `translateY(${-100 * symbols.length / beltRows}%)` }, { transform: 'translateY(0)' }], { duration: timing(440), iterations: Infinity, easing: 'linear' });
-    reels.push({ window, animation });
+    reels.push({ window: reelWindow, animation });
   }
   await new Promise(resolve => setTimeout(resolve, timing(420)));
 }
@@ -40,9 +40,9 @@ export function banner(kind, data, info) {
   const feature = kind === 'respin';
   document.querySelector('#machine').classList.toggle('koi-feature', feature);
   document.querySelector('#machine').classList.toggle('koi-full', kind === 'full');
-  if (feature) return el('div', { class: 'koi-status' }, el('strong', {}, 'Respin de la fortuna'), el('span', {}, data.n ? `Giro ${data.n} · los símbolos se quedan` : 'Lo que cae, se queda'));
-  if (kind === 'full') return el('div', { class: 'koi-status' }, el('strong', {}, `Fortuna completa · ×${info.fullScreenMult}`), el('span', {}, 'Tu premio se multiplica'));
-  return el('div', { class: 'koi-status' }, el('strong', {}, `${info.lines.length} líneas de fortuna`), el('span', {}, `Pantalla llena ×${info.fullScreenMult}`));
+  if (feature) return el('div', { class: 'koi-status' }, el('strong', {}, 'Respin de la suerte'), el('span', {}, data.n ? `Giro ${data.n}` : 'Símbolos retenidos'));
+  if (kind === 'full') return el('div', { class: 'koi-status' }, el('strong', {}, `Pantalla llena · ×${info.fullScreenMult}`));
+  return el('div', { class: 'koi-status' }, el('strong', {}, `${info.lines.length} líneas fijas`), el('span', {}, `Pantalla llena ×${info.fullScreenMult}`));
 }
 
 export function glyph(g, info) {

@@ -61,6 +61,11 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   page.on('response', r => { if (r.status() >= 400 && /\/assets\/(koi|neon|dragon|pharaoh|catrina|ocean|samurai|jaguar|sweet|panda)\//.test(r.url())) errors.push(`Asset ${r.status()}: ${r.url()}`); });
   await page.goto(`${origin}/play/${gameId}`);
+  if (gameId === 'koi-dorado') {
+    assert.equal(await page.locator('#title').count(), 0);
+    await page.locator('.gate').waitFor();
+    assert.equal(await page.locator('.gate .ov-title').count(), 0);
+  }
   await page.getByRole('button', { name: 'Jugar demo', exact: true }).click();
   await page.waitForSelector('#overlay[hidden]', { state: 'attached' });
   await page.waitForFunction(() => document.querySelector('#balVal').textContent === '2000,00' || /2\D000,00/.test(document.querySelector('#balVal').textContent));
@@ -84,20 +89,27 @@ try {
     assert(geometry.board.right <= geometry.wrap.right + 1, `Board clipped at ${width}`);
     assert(geometry.board.bottom <= geometry.wrap.bottom + 1, `Board height clipped at ${width}`);
     assert(geometry.spin.bottom <= geometry.machine.bottom, `Spin clipped at ${width}`);
-    if (height >= 540) assert(geometry.machine.bottom <= height + 1, `Machine clipped at ${width}`);
+    if (height >= 540) assert(geometry.machine.bottom <= height + 1, `Machine ends at ${geometry.machine.bottom}px in ${width}×${height}`);
     if (gameId === 'koi-dorado') {
-      const { board, spin } = geometry;
-      const minBoardWidth = width >= 1024 ? Math.min(width * 0.8, 1600) : width * (width <= 420 ? 0.84 : 0.55);
-      const minHeightShare = width >= 1000 ? 0.53 : 0.38;
+      const { board, machine, spin } = geometry;
+      assert(Math.abs(machine.x) < 1 && Math.abs(machine.y) < 1
+        && Math.abs(machine.right - width) < 1 && Math.abs(machine.bottom - height) < 1,
+        `Koi cabinet must fill the viewport at ${width}×${height}`);
       assert(Math.abs(board.x + board.width / 2 - width / 2) < 2, `Koi reels must stay centered at ${width}×${height}`);
-      assert(board.width >= minBoardWidth && board.height >= height * minHeightShare, `Koi reels (${board.width}×${board.height}) must dominate the layout at ${width}×${height}`);
+      assert(board.width >= width * 0.87 && board.height >= height * 0.3, `Koi reels (${board.width}×${board.height}) must dominate the layout at ${width}×${height}`);
       assert(spin.y > board.bottom && spin.bottom <= height, `Koi controls must fit below the reels at ${width}×${height}`);
-      const controlsFit = await page.locator('#turboBtn').evaluate(button => {
-        const auto = button.previousElementSibling;
-        const row = button.parentElement;
-        return auto.id === 'autoBtn' && auto.offsetTop === button.offsetTop && row.scrollWidth <= row.clientWidth;
+      const footer = await page.locator('.koi-service').boundingBox();
+      assert(footer.y >= spin.bottom && footer.y + footer.height <= height,
+        `Lobby and sound must remain below the cabinet keys at ${width}×${height}`);
+      const controlsFit = await page.locator('.m-controls').evaluate(deck => {
+        const { left, right, top, bottom } = deck.getBoundingClientRect();
+        return [...deck.querySelectorAll('button')].every(button => {
+          const key = button.getBoundingClientRect();
+          return key.width >= 44 && key.height >= 44
+            && key.left >= left && key.right <= right && key.top >= top && key.bottom <= bottom;
+        });
       });
-      assert(controlsFit, `Turbo must fit alongside Auto at ${width}×${height}`);
+      assert(controlsFit, `All six cabinet keys must fit at ${width}×${height}`);
     }
     if (jaguar) {
       const stairs = await page.locator('.jaguar-stair').evaluateAll(nodes => nodes.map(n => ({ height: n.getBoundingClientRect().height, bottom: n.getBoundingClientRect().bottom })));
@@ -108,6 +120,18 @@ try {
     await page.screenshot({ path: path.join(output, `${width}x${height}.png`), fullPage: true });
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  if (gameId === 'koi-dorado') {
+    const meterReady = await page.evaluate(async () => (await document.fonts.load('20px "Koi Meter"')).length === 1);
+    assert(meterReady, 'Cabinet meters must load the segmented font');
+    const bet = page.locator('#betVal');
+    const initialBet = await bet.textContent();
+    const up = page.getByRole('button', { name: 'Subir apuesta' });
+    const down = page.getByRole('button', { name: 'Bajar apuesta' });
+    await up.click();
+    assert.notEqual(await bet.textContent(), initialBet);
+    await down.click();
+    assert.equal(await bet.textContent(), initialBet);
+  }
   await page.getByRole('button', { name: 'Pagos, reglas e historial' }).click();
   assert.equal(await page.locator('.pt-row').count(), (pharaoh || sweet) ? 11 : ways ? 10 : 7);
   if (gameId === 'koi-dorado') assert.equal(await page.locator('.pt-pays').filter({ hasText: '5 en línea' }).count(), 7);

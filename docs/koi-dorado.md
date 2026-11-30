@@ -1,8 +1,10 @@
-# Koi Dorado — primera versión de producción visual
+# Koi Dorado
 
 ## Referencia y alcance
 
-Referencia pública consultada el 26 de noviembre de 2026:
+El reglamento general de Lotería de Lara aportado para el rediseño remite la descripción de cada juego a su documentación específica. El PDF no muestra un panel de tragamonedas. La botonera del gabinete vintage toma como base los controles existentes de Koi Dorado.
+
+Referencias públicas de la versión original, consultadas el 26 de noviembre de 2026:
 
 - [Fortune Tiger, ficha oficial](https://www.pgsoft.com/en/games/110/).
 - [Descripción oficial de reglas y presentación](https://www.pgsoft.com/en/news/88/).
@@ -16,10 +18,10 @@ Koi Dorado usa cinco rodillos de tres filas. Las cinco líneas fijas recorren lo
 
 ## Implementación
 
-- `/play/koi-dorado` sirve `public/koi.html`; las otras nueve rutas siguen usando `public/play.html`.
+- `/play/koi-dorado` sirve `public/koi.html`.
 - `public/js/koi.js` proporciona símbolos, rodillos cosméticos y estados propios. Sus secuencias visuales no deciden resultados.
 - `public/js/game.js` conserva el contrato de la API y la reproducción de los frames del servidor. Se añadió reconciliación de saldo tras una respuesta perdida y protección de teclado contra repetición o activación sobre controles enfocados.
-- `public/css/koi.css` centra los cinco rodillos en un gabinete de tragamonedas con los medidores y los controles debajo. La orientación vertical usa el arte original. La horizontal usa el estanque panorámico y, con poca altura, reúne los medidores y los controles en una fila.
+- `public/css/koi.css` expande el gabinete hasta los bordes del área visible. Los rodillos ocupan la parte superior y la ilustración de los koi enmarca los controles de lobby y sonido debajo de la consola. Con poco ancho la botonera ocupa dos filas. En horizontal con poca altura los medidores y la botonera comparten una fila.
 - `public/js/sound.js` añade timbres de cuerda y campana para Koi. Los demás juegos conservan sus sonidos.
 - La tarjeta de Koi en el lobby usa la ilustración nueva.
 
@@ -33,13 +35,28 @@ Se comprueban 320×568, 390×844, 768×1024, 844×390, 1024×768, 1366×768 y 19
 
 Las capturas de inspección se guardan en `output/koi-qa/`. Las pruebas de interfaz no equivalen a calibración ni certificación matemática.
 
-## Arte y prompts
+## Arte del gabinete vintage
 
-Generado con la herramienta integrada `image_gen`, sin API ni recursos de terceros. Archivos usados por el proyecto:
+Se usó la herramienta integrada ImageGen para la marquesina y los símbolos. El gabinete también usa `public/assets/koi/meter.woff2`, una fuente de siete segmentos creada para sus medidores.
+
+- `public/assets/koi/marquee.webp` contiene la ilustración panorámica de dos koi.
+- `public/assets/koi/reel-symbols.webp` contiene los siete símbolos jugables sobre transparencia.
+
+Prompt de la marquesina
+
+> Use case: illustration-story. Asset type: original panoramic backlit marquee art for the vintage Koi Dorado slot cabinet. Two gilded koi swimming in opposite arcs in a deep petrol-green pond, the larger fish on the right and the smaller fish on the left, with ivory foam ripples, a few lotus flowers and engraved waves. Keep the middle third calm, nearly black teal for a separate live title. Fish and flowers should sit within the middle horizontal third of the canvas vertically, because the art will be cropped to a very wide and shallow strip. Flat mid-century reverse-painted glass and Japanese woodblock print inspired art, clean flowing contours, muted jade and vermilion, burnished ochre gold, subtle aged lithographic grain. No text, numbers, frame, machine, interface, logos or watermark.
+
+Prompt del atlas, con el atlas original como referencia
+
+> Use case: style-transfer. Asset type: sprite atlas for an original vintage mechanical slot machine. Repaint the supplied reference atlas as flat 1950s Japanese-inspired commercial lithography printed on antique reel strips, with strong dark ink contours, chunky shapes, muted warm gold, vermilion and jade, and subtle halftone shading. Preserve the exact 3 by 3 ordering and subjects: row one golden koi, red envelope, vermilion lantern; row two gold pouch, orange fruit, jade bamboo; row three pink lotus, pearl nestled in leaves, ancient gold coin. Each symbol must be a single isolated object, centered in one of nine EXACTLY equal square grid cells, with empty gutters and at least 10 percent transparent padding inside all four edges of each cell. Keep every symbol fully within its own cell. Square canvas, transparent background, no paper field or grid dividers, no text or labels, no external cast shadows, no extra symbols.
+
+## Arte y prompts de la versión original
+
+Generado con la herramienta integrada `image_gen`, sin API ni recursos de terceros. Archivos de la versión original:
 
 - `public/assets/koi/scene.png`: escena ilustrada, 1024×1536.
 - `public/assets/koi/scene-arcade.webp`: escena panorámica para el gabinete horizontal, 1672×941.
-- `public/assets/koi/symbols.png`: atlas transparente de nueve símbolos; los primeros siete se usan en el tablero y tabla de pagos. Los dos restantes quedan reservados.
+- `public/assets/koi/symbols.png`: atlas transparente original de nueve símbolos y referencia para el atlas vintage.
 
 Prompt de escena (`transparent_background: false`):
 
