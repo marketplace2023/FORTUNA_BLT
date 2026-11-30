@@ -12,11 +12,9 @@
 }
 .dragon-game .stage { background: linear-gradient(#16261c55, #0d211ed9), url('/assets/dragon/sanctuary.png') center / cover; }
 .dragon-game .stage::before { display: none; }
-.dragon-ladder-wrap { display: grid; justify-items: center; gap: 8px; width: 100%; }
-.dragon-ladder-label { font: 500 7px var(--ui); letter-spacing: .14em; color: #d2d6ba; text-align: center; }
-.dragon-ladder { display: flex; width: min(100%, 370px); justify-content: center; gap: 7px; }
-.dragon-rung { position: relative; flex: 1; max-width: 63px; text-align: center; padding: 5px 4px; border: 1px solid #8c9e7755; border-radius: 3px; background: linear-gradient(#354e3a99, #1b3329cc); font: 500 24px/1 Georgia, serif; color: #bbc6aa; transition: background .3s, color .3s, transform .3s; }
-.dragon-rung small { font-size: 13px; margin-right: 1px; }
+.dragon-ladder { display: flex; width: min(100%, 310px); justify-content: center; gap: 6px; }
+.dragon-rung { position: relative; flex: 1; max-width: 52px; text-align: center; padding: 4px 3px; border: 1px solid #8c9e7755; border-radius: 3px; background: linear-gradient(#354e3a99, #1b3329cc); font: 500 20px/1 Georgia, serif; color: #bbc6aa; transition: background .3s, color .3s, transform .3s; }
+.dragon-rung small { font-size: 11px; margin-right: 1px; }
 .dragon-rung.on { color: #433b23; border-color: #fff5ce; background: linear-gradient(#fcf3d2, #c7b479); box-shadow: 0 0 15px #eadba433; transform: translateY(-2px); }
 .dragon-rung.passed { color: #d7c798; border-color: #c0a96677; }
 .dragon-game .dragon-tile { background: transparent; border-radius: 3px; box-shadow: none; }
@@ -65,7 +63,6 @@
 .dragon-game .free .board { box-shadow: 0 0 0 2px #8d753a, 0 0 0 4px #f4d99c, 0 0 0 7px #687346, 0 0 0 9px #d0af68, 0 0 35px #e1bd6833; }
 
 @media (max-height: 540px) and (orientation: landscape) {
-  .dragon-ladder-wrap { gap: 4px; }
   .dragon-rung { font-size: 16px; padding: 3px 2px; }
 }
 @media (prefers-reduced-motion: reduce) { .dragon-game *, .dragon-game *::after { animation: none !important; transition: none !important; } .dragon-reel-belt { filter: none; } }

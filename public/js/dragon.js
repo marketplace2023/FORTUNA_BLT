@@ -49,10 +49,9 @@ export function banner(kind, data, info, state) {
   const changed = mult !== lastMult;
   if (changed && state.busy && mult > lastMult) Sound.rise(mult);
   lastMult = mult;
-  const box = el('div', { class: 'dragon-ladder-wrap' });
-  box.append(el('span', { class: 'dragon-ladder-label' }, state.free ? 'PODER DEL DRAGÓN · GIROS GRATIS' : 'CADA CASCADA AUMENTA EL MULTIPLICADOR'));
-  box.append(el('div', { class: 'dragon-ladder', 'aria-label': `Multiplicador actual por ${mult}` }, ladder.map((m, i) => el('span', { class: `dragon-rung${i === step ? ' on' : ''}${i < step ? ' passed' : ''}`, 'aria-current': i === step ? 'step' : null }, el('small', {}, '×'), String(m)))));
-  return box;
+  const label = state.free ? 'Multiplicador de giros gratis' : 'Multiplicador actual';
+  return el('div', { class: 'dragon-ladder', role: 'group', 'aria-label': `${label} por ${mult}` },
+    ladder.map((m, i) => el('span', { class: `dragon-rung${i === step ? ' on' : ''}${i < step ? ' passed' : ''}`, 'aria-current': i === step ? 'step' : null }, el('small', {}, '×'), String(m))));
 }
 export function freeState(active) {
 }
