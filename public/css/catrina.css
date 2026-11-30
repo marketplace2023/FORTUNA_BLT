@@ -12,12 +12,10 @@
 }
 .catrina-game .stage { background: linear-gradient(#29172866, #211421dd), url('/assets/catrina/plaza.png') center / cover; }
 .catrina-game .stage::before { display: none; }
-.catrina-procession { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; height: 100%; }
-.catrina-procession-label { color: #dcbda9; font: 500 7px var(--ui); letter-spacing: .16em; text-align: center; }
-.catrina-candles { display: flex; align-items: center; justify-content: center; gap: 5px; width: min(100%, 430px); flex: 1; }
-.catrina-candle { display: flex; flex: 1; max-width: 69px; flex-direction: column; align-items: center; gap: 1px; padding: 1px 3px 4px; border-bottom: 1px solid #cf936344; border-radius: 50% 50% 3px 3px; transition: background .3s, transform .3s; }
-.candle-art { display: block; width: clamp(25px, 8.5vw, 44px); aspect-ratio: 44 / 47; background: url('/assets/catrina/symbols.png') 33.333333% 0 / 400% 300%; filter: brightness(.55) saturate(.6); transition: filter .3s; }
-.catrina-candle strong { font: 500 15px Georgia, serif; color: #bc9e95; }
+.catrina-procession { display: flex; align-items: center; justify-content: center; gap: 4px; width: min(100%, 320px); }
+.catrina-candle { display: flex; flex: 1; min-width: 0; max-width: 49px; flex-direction: column; align-items: center; gap: 1px; padding: 1px 2px 2px; border-bottom: 1px solid #cf936344; border-radius: 50% 50% 3px 3px; transition: background .3s, transform .3s; }
+.candle-art { display: block; width: clamp(19px, 6.5vw, 30px); aspect-ratio: 44 / 47; background: url('/assets/catrina/symbols.png') 33.333333% 0 / 400% 300%; filter: brightness(.55) saturate(.6); transition: filter .3s; }
+.catrina-candle strong { font: 500 13px/1 Georgia, serif; color: #bc9e95; }
 .catrina-candle.passed .candle-art { filter: brightness(.9) saturate(.8); }
 .catrina-candle.on { background: radial-gradient(ellipse at 50% 70%, #d4903544, transparent 75%); border-bottom-color: #ffcf87; transform: translateY(-2px); }
 .catrina-candle.on .candle-art { filter: brightness(1.25) drop-shadow(0 0 6px #eb993777); }
@@ -66,7 +64,7 @@
 .catrina-game .free .board { box-shadow: 0 0 0 2px #88613e, 0 0 0 4px #ffe0a0, 0 0 0 7px #7f4c4b, 0 0 0 9px #c69359, 0 0 35px #e1ae5d44; }
 
 @media (max-height: 540px) and (orientation: landscape) {
-  .candle-art { width: 30px; }
+  .candle-art { width: 22px; }
   .catrina-candle strong { font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .catrina-game *, .catrina-game *::after { animation: none !important; transition: none !important; } .catrina-reel-belt { filter: none; } }

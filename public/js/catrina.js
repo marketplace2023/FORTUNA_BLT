@@ -23,10 +23,11 @@ export function banner(kind, data, info, state) {
   const mult = ladder[step];
   if (state.busy && mult > lastMult) Sound.catrinaRise(mult);
   lastMult = mult;
-  const box = el('div', { class: 'catrina-procession', 'data-mult': mult, 'data-mode': state.free ? 'free' : 'base' });
-  box.append(el('span', { class: 'catrina-procession-label' }, state.free ? 'LA VELADA · HASTA ×64' : 'CADA CASCADA · EL DOBLE'));
-  box.append(el('div', { class: 'catrina-candles', 'aria-label': `Multiplicador actual por ${mult}` }, ladder.map((m, i) => el('span', { class: `catrina-candle${i === step ? ' on' : ''}${i < step ? ' passed' : ''}`, 'aria-current': i === step ? 'step' : null }, el('span', { class: 'candle-art', 'aria-hidden': 'true' }), el('strong', {}, `×${m}`)))));
-  return box;
+  const label = state.free ? 'Multiplicador de giros gratis' : 'Multiplicador actual';
+  return el('div', {
+    class: 'catrina-procession', role: 'group', 'aria-label': `${label} por ${mult}`,
+    'data-mult': mult, 'data-mode': state.free ? 'free' : 'base',
+  }, ladder.map((m, i) => el('span', { class: `catrina-candle${i === step ? ' on' : ''}${i < step ? ' passed' : ''}`, 'aria-current': i === step ? 'step' : null }, el('span', { class: 'candle-art', 'aria-hidden': 'true' }), el('strong', {}, `×${m}`))));
 }
 export function glyph(g, info) {
   const entry = Object.entries(info.symbols).find(([, d]) => d.g === g);
