@@ -24,14 +24,15 @@ export function banner(kind, data, info, state) {
   const mult = ladder[step];
   if (state.busy && state.free === wasFree && rawStep > lastStep) Sound.jaguarStep(step);
   lastStep = rawStep; wasFree = state.free;
-  const box = el('div', { class: 'jaguar-ascent', 'data-step': rawStep, 'data-mult': mult, 'data-mode': state.free ? 'free' : 'base' });
-  box.append(el('span', { class: 'jaguar-ascent-label' }, state.free ? 'EL TEMPLO DESPIERTA · +2 POR CASCADA' : 'LA ESCALINATA DEL JAGUAR · +1 POR CASCADA'));
-  box.append(el('div', { class: 'jaguar-stairs', 'aria-label': `Escalón ${step + 1}, multiplicador por ${mult}` }, ladder.map((m, i) => {
+  const label = state.free ? 'Multiplicador de giros gratis' : 'Multiplicador actual';
+  return el('div', {
+    class: 'jaguar-ascent', role: 'group', 'aria-label': `${label} por ${mult}, escalón ${step + 1}`,
+    'data-step': rawStep, 'data-mult': mult, 'data-mode': state.free ? 'free' : 'base',
+  }, ladder.map((m, i) => {
     const stair = el('span', { class: `jaguar-stair${i === step ? ' on' : ''}${i < step ? ' passed' : ''}`, 'data-step': i, 'aria-current': i === step ? 'step' : null }, el('strong', {}, `×${m}`));
     stair.style.setProperty('--level', String(i));
     return stair;
-  })));
-  return box;
+  }));
 }
 export function freeState(active) {
   lastStep = 0; wasFree = active;
