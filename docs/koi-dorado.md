@@ -21,7 +21,7 @@ Koi Dorado usa cinco rodillos de tres filas. Las cinco líneas fijas recorren lo
 - `/play/koi-dorado` sirve `public/koi.html`.
 - `public/js/koi.js` proporciona símbolos, rodillos cosméticos y estados propios. Sus secuencias visuales no deciden resultados.
 - `public/js/game.js` conserva el contrato de la API y la reproducción de los frames del servidor. Se añadió reconciliación de saldo tras una respuesta perdida y protección de teclado contra repetición o activación sobre controles enfocados.
-- `public/css/koi.css` expande el gabinete hasta los bordes del área visible. Los rodillos ocupan la parte superior y la ilustración de los koi enmarca los controles de lobby y sonido debajo de la consola. Con poco ancho la botonera ocupa dos filas. En horizontal con poca altura los medidores y la botonera comparten una fila.
+- `public/css/slot-cabinet.css` define el gabinete que comparten las tragamonedas, con rodillos arriba y controles de lobby y sonido debajo de la consola. Con poco ancho la botonera ocupa dos filas. En horizontal con poca altura los medidores y la botonera comparten una fila. `public/css/koi.css` aporta la ilustración y los efectos propios de Koi.
 - `public/js/sound.js` añade timbres de cuerda y campana para Koi. Los demás juegos conservan sus sonidos.
 - La tarjeta de Koi en el lobby usa la ilustración nueva.
 

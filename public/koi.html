@@ -9,19 +9,20 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/koi/reel-symbols.webp" as="image">
   <link rel="stylesheet" href="/css/game.css">
+  <link rel="stylesheet" href="/css/slot-cabinet.css">
   <link rel="stylesheet" href="/css/koi.css">
 </head>
 <body class="koi-game">
   <main class="stage" id="stage">
     <div class="machine" id="machine">
-      <section class="koi-cabinet" aria-label="Tragamonedas">
+      <section class="slot-cabinet" aria-label="Tragamonedas">
         <section class="board-wrap" id="boardWrap" aria-label="Cinco rodillos de tres filas">
           <div class="board" id="board"><svg class="paylines" id="paylines" preserveAspectRatio="none" aria-hidden="true"></svg></div>
           <div class="float-win" id="floatWin" aria-hidden="true"></div>
           <div class="fs-counter" id="fsCounter" hidden></div>
         </section>
         <div class="m-banner" id="banner" role="status" aria-live="polite"></div>
-        <div class="koi-console">
+        <div class="slot-console">
           <div class="m-info">
             <div class="info-box"><span class="lbl">Créditos <span id="creditMode"></span></span><span class="val" id="balVal">—</span></div>
             <div class="info-box"><span class="lbl">Apuesta total</span><span class="val" id="betVal">—</span></div>
@@ -31,8 +32,8 @@
             <button class="ctl" id="menuBtn" type="button" aria-label="Pagos, reglas e historial">Pagos</button>
             <button class="ctl" id="autoBtn" type="button" aria-label="Juego automático">Auto</button>
             <button class="ctl" id="turboBtn" type="button" aria-pressed="false">Turbo</button>
-            <div class="koi-stake" role="group" aria-label="Ajustar apuesta">
-              <span class="koi-stake-label" aria-hidden="true">Apuesta</span>
+            <div class="slot-stake" role="group" aria-label="Ajustar apuesta">
+              <span class="slot-stake-label" aria-hidden="true">Apuesta</span>
               <button class="ctl bet-adjust" id="betDown" type="button" aria-label="Bajar apuesta">−</button>
               <button class="ctl bet-adjust" id="betUp" type="button" aria-label="Subir apuesta">+</button>
             </div>
@@ -43,7 +44,7 @@
           </div>
         </div>
       </section>
-      <footer class="koi-service">
+      <footer class="slot-service koi-service">
         <a class="icon-btn back" href="/" aria-label="Volver al lobby">‹ Lobby</a>
         <button class="icon-btn" id="soundBtn" type="button" aria-label="Activar o desactivar sonido" aria-pressed="true"></button>
       </footer>

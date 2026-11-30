@@ -70,7 +70,7 @@ async function init() {
   $('#turboBtn').setAttribute('aria-pressed', String(S.turbo));
 
   layout();
-  if (arcadeCabinet) new ResizeObserver(layout).observe(boardWrap);
+  new ResizeObserver(layout).observe(boardWrap);
   S.grid = idleGrid();
   renderInstant(S.grid);
   setBanner('idle');
@@ -133,8 +133,6 @@ function layout() {
   document.documentElement.style.setProperty('--cell', `${cell}px`);
   for (let c = 0; c < S.cells.length; c++) for (let r = 0; r < S.cells[c].length; r++) place(S.cells[c][r], c, r);
 }
-let rz;
-if (!arcadeCabinet) window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(layout, 80); });
 
 // ───────────────────────────── Celdas ─────────────────────────────
 function symDef(sym) {
