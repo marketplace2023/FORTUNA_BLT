@@ -113,6 +113,46 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .kv span:nth-child(even) { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
+.terminal-machines { margin-bottom: 20px; }
+.terminal-machines-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.terminal-machines-header h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.terminal-grid {
+  --terminal-gap: 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(248px, calc((100% - 3 * var(--terminal-gap)) / 4))), 1fr));
+  gap: var(--terminal-gap);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.terminal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.terminal-card-header { display: grid; justify-items: start; gap: 8px; }
+.terminal-card-header h3 { margin: 0; font-size: 19px; line-height: 1.25; overflow-wrap: anywhere; }
+.terminal-card-header .chip { display: inline-flex; align-items: center; gap: 6px; }
+.terminal-card-header .chip::before { content: ''; flex: 0 0 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.terminal-card-balance { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin: auto 0 0; }
+.terminal-card-balance dt { color: var(--mute); font-size: 12px; }
+.terminal-card-balance dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.terminal-card-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.terminal-card-actions .btn { flex: 1 1 auto; justify-content: center; text-align: center; }
+.terminal-machines .btn { min-height: 44px; }
+.terminal-machines .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.terminal-empty { margin: 0; padding: 20px; color: var(--mute); border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .terminal-machines .btn { transition: border-color .15s, filter .15s, translate .15s; }
+  .terminal-machines .btn:active { translate: 0 1px; }
+}
+
 .chart { position: relative; }
 .chart svg { display: block; width: 100%; height: 220px; overflow: visible; }
 .chart .axis text { fill: var(--mute); font-size: 11px; }

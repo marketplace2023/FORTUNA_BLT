@@ -280,7 +280,7 @@ function framesOf(res, game) {
 
 // ───────────── Terminales ─────────────
 async function terminals() {
-  const machines = el('div', { class: 'card-b flush' });
+  const machines = el('div');
   const pending = el('div', { class: 'card-b flush' });
   const recent = el('div', { class: 'card-b flush' });
   const search = el('input', { type: 'search', placeholder: 'Referencia o terminal', 'aria-label': 'Buscar retiro' });
@@ -312,10 +312,15 @@ async function terminals() {
       ] }))));
   }
 
-  function draw() {
-    machines.replaceChildren(table(['Terminal', 'Estado', 'Saldo de sesión', 'Acciones'], data.terminals.map((t) => {
+  function drawMachines() {
+    if (!data.terminals.length) {
+      machines.replaceChildren(el('p', { class: 'terminal-empty' }, 'Aún no hay terminales.'));
+      return;
+    }
+    const cards = data.terminals.map((t) => {
       const p = t.play;
-      const status = p?.status === 'active' ? 'En juego' : p ? 'Esperando PIN' : 'Disponible · bloqueada';
+      const active = p?.status === 'active';
+      const status = active ? 'En juego' : p ? 'Esperando PIN' : 'Disponible · bloqueada';
       const actions = p ? [
         p.status === 'waiting' ? action('Renovar PIN', () => formDialog('Renovar PIN', [
           el('p', {}, `El PIN anterior de ${t.name} dejará de funcionar.`),
@@ -333,13 +338,20 @@ async function terminals() {
         drawPayments();
         search.focus();
       }));
-      return { cells: [
-        el('strong', {}, t.name),
-        el('span', { class: `chip ${p?.status === 'active' ? 'good' : p ? 'warn' : 'neutral'}` }, status),
-        p ? bolivares(p.balance) : '—',
-        el('div', { class: 'row' }, actions),
-      ] };
-    })));
+      return el('li', { class: 'terminal-card' },
+        el('div', { class: 'terminal-card-header' },
+          el('h3', {}, t.name),
+          el('span', { class: `chip ${active ? 'good' : p ? 'warn' : 'neutral'}` }, status)),
+        el('dl', { class: 'terminal-card-balance' },
+          el('dt', {}, 'Saldo de sesión'),
+          el('dd', {}, p ? bolivares(p.balance) : '—')),
+        el('div', { class: 'terminal-card-actions' }, actions));
+    });
+    machines.replaceChildren(el('ul', { class: 'terminal-grid', role: 'list' }, cards));
+  }
+
+  function draw() {
+    drawMachines();
     drawPayments();
     recent.replaceChildren(table(['Referencia', 'Terminal', 'Recarga', 'Retiro', 'Estado', 'Cierre'], data.recent.map((p) => ({ cells: [
       el('a', { class: 'mono', href: `#rounds/player:${p.id}` }, p.reference), p.name, bolivares(p.initial), bolivares(p.payout),
@@ -402,7 +414,11 @@ async function terminals() {
   search.oninput = () => { if (data) drawPayments(); };
   view.replaceChildren(
     el('h1', { class: 'vt' }, 'Terminales', action('+ Crear terminal', create, 'btn primary')),
-    card('Máquinas', null, machines, action('Actualizar', () => load().catch((err) => toast(err.message, 'error')))),
+    el('section', { class: 'terminal-machines', 'aria-labelledby': 'terminal-machines-title' },
+      el('div', { class: 'terminal-machines-header' },
+        el('h2', { id: 'terminal-machines-title' }, 'Máquinas'),
+        action('Actualizar', () => load().catch((err) => toast(err.message, 'error')))),
+      machines),
     card('Retiros pendientes', 'Busca la referencia del ticket para verificar el saldo en caja.', pending, search),
     card('Sesiones liquidadas', 'Últimos 50 cierres', recent),
   );

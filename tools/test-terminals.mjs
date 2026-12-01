@@ -67,9 +67,9 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await panel.getByLabel('Nombre de la terminal').fill('VLT-05');
     await panel.getByLabel('Contraseña de la terminal').fill(password);
     await panel.getByRole('button', { name: 'Crear terminal', exact: true }).click();
-    const row = panel.locator('.card').filter({ has: panel.getByRole('heading', { name: 'Máquinas' }) })
-      .getByRole('row', { name: /VLT-05/ });
-    await row.getByText('Disponible · bloqueada').waitFor();
+    const terminalCard = panel.getByRole('region', { name: 'Máquinas' }).getByRole('listitem')
+      .filter({ has: panel.getByRole('heading', { name: 'VLT-05', exact: true }) });
+    await terminalCard.getByText('Disponible · bloqueada').waitFor();
 
     await screen.goto('/terminal');
     await screen.getByLabel('Usuario de la agencia').fill(username);
@@ -87,7 +87,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await screen.goto('/play/koi-dorado');
     assert.equal(new URL(screen.url()).pathname, '/terminal');
 
-    await row.getByRole('button', { name: 'Abrir sesión' }).click();
+    await terminalCard.getByRole('button', { name: 'Abrir sesión' }).click();
     await checkModalButton(panel.getByRole('button', { name: 'Registrar recarga y generar PIN' }));
     await panel.getByLabel('Importe recibido en Bs').fill('20000');
     await panel.getByRole('button', { name: 'Registrar recarga y generar PIN' }).click();
