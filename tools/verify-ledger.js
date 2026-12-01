@@ -31,10 +31,46 @@ const gameFor = (hash) => {
 };
 
 const bal = new Map();
+const plays = new Map();
+const occupied = new Map();
 let rounds = 0, bad = 0, balBad = 0;
+function badBalance(e, reason) {
+  balBad++;
+  console.log(`✗ #${e.seq} ${e.playerId}: ${reason}`);
+}
+
 for (const e of ledger.entries) {
   if (e.type === 'credit') bal.set(e.playerId, (bal.get(e.playerId) || 0) + e.amount);
+  if (e.type === 'play_open') {
+    if (plays.has(e.playerId) || occupied.has(e.terminalId) || !Number.isSafeInteger(e.amount) || e.amount <= 0) {
+      badBalance(e, 'apertura de sesión inválida');
+    }
+    plays.set(e.playerId, { terminalId: e.terminalId, agencyId: e.agencyId, status: 'waiting' });
+    occupied.set(e.terminalId, e.playerId);
+    bal.set(e.playerId, e.amount);
+    continue;
+  }
+  const play = plays.get(e.playerId);
+  const sameTerminal = play && play.terminalId === e.terminalId && play.agencyId === e.agencyId;
+  if (e.type === 'play_activate' || e.type === 'play_pin') {
+    if (!(sameTerminal && play.status === 'waiting')) badBalance(e, 'la sesión no estaba esperando PIN');
+    else if (e.type === 'play_activate') play.status = 'active';
+  } else if (e.type === 'play_cashout') {
+    if (!(sameTerminal && occupied.get(e.terminalId) === e.playerId && e.amount >= 0 && e.amount === bal.get(e.playerId))) {
+      badBalance(e, 'retiro inválido o distinto del saldo disponible');
+    } else {
+      play.status = e.amount > 0 ? 'pending' : 'closed';
+      occupied.delete(e.terminalId);
+      bal.set(e.playerId, 0);
+    }
+  } else if (e.type === 'play_paid') {
+    if (!(sameTerminal && play.status === 'pending')) badBalance(e, 'pago sin retiro pendiente');
+    else play.status = 'paid';
+  }
   if (e.type !== 'round') continue;
+  if ((play || e.terminalId) && !(sameTerminal && play.status === 'active' && bal.get(e.playerId) >= e.bet)) {
+    badBalance(e, 'ronda sin sesión activa o con saldo insuficiente');
+  }
   rounds++;
   const g = gameFor(e.cfg);
   if (!g || g.configHash !== e.cfg) { bad++; console.log(`✗ ${e.roundId}: versión de matemática ${e.cfg.slice(0, 12)} no archivada`); continue; }

@@ -118,8 +118,8 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .sheet-head h2 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 24px; color: var(--accent); }
 .sheet-head form { margin: 0; }
 .x { width: 36px; height: 36px; border-radius: 10px; background: rgba(255, 255, 255, .08); font-size: 16px; }
-.sheet-tabs { display: flex; gap: 6px; padding: 6px 18px 10px; }
-.stab { flex: 1; padding: 9px 6px; border-radius: 12px; font-weight: 900; font-size: 13px; background: rgba(255, 255, 255, .06); color: rgba(255, 255, 255, .7); }
+.sheet-tabs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; padding: 6px 18px 10px; }
+.stab { padding: 9px 10px; border-radius: 12px; font-weight: 900; font-size: 13px; background: rgba(255, 255, 255, .06); color: rgba(255, 255, 255, .7); }
 .stab.on { background: var(--accent); color: #3a2200; }
 .sheet-body { padding: 4px 18px 22px; overflow: auto; max-height: calc(86dvh - 120px); }
 .pt-row { display: grid; grid-template-columns: 56px 1fr auto; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, .06); }
@@ -135,12 +135,13 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .hist th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; opacity: .6; padding: 6px 4px; }
 .hist td { padding: 8px 4px; border-top: 1px solid rgba(255, 255, 255, .06); font-weight: 700; }
 .hist .w { color: #6ff0b4; }
+.hist td:has(.vbtn) { text-align: right; }
 .vbtn { padding: 4px 8px; border-radius: 8px; font-size: 12px; font-weight: 900; background: rgba(255, 255, 255, .08); }
 .verify-box { margin: 10px 0; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, .05); font-size: 13px; line-height: 1.5; }
 .verify-box.ok { box-shadow: inset 0 0 0 2px #4fe0a0; }
 .verify-box.bad { box-shadow: inset 0 0 0 2px #ff5d73; }
-.auto-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 8px 18px; }
-.auto-grid button { padding: 16px 0; border-radius: 14px; font-family: var(--display); font-size: 24px; background: rgba(255, 255, 255, .08); }
+.auto-grid { display: grid; grid-template-columns: repeat(3, max-content); justify-content: end; gap: 8px; padding: 8px 18px; }
+.auto-grid button { padding: 12px; border-radius: 14px; font-family: var(--display); font-size: 24px; background: rgba(255, 255, 255, .08); }
 .auto-grid button:hover { background: var(--accent); color: #3a2200; }
 .check { display: flex; gap: 10px; align-items: center; padding: 10px 18px 20px; font-weight: 700; font-size: 14px; }
 

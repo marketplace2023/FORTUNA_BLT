@@ -1,9 +1,10 @@
 import { api, money, el, toast } from './api.js';
+import { initTerminal } from './terminal.js';
 
 let me = null;
 let games = [];
 let filter = 'all';
-let mode = 'login';
+const terminalPage = /^\/terminal\/?$/.test(location.pathname);
 const illustratedCovers = {
   'hipodromo-royale': { className: 'racing-card', background: "linear-gradient(0deg, #132d20, transparent 80%), url('/assets/racing/grounds.png') center / cover" },
   'panda-zen': { className: 'panda-card', background: "linear-gradient(0deg, #1c382b, transparent 75%), url('/assets/panda/garden.png') left top / cover" },
@@ -22,6 +23,16 @@ const $ = (s) => document.querySelector(s);
 const dlg = $('#authDlg');
 
 async function init() {
+  if (terminalPage) {
+    document.body.classList.add('terminal-mode');
+    $('.brand').href = '/terminal';
+    await initTerminal(async () => {
+      games = await api('/api/games');
+      renderGrid();
+    });
+    return;
+  }
+  for (const selector of ['.hero', '#juegos', '.trust', '.foot']) $(selector).hidden = false;
   const [site, user, list] = await Promise.all([api('/api/site'), api('/api/me'), api('/api/games')]);
   document.querySelectorAll('[data-site]').forEach((n) => (n.textContent = site.name));
   document.title = site.name;
@@ -29,25 +40,24 @@ async function init() {
   games = list;
   renderAccount();
   renderGrid();
-  if (new URLSearchParams(location.search).has('login')) openAuth('login');
+  if (new URLSearchParams(location.search).has('login')) openAuth();
 }
 
 function renderAccount() {
   const box = $('#account');
   box.replaceChildren();
-  if (me) {
+  if (me?.demo) {
     box.append(
       el('span', { class: 'user' }, me.username),
       me.demo ? el('span', { class: 'tag-demo' }, 'Demo') : null,
       el('span', { class: 'balance' }, el('span', { class: 'coin' }, '$'), money(me.balance)),
       el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: logout }, 'Salir'),
     );
-  } else {
-    box.append(
-      el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => openAuth('login') }, 'Entrar'),
-      el('button', { class: 'btn btn-gold btn-sm', type: 'button', onclick: () => openAuth('register') }, 'Registrarse'),
-    );
   }
+  box.append(
+    el('a', { class: 'btn btn-ghost btn-sm', href: '/admin' }, 'Agencia'),
+    el('a', { class: 'btn btn-gold btn-sm', href: '/terminal' }, 'Terminal'),
+  );
 }
 
 function renderGrid() {
@@ -63,7 +73,7 @@ function renderGrid() {
     const themeClass = t.effect ? ' themed-card' : '';
     const art = t.effect && t.art;
     grid.append(
-      el('a', { class: `card${themeClass}${cover ? ` ${cover.className}` : ''}`, href: `/play/${g.id}`, onclick: (e) => go(e, g) },
+      el('a', { class: `card${themeClass}${cover ? ` ${cover.className}` : ''}`, href: `/play/${g.id}`, onclick: terminalPage ? undefined : (e) => go(e, g) },
         el('div', { class: 'cover', style: { background: coverBackground } },
           el('span', { class: 'play-pill' }, 'Jugar'),
           art ? el('img', { class: 'slot-cover-art', src: art, alt: '', loading: 'lazy', decoding: 'async' }) : [
@@ -75,7 +85,7 @@ function renderGrid() {
           g.id === 'frutas-neon' ? el('span', { class: 'neon-cover-star', 'aria-hidden': 'true' }) : null,
           el('span', { class: 'title' }, g.name),
         ),
-        el('div', { class: 'card-body' },
+        terminalPage ? null : el('div', { class: 'card-body' },
           el('span', { class: 'card-tag' }, g.tag),
           el('div', { class: 'badges' },
             el('span', { class: 'badge rtp' }, g.engine === 'race' ? `Retorno teórico ≤${g.rtp.toFixed(0)}%` : `RTP ${g.rtp.toFixed(2)}${g.maxRtp > g.rtp + 1e-9 ? `–${g.maxRtp.toFixed(2)}` : ''}%`),
@@ -92,20 +102,11 @@ function go(e, g) {
   if (me) return;
   e.preventDefault();
   sessionStorage.setItem('after-login', `/play/${g.id}`);
-  openAuth('login');
+  openAuth();
 }
 
-function openAuth(m) {
-  setMode(m);
-  $('#authErr').textContent = '';
+function openAuth() {
   dlg.showModal();
-}
-
-function setMode(m) {
-  mode = m;
-  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === m));
-  $('#authSubmit').textContent = m === 'login' ? 'Entrar' : 'Crear cuenta';
-  $('#authForm').password.autocomplete = m === 'login' ? 'current-password' : 'new-password';
 }
 
 function afterAuth(user) {
@@ -128,15 +129,6 @@ async function demo() {
   catch (e) { toast(e.message, 'error'); }
 }
 
-document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => setMode(t.dataset.tab)));
-$('#authForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const f = e.target;
-  try {
-    const user = await api(mode === 'login' ? '/api/auth/login' : '/api/auth/register', { method: 'POST', body: { username: f.username.value, password: f.password.value } });
-    afterAuth(user);
-  } catch (err) { $('#authErr').textContent = err.message; }
-});
 $('#demoBtn').addEventListener('click', demo);
 $('#heroDemo').addEventListener('click', () => (me ? document.getElementById('juegos').scrollIntoView() : demo()));
 $('#chips').addEventListener('click', (e) => {
