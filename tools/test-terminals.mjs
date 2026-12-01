@@ -78,6 +78,11 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await screen.getByRole('button', { name: 'Activar terminal' }).click();
     await screen.getByText(/Terminal bloqueada/).waitFor();
     await screen.getByRole('heading', { name: 'VLT-05' }).waitFor();
+    await screen.getByLabel('PIN de juego').fill('1234');
+    await screen.getByRole('button', { name: 'Desbloquear' }).click();
+    await screen.getByText('Pide a la agencia que abra una sesión en esta terminal').waitFor();
+    assert.equal(await screen.getByText('Usar ticket de saldo', { exact: true }).isVisible(), true);
+    assert.equal(await screen.getByLabel('Referencia del ticket').isVisible(), false);
     assert.equal(await screen.locator('#juegos').isVisible(), false);
     await screen.goto('/play/koi-dorado');
     assert.equal(new URL(screen.url()).pathname, '/terminal');
@@ -116,6 +121,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await request(machine, '/api/auth/demo', { data: {}, status: 423 });
     await request(machine, '/api/spin', { data: { gameId: 'koi-dorado', bet: 1 }, session: play, status: 423 });
 
+    await screen.getByText('Introduce el PIN de cuatro dígitos que te entregaron en la agencia.').waitFor();
     const input = screen.getByLabel('PIN de juego');
     await input.fill(pin === '0000' ? '1111' : '0000');
     await screen.getByRole('button', { name: 'Desbloquear' }).click();

@@ -54,10 +54,10 @@ export async function initTerminal(loadGames) {
       : last ? 'Sesión cerrada sin saldo para retirar.'
       : state.status === 'pin' ? 'Introduce el PIN de cuatro dígitos que te entregaron en la agencia.'
       : state.status === 'ticket' ? 'Introduce el ticket con el que reanudaste esta sesión.'
-      : 'Terminal bloqueada. Pide una sesión en la agencia o usa tu ticket.';
+      : 'Terminal bloqueada. Introduce el PIN que te entregaron en la agencia.';
     login.hidden = !!state;
-    pin.hidden = showTicket || state?.status !== 'pin';
-    ticketAccess.hidden = showTicket || (state?.status !== 'locked' && state?.status !== 'ticket');
+    pin.hidden = showTicket || (state?.status !== 'locked' && state?.status !== 'pin');
+    ticketAccess.hidden = !state || active || showTicket;
     operator.hidden = !state || active || showTicket;
     $('#terminalHome').hidden = !!state;
 
