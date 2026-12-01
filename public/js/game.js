@@ -26,6 +26,7 @@ const S = {
 const board = $('#board');
 const machine = $('#machine');
 const boardWrap = $('#boardWrap');
+const title = $('#title');
 const arcadeCabinet = machine.classList.contains('slot-machine');
 let illustratedReels;
 const T = (ms) => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? Math.min(ms, 70) : S.turbo ? ms * 0.45 : ms);
@@ -47,7 +48,7 @@ async function init() {
   if (t.dark) machine.classList.add('dark');
   document.title = S.info.name;
   document.querySelector('meta[name=theme-color]').content = t.bg1;
-  $('#title').textContent = S.info.name;
+  if (title) title.textContent = S.info.name;
   const { cols, rows } = S.info;
   machine.style.setProperty('--cabinet-ratio', cols / rows);
   boardWrap.setAttribute('aria-label', `${cols} carretes de ${rows} filas`);
@@ -69,7 +70,7 @@ async function init() {
   $('#turboBtn').setAttribute('aria-pressed', String(S.turbo));
 
   layout();
-  if (arcadeCabinet) new ResizeObserver(layout).observe(boardWrap);
+  new ResizeObserver(layout).observe(boardWrap);
   S.grid = idleGrid();
   renderInstant(S.grid);
   setBanner('idle');
@@ -91,7 +92,7 @@ function idleGrid() {
 function gate() {
   overlay(el('div', { class: 'gate' },
     el('div', { class: 'ov-glyph' }, Skin ? Skin.tile(S.info.symbols.W ? 'W' : 'H1', S.info.symbols.W || S.info.symbols.H1) : overlaySymbol(S.info.symbols.W ? 'W' : Object.keys(S.info.symbols)[0])),
-    el('div', { class: 'ov-title' }, S.info.name),
+    title && el('div', { class: 'ov-title' }, S.info.name),
     el('p', {}, 'Inicia sesión o prueba con créditos demo.'),
     el('div', { class: 'row' },
       el('button', { class: 'ov-btn', type: 'button', onclick: async () => {
@@ -132,8 +133,6 @@ function layout() {
   document.documentElement.style.setProperty('--cell', `${cell}px`);
   for (let c = 0; c < S.cells.length; c++) for (let r = 0; r < S.cells[c].length; r++) place(S.cells[c][r], c, r);
 }
-let rz;
-if (!arcadeCabinet) window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(layout, 80); });
 
 // ───────────────────────────── Celdas ─────────────────────────────
 function symDef(sym) {

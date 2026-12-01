@@ -1,0 +1,68 @@
+body.dragon-game {
+  --cabinet-scene: url('/assets/dragon/sanctuary.png');
+  --cabinet-case: #142f28;
+  --cabinet-reel-paper: #f2ead5;
+  --cabinet-reel-shadow: #a99b70;
+}
+
+body.neon-game {
+  --cabinet-scene: url('/assets/neon/arcade.png');
+  --cabinet-case: #1c2e3b;
+  --cabinet-reel-paper: #e9f2f2;
+  --cabinet-reel-shadow: #889fae;
+}
+
+body.panda-game {
+  --cabinet-scene: url('/assets/panda/garden.png');
+  --cabinet-scene-position: center 45%;
+  --cabinet-case: #1e3c31;
+  --cabinet-reel-paper: #f5f0dc;
+  --cabinet-reel-shadow: #aba885;
+}
+
+body.sweet-game {
+  --cabinet-scene: url('/assets/sweet/patisserie.png');
+  --cabinet-case: #462631;
+  --cabinet-reel-paper: #fff1e3;
+  --cabinet-reel-shadow: #bd8e80;
+}
+
+body.pharaoh-game {
+  --cabinet-scene: url('/assets/pharaoh/temple.png');
+  --cabinet-case: #12283d;
+  --cabinet-reel-paper: #f6ead2;
+  --cabinet-reel-shadow: #b69b6a;
+}
+
+body.catrina-game {
+  --cabinet-scene: url('/assets/catrina/plaza.png');
+  --cabinet-case: #352133;
+  --cabinet-reel-paper: #f8e9e4;
+  --cabinet-reel-shadow: #b18690;
+}
+
+body.ocean-game {
+  --cabinet-scene: url('/assets/ocean/kingdom.png');
+  --cabinet-case: #102e47;
+  --cabinet-reel-paper: #e5f3ef;
+  --cabinet-reel-shadow: #88acae;
+}
+
+body.samurai-game {
+  --cabinet-scene: url('/assets/samurai/pass.png');
+  --cabinet-case: #29372f;
+  --cabinet-reel-paper: #f1ebdd;
+  --cabinet-reel-shadow: #a89983;
+}
+
+body.jaguar-game {
+  --cabinet-scene: url('/assets/jaguar/temple.png');
+  --cabinet-case: #203729;
+  --cabinet-reel-paper: #f2ecd3;
+  --cabinet-reel-shadow: #a99a67;
+}
+
+/* Pale shells and pearls need a tighter shadow on the light reel paper. */
+body.ocean-game .board .ocean-symbol {
+  filter: drop-shadow(0 1px 1px #163e638c) drop-shadow(0 3px 2px #072b4266);
+}

@@ -12,15 +12,12 @@
 }
 .ocean-game .stage { background: linear-gradient(#133b4c44, #0a2238cc), url('/assets/ocean/kingdom.png') center / cover; }
 .ocean-game .stage::before { display: none; }
-.ocean-tide { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 100%; }
-.ocean-tide-label { font: 500 7px var(--ui); letter-spacing: .17em; text-align: center; color: #c8ece8; }
-.ocean-strand { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center; gap: 7px; width: min(100%, 420px); }
-.ocean-strand::before { content: ''; position: absolute; left: 15px; right: 15px; top: 50%; height: 1px; z-index: -1; background: #b6e3df66; box-shadow: 0 0 5px #9dddda33; }
-.ocean-pearl { position: relative; flex: 1; max-width: 43px; min-width: 0; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; color: #9cbfc7; background: radial-gradient(circle at 30% 25%, #598c9b, #234b65 65%, #13334f); border: 1px solid #97c6d366; box-shadow: inset 0 -2px 5px #0e2a3e88, 0 3px 6px #072a3a44; transition: background .3s, transform .3s; }
-.ocean-pearl strong { font: 500 15px var(--display); }
+.ocean-tide { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center; gap: 5px; width: min(100%, 320px); }
+.ocean-tide::before { content: ''; position: absolute; left: 15px; right: 15px; top: 50%; height: 1px; z-index: -1; background: #b6e3df66; box-shadow: 0 0 5px #9dddda33; }
+.ocean-pearl { position: relative; flex: 1; max-width: 32px; min-width: 0; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; color: #9cbfc7; background: radial-gradient(circle at 30% 25%, #598c9b, #234b65 65%, #13334f); border: 1px solid #97c6d366; box-shadow: inset 0 -2px 5px #0e2a3e88, 0 3px 6px #072a3a44; transition: background .3s, transform .3s; }
+.ocean-pearl strong { font: 500 13px var(--display); }
 .ocean-pearl.passed { background: radial-gradient(circle at 30% 25%, #9bd2ce, #457c8c 70%, #235970); color: #e0f5eb; }
 .ocean-pearl.on { background: radial-gradient(circle at 30% 25%, #ffffff, #e4f5e8 40%, #a9d8d4 73%, #769fb6); color: #214b61; border-color: #ecfff9; box-shadow: inset 0 -2px 5px #6fa8b444, 0 0 17px #c2eee966; transform: translateY(-2px); }
-.ocean-tide-hint { font: 400 8px/1.4 var(--ui); color: #acd0da; text-align: center; }
 .ocean-game .ocean-tile { background: transparent; border-radius: 7px; box-shadow: none; }
 .ocean-symbol { display: block; width: min(100%, var(--cell)); aspect-ratio: 1; background: url('/assets/ocean/symbols.png') no-repeat; background-size: 400% 300%; filter: drop-shadow(0 3px 2px #072b4266); }
 .ocean-game .tile .lab { bottom: 1%; color: #f1fffa; background: #337c8a; border: 1px solid #bee3d8; border-radius: 5px; padding: 1px 3px; font: 600 calc(var(--cell) * .08) var(--ui); letter-spacing: .04em; }
@@ -66,9 +63,7 @@
 .ocean-game .free .board { box-shadow: 0 0 0 2px #3e8392, 0 0 0 4px #effff2, 0 0 0 7px #81bbb9, 0 0 0 9px #bae3d4, 0 0 35px #afdcd755; }
 
 @media (max-height: 540px) and (orientation: landscape) {
-  .ocean-tide { gap: 3px; }
-  .ocean-pearl { max-width: 30px; }
+  .ocean-pearl { max-width: 27px; }
   .ocean-pearl strong { font-size: 12px; }
-  .ocean-tide-hint { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .ocean-game *, .ocean-game *::after { animation: none !important; transition: none !important; } .ocean-reel-belt { filter: none; } }

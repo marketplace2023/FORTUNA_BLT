@@ -12,12 +12,9 @@
 }
 .samurai-game .stage { background: linear-gradient(#24262655, #202322cc), url('/assets/samurai/pass.png') center / cover; }
 .samurai-game .stage::before { display: none; }
-.samurai-wind { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 100%; }
-.samurai-wind-label { font: 500 7px var(--ui); letter-spacing: .16em; color: #d4d6c8; text-align: center; }
-.samurai-strokes { display: flex; width: min(100%, 390px); justify-content: center; gap: 7px; }
-.samurai-stroke { position: relative; display: flex; align-items: center; justify-content: center; gap: 9px; flex: 1; max-width: 110px; min-width: 0; padding: 9px 10px; background: #2d3631b3; border-bottom: 2px solid #7e8b7a77; color: #aeb9a8; transition: background .2s, color .2s; }
-.samurai-stroke small { font: 400 8px ui-monospace, monospace; opacity: .6; }
-.samurai-stroke strong { font: 600 23px/1 var(--display); }
+.samurai-wind { display: flex; width: min(100%, 290px); justify-content: center; gap: 6px; }
+.samurai-stroke { display: grid; place-items: center; flex: 1; max-width: 68px; min-width: 0; padding: 4px; background: #2d3631b3; border-bottom: 2px solid #7e8b7a77; color: #aeb9a8; transition: background .2s, color .2s; }
+.samurai-stroke strong { font: 600 19px/1 var(--display); }
 .samurai-stroke.on { background: #b54c3f; border-bottom-color: #f3b28e; color: #fff1dc; box-shadow: 0 5px 15px #8a2d2222; }
 .samurai-stroke.passed { border-bottom-color: #b97a5f; color: #e1c6a6; }
 .samurai-game .samurai-tile { background: transparent; border-radius: 2px; box-shadow: none; }
@@ -65,8 +62,7 @@
 .samurai-game .free .board { box-shadow: 0 0 0 2px #795342, 0 0 0 4px #e8c3a3, 0 0 0 7px #7e7658, 0 0 0 9px #b79570, 0 0 30px #cba37133; }
 
 @media (max-height: 540px) and (orientation: landscape) {
-  .samurai-wind { gap: 4px; }
-  .samurai-stroke { gap: 4px; padding: 4px; }
+  .samurai-stroke { padding-block: 3px; }
   .samurai-stroke strong { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .samurai-game *, .samurai-game *::after { animation: none !important; transition: none !important; } .samurai-reel-belt { filter: none; } }

@@ -26,10 +26,11 @@ export function banner(kind, data, info, state) {
   const mult = ladder[step];
   if (state.busy && state.free === wasFree && rawStep > lastStep) Sound.samuraiStep(step);
   lastStep = rawStep; wasFree = state.free;
-  const box = el('div', { class: 'samurai-wind', 'data-step': rawStep, 'data-mult': mult, 'data-mode': state.free ? 'free' : 'base' });
-  box.append(el('span', { class: 'samurai-wind-label' }, state.free ? 'VIENTO DE SAKURA · GIROS GRATIS' : 'CADA CASCADA IMPULSA EL PREMIO'));
-  box.append(el('div', { class: 'samurai-strokes', 'aria-label': `Multiplicador actual por ${mult}` }, ladder.map((m, i) => el('span', { class: `samurai-stroke${i === step ? ' on' : ''}${i < step ? ' passed' : ''}`, 'data-step': i, 'aria-current': i === step ? 'step' : null }, el('small', {}, `0${i + 1}`), el('strong', {}, `×${m}`)))));
-  return box;
+  const label = state.free ? 'Multiplicador de giros gratis' : 'Multiplicador actual';
+  return el('div', {
+    class: 'samurai-wind', role: 'group', 'aria-label': `${label} por ${mult}`,
+    'data-step': rawStep, 'data-mult': mult, 'data-mode': state.free ? 'free' : 'base',
+  }, ladder.map((m, i) => el('span', { class: `samurai-stroke${i === step ? ' on' : ''}${i < step ? ' passed' : ''}`, 'data-step': i, 'aria-current': i === step ? 'step' : null }, el('strong', {}, `×${m}`))));
 }
 export function freeState(active) {
   lastStep = 0; wasFree = active;

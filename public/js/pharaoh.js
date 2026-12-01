@@ -7,7 +7,6 @@ let reels = [];
 let accumulated = 0;
 let visibleSuns = [];
 let mode = 'idle';
-let cascade = 0;
 
 export function tile(sym, def = {}) {
   const mult = /^M\d+$/.test(sym);
@@ -19,10 +18,10 @@ export function tile(sym, def = {}) {
   if (sym === 'S') t.append(el('span', { class: 'lab' }, 'SCATTER'));
   return t;
 }
-export function roundStart() { accumulated = 0; visibleSuns = []; mode = 'idle'; cascade = 0; }
+export function roundStart() { accumulated = 0; visibleSuns = []; mode = 'idle'; }
 
 export async function rollOut(state, board, timing) {
-  dispose(); visibleSuns = []; cascade = 0;
+  dispose(); visibleSuns = [];
   document.querySelector('#machine').classList.remove('pharaoh-collecting');
   refresh(state);
   state.cells.flat().forEach(n => { n.style.visibility = 'hidden'; });
@@ -55,17 +54,16 @@ function refresh(state) {
 export function banner(kind, data, info, state) {
   const bank = state.free ? accumulated : mode === 'applied' ? accumulated : 0;
   const box = el('div', { class: 'pharaoh-bank', 'data-mult': bank, 'data-mode': state.free ? 'free' : 'base', 'data-phase': mode });
-  const title = state.free ? 'PODER SOLAR ACUMULADO' : mode === 'applied' ? 'PODER SOLAR APLICADO' : '8+ IGUALES EN CUALQUIER POSICIÓN';
-  const detail = mode === 'collecting' ? 'Los soles se suman antes de multiplicar' : cascade ? `Caída ${cascade} · las ganancias se suman` : state.free ? 'Se conserva durante los giros gratis' : 'Los soles multiplican el premio del giro';
-  const text = el('div', { class: 'pharaoh-bank-text' }, el('strong', {}, title), el('span', {}, detail));
-  const chips = el('div', { class: 'pharaoh-sun-values', 'aria-label': 'Soles visibles' });
-  visibleSuns.forEach((v, i) => { if (i) chips.append(el('small', {}, '+')); chips.append(el('span', {}, `×${v}`)); });
-  if (visibleSuns.length) text.append(chips);
-  box.append(text, el('div', { class: 'pharaoh-bank-total', 'aria-label': `Multiplicador ${bank ? 'por ' + bank : 'sin activar'}` }, el('span', {}, bank ? `×${bank}` : '—')));
+  if (visibleSuns.length) {
+    const chips = el('div', { class: 'pharaoh-sun-values', role: 'group', 'aria-label': 'Soles visibles' });
+    visibleSuns.forEach((v, i) => { if (i) chips.append(el('small', {}, '+')); chips.append(el('span', {}, `×${v}`)); });
+    box.append(chips);
+  }
+  const label = state.free ? 'Multiplicador acumulado' : 'Multiplicador del giro';
+  box.append(el('div', { class: 'pharaoh-bank-total', role: 'img', 'aria-label': `${label} ${bank ? 'por ' + bank : 'sin activar'}` }, el('span', {}, bank ? `×${bank}` : '—')));
   return box;
 }
 export function tumbleFrame(frame, state) {
-  cascade = frame.step;
   visibleSuns = frame.grid.flat().filter(s => /^M\d+$/.test(s)).map(s => Number(s.slice(1)));
   mode = 'tumbling';
   refresh(state);
@@ -94,7 +92,7 @@ export async function collectMultipliers(spin, state, { anim, wait, T }) {
   await wait(T(200));
   document.querySelector('#machine').classList.remove('pharaoh-collecting');
 }
-export function freeState(active) { if (active) accumulated = 0; visibleSuns = []; mode = 'idle'; cascade = 0; }
+export function freeState(active) { if (active) accumulated = 0; visibleSuns = []; mode = 'idle'; }
 export function glyph(g, info) {
   const entry = Object.entries(info.symbols).find(([, d]) => d.g === g);
   return tile(entry?.[0] || 'H1', entry?.[1] || info.symbols.H1);

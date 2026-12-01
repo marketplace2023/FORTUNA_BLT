@@ -16,35 +16,37 @@
 <body class="catrina-game">
   <main class="stage" id="stage">
     <div class="machine slot-machine" id="machine">
-      <header class="m-top">
-        <a class="icon-btn back" href="/" aria-label="Volver al lobby">‹</a>
-        <h1 id="title">Noche de Catrinas</h1>
-        <button class="icon-btn" id="soundBtn" type="button" aria-label="Activar o desactivar sonido" aria-pressed="true"></button>
-      </header>
       <section class="slot-cabinet" aria-label="Tragamonedas">
-        <div class="m-banner" id="banner" role="status" aria-live="polite"></div>
         <section class="board-wrap" id="boardWrap" aria-label="Seis rodillos con cuatro filas">
           <div class="board" id="board"><svg class="paylines" id="paylines" preserveAspectRatio="none" aria-hidden="true"></svg></div>
           <div class="float-win" id="floatWin" aria-hidden="true"></div>
           <div class="fs-counter" id="fsCounter" hidden></div>
         </section>
+        <div class="m-banner" id="banner" role="status" aria-live="polite"></div>
         <div class="slot-console">
           <div class="m-info">
             <div class="info-box"><span class="lbl">Créditos <span id="creditMode"></span></span><span class="val" id="balVal">—</span></div>
-            <div class="info-box m-win" id="winbar" aria-live="polite"><span class="lbl">Premio de la ronda</span><span class="val" id="winVal">0,00</span></div>
             <div class="info-box"><span class="lbl">Apuesta total</span><span class="val" id="betVal">—</span></div>
+            <div class="info-box m-win" id="winbar" aria-live="polite"><span class="lbl">Premio de la ronda</span><span class="val" id="winVal">0,00</span></div>
           </div>
           <div class="m-controls">
-            <button class="ctl" id="menuBtn" type="button" aria-label="Pagos, reglas e historial">Menú</button>
+            <button class="ctl" id="menuBtn" type="button" aria-label="Pagos, reglas e historial">Pagos</button>
             <button class="ctl" id="autoBtn" type="button" aria-label="Juego automático">Auto</button>
             <button class="ctl" id="turboBtn" type="button" aria-pressed="false">Turbo</button>
-            <button class="ctl bet-adjust" id="betDown" type="button" aria-label="Bajar apuesta">−</button>
-            <button class="ctl bet-adjust" id="betUp" type="button" aria-label="Subir apuesta">+</button>
+            <div class="slot-stake" role="group" aria-label="Ajustar apuesta">
+              <span class="slot-stake-label" aria-hidden="true">Apuesta</span>
+              <button class="ctl bet-adjust" id="betDown" type="button" aria-label="Bajar apuesta">−</button>
+              <button class="ctl bet-adjust" id="betUp" type="button" aria-label="Subir apuesta">+</button>
+            </div>
             <button class="spin" id="spinBtn" type="button" aria-label="Girar" data-stop-label="Detener giros automáticos"><svg class="spin-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M37 16a15 15 0 1 0 1 15M37 7v11H26"/></svg><span class="spin-label">Girar</span><span class="spin-stop">Parar</span><span class="spin-auto" id="spinAuto"></span></button>
           </div>
-          <footer class="m-sub"><span class="rtp-note" id="rtpNote"></span><span class="age-note">18+</span></footer>
         </div>
       </section>
+      <footer class="slot-service">
+        <a class="icon-btn back" href="/" aria-label="Volver al lobby">‹ Lobby</a>
+        <div class="m-sub"><span class="rtp-note" id="rtpNote"></span><span class="age-note">18+</span></div>
+        <button class="icon-btn" id="soundBtn" type="button" aria-label="Activar o desactivar sonido" aria-pressed="true"></button>
+      </footer>
       <div class="overlay" id="overlay" hidden></div>
     </div>
   </main>

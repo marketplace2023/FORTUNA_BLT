@@ -24,11 +24,11 @@ export function banner(kind, data, info, state) {
   const mult = ladder[step];
   if (state.busy && state.free === wasFree && rawStep > lastStep) Sound.oceanStep(step);
   lastStep = rawStep; wasFree = state.free;
-  const box = el('div', { class: 'ocean-tide', 'data-step': rawStep, 'data-mult': mult, 'data-mode': state.free ? 'free' : 'base' });
-  box.append(el('span', { class: 'ocean-tide-label' }, state.free ? 'LA MAREA DE LAS PERLAS · HASTA ×34' : 'LA SECUENCIA DE LAS PERLAS'));
-  box.append(el('div', { class: 'ocean-strand', 'aria-label': `Escalón ${step + 1}, multiplicador por ${mult}` }, ladder.map((m, i) => el('span', { class: `ocean-pearl${i === step ? ' on' : ''}${i < step ? ' passed' : ''}`, 'data-step': i, 'aria-current': i === step ? 'step' : null }, el('strong', {}, `×${m}`)))));
-  box.append(el('span', { class: 'ocean-tide-hint' }, state.free ? 'Cada giro gratis comienza de nuevo en ×2' : 'La primera cascada conserva ×1; después, el multiplicador crece'));
-  return box;
+  const label = state.free ? 'Multiplicador de giros gratis' : 'Multiplicador actual';
+  return el('div', {
+    class: 'ocean-tide', role: 'group', 'aria-label': `${label} por ${mult}, escalón ${step + 1}`,
+    'data-step': rawStep, 'data-mult': mult, 'data-mode': state.free ? 'free' : 'base',
+  }, ladder.map((m, i) => el('span', { class: `ocean-pearl${i === step ? ' on' : ''}${i < step ? ' passed' : ''}`, 'data-step': i, 'aria-current': i === step ? 'step' : null }, el('strong', {}, `×${m}`))));
 }
 export function freeState(active) {
   lastStep = 0; wasFree = active;

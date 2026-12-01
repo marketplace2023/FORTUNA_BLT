@@ -10,10 +10,8 @@
   --cabinet-reel-light: #3b573b;
   --cabinet-reel-edge: #203b28;
 }
-.jaguar-ascent { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 7px; width: 100%; height: 100%; }
-.jaguar-ascent-label { font: 500 7px var(--ui); letter-spacing: .12em; color: #d7d9b0; text-align: center; }
-.jaguar-stairs { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); align-items: end; gap: 3px; width: min(100%, 600px); }
-.jaguar-stair { position: relative; display: grid; place-items: center; align-self: end; height: calc(24px + var(--level) * 3px); border: 1px solid #9aa26a55; border-top: 3px solid #7a8f5866; border-radius: 2px 2px 0 0; color: #b5c196; background: linear-gradient(135deg, #4b603b, #2e452f); box-shadow: inset 0 -3px #1d342477; transition: background .25s, color .25s; }
+.jaguar-ascent { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); align-items: end; gap: 3px; width: min(100%, 520px); }
+.jaguar-stair { position: relative; display: grid; place-items: center; align-self: end; height: calc(20px + var(--level) * 1.5px); border: 1px solid #9aa26a55; border-top: 2px solid #7a8f5866; border-radius: 2px 2px 0 0; color: #b5c196; background: linear-gradient(135deg, #4b603b, #2e452f); box-shadow: inset 0 -3px #1d342477; transition: background .25s, color .25s; }
 .jaguar-stair strong { font: 500 11px Georgia, serif; }
 .jaguar-stair.passed { border-color: #b7ae6e88; color: #e0d5a1; background: linear-gradient(#64704a, #3b5735); }
 .jaguar-stair.on { background: linear-gradient(#f6e4ad, #c2a664); border-color: #ffedbe; color: #3c4926; box-shadow: inset 0 -3px #8e8b4c55, 0 0 14px #f1d18a44; }
@@ -62,7 +60,6 @@
 .jaguar-game .free .board { box-shadow: 0 0 0 2px #77592f, 0 0 0 4px #ffe2a0, 0 0 0 7px #7c633c, 0 0 0 9px #c7a565, 0 0 35px #cba05b44; }
 
 @media (max-height: 540px) and (orientation: landscape) {
-  .jaguar-ascent { gap: 4px; }
-  .jaguar-stair { height: calc(18px + var(--level) * 1.75px); }
+  .jaguar-stair { height: calc(18px + var(--level) * 1px); }
 }
 @media (prefers-reduced-motion: reduce) { .jaguar-game *, .jaguar-game *::after { animation: none !important; transition: none !important; } .jaguar-reel-belt { filter: none; } }

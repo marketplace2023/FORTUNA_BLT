@@ -77,12 +77,12 @@ try {
     }
     await page.goto(`/play/${id}`, { waitUntil: 'domcontentloaded' });
     await page.locator('.themed-machine').waitFor();
-    assert.equal(await page.locator('h1').textContent(), name);
+    assert.equal(await page.title(), name);
     assert.equal(await page.locator('#board .cell').count(), config.cols * config.rows, id);
     assert.equal(await page.locator('#board .cell img.slot-symbol').count(), config.cols * config.rows, id);
     await page.waitForFunction(() => [...document.querySelectorAll('#board .slot-symbol')].every((img) => img.naturalWidth > 0));
-    assert.ok(await page.locator('.themed-stage').evaluate((stage) =>
-      getComputedStyle(stage).backgroundImage !== 'none'), id);
+    assert.ok(await page.locator('.slot-service').evaluate((footer, art) =>
+      getComputedStyle(footer).backgroundImage.includes(art), theme.art), id);
 
     if (!index) await page.getByRole('button', { name: 'Jugar demo', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('#creditMode').textContent.includes('DEMO'));
@@ -115,7 +115,6 @@ try {
       await page.waitForFunction((rows) => {
         const board = document.querySelector('#board').getBoundingClientRect();
         const wrap = document.querySelector('#boardWrap').getBoundingClientRect();
-        const title = document.querySelector('h1').getBoundingClientRect();
         const meters = document.querySelector('.m-info').getBoundingClientRect();
         const controls = document.querySelector('.m-controls').getBoundingClientRect();
         const buttons = [...document.querySelectorAll('.m-controls button')].map((button) => button.getBoundingClientRect());
@@ -124,12 +123,12 @@ try {
         const minBoardWidth = innerWidth >= 1024 && innerHeight >= 540 ? Math.min(innerWidth * .8, 1600) : innerWidth * .55;
         return board.height >= rows * 23 && board.width >= minBoardWidth &&
           Math.abs(board.x + board.width / 2 - innerWidth / 2) <= 2 &&
-          title.bottom < board.top && board.bottom < meters.top && meters.bottom <= controls.top &&
+          board.bottom < meters.top && (meters.bottom <= controls.top || meters.right <= controls.left) &&
           board.top >= wrap.top - 1 && board.bottom <= wrap.bottom + 1 &&
           board.left >= wrap.left - 1 && board.right <= wrap.right + 1 &&
           controlsFit && controls.right <= innerWidth + 1 && controls.bottom <= innerHeight + 1;
       }, config.rows, { timeout: 5000 }).catch((error) => {
-        return page.locator('#board, #boardWrap, h1, .m-info, .m-controls').evaluateAll((nodes) =>
+        return page.locator('#board, #boardWrap, .m-info, .m-controls').evaluateAll((nodes) =>
           Object.fromEntries(nodes.map((node) => [node.id || node.className, node.getBoundingClientRect().toJSON()])))
           .then((bounds) => { throw new Error(`Disposición de ${id} a ${width}×${height}: ${JSON.stringify(bounds)}`, { cause: error }); });
       });
