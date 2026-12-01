@@ -1,9 +1,10 @@
 import { api, bolivares, el } from './api.js';
 
-export async function initTerminal(loadGames) {
+export async function initTerminal(renderGames) {
   const $ = (selector) => document.querySelector(selector);
   const panel = $('#terminalPanel');
   const games = $('#juegos');
+  const grid = $('#grid');
   const login = $('#terminalLogin');
   const pin = $('#terminalPin');
   const operator = $('#terminalOperator');
@@ -20,7 +21,29 @@ export async function initTerminal(loadGames) {
   let revision = 0;
   let cashoutSession;
 
+  function updateCatalog(state) {
+    if (state?.status !== 'active') {
+      if (current?.status === 'active') grid.replaceChildren();
+      catalog = null;
+      return;
+    }
+    const sessionId = state.player.sessionId;
+    const version = state.catalogVersion;
+    if (catalog?.sessionId === sessionId && catalog.version === version) return;
+    if (current?.player?.sessionId !== sessionId) grid.replaceChildren();
+    const request = { sessionId, version };
+    catalog = request;
+    api(`/api/games?version=${version}`).then((list) => {
+      if (catalog === request) renderGames(list);
+    }).catch((err) => {
+      if (catalog !== request) return;
+      catalog = null;
+      if (err.status !== 409) grid.textContent = err.message;
+    });
+  }
+
   function render(state) {
+    updateCatalog(state);
     if (JSON.stringify(current) === JSON.stringify(state)) return;
     if (current === undefined || state?.sessionId !== current?.sessionId || state?.status !== current?.status) {
       pin.reset();
@@ -32,15 +55,6 @@ export async function initTerminal(loadGames) {
     const active = state?.status === 'active';
     panel.hidden = active;
     games.hidden = !active;
-    if (active) {
-      catalog ??= loadGames().catch((err) => {
-        catalog = null;
-        $('#grid').textContent = err.message;
-      });
-    } else {
-      catalog = null;
-      $('#grid').replaceChildren();
-    }
     if (cashout.open && (!active || cashoutSession !== state.player.sessionId)) {
       cashout.close();
     } else if (cashout.open) {

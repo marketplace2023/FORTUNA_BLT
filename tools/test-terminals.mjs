@@ -116,6 +116,9 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     const secondCredentials = { agency: username, name: second.name, password };
     await request(secondMachine, '/api/terminal/login', { data: secondCredentials });
     await request(other, `/admin/api/terminals/${terminal.id}/sessions`, { data: { amount: 99 }, status: 404 });
+    const gamesPath = `/admin/api/terminals/${terminal.id}/games`;
+    await request(other, gamesPath, { data: { disabledGameIds: ['koi-dorado'] }, status: 404 });
+    await request(cashier, gamesPath, { data: { disabledGameIds: ['desconocido'] }, status: 400 });
     await request(other, `/admin/api/play-sessions/${play}/cashout`, { data: {}, status: 404 });
     await request(cashier, `/admin/api/terminals/${terminal.id}/sessions`, { data: { amount: 99 }, status: 409 });
     await request(machine, '/api/auth/demo', { data: {}, status: 423 });
@@ -140,6 +143,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     const slot = await spinResponse.json();
     const { token } = await request(machine, '/api/racing/card', { session: access });
     const race = await request(machine, '/api/racing/bet', { session: access, data: { token, horseId: 1, bet: 1 } });
+    const { token: unusedToken } = await request(machine, '/api/racing/card', { session: access });
     assert.equal(race.balance, Number((slot.balance - race.bet + race.win).toFixed(4)));
     const rounds = await request(cashier, '/admin/api/rounds?q=VLT-05');
     assert.equal(rounds.length, 2);
@@ -149,6 +153,37 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     assert.equal((await request(other, '/admin/api/dashboard')).liability, 0);
 
     await screen.getByRole('link', { name: 'Volver al lobby' }).click();
+    const koi = screen.getByRole('link', { name: /Koi Dorado/ });
+    await koi.waitFor();
+    const { catalogVersion } = await request(machine, '/api/terminal');
+    await terminalCard.getByRole('button', { name: 'Configurar juegos' }).click();
+    const koiOption = panel.getByRole('checkbox', { name: 'Koi Dorado' });
+    assert.ok(await koiOption.isChecked());
+    await koiOption.uncheck();
+    await panel.getByRole('searchbox', { name: 'Buscar juego' }).fill('hipodromo');
+    assert.equal(await koiOption.count(), 0);
+    await panel.getByRole('checkbox', { name: 'Hipódromo Royale' }).uncheck();
+    await panel.getByRole('button', { name: 'Guardar cambios' }).click();
+    await panel.getByText('Juegos guardados · VLT-05').waitFor();
+    await koi.waitFor({ state: 'detached' });
+    await request(machine, `/api/games?version=${catalogVersion}`, { status: 409 });
+    assert.equal(await screen.getByRole('link', { name: /Hipódromo Royale/ }).count(), 0);
+    assert.ok((await request(other, '/api/games')).some(({ id }) => id === 'koi-dorado'));
+    await request(machine, '/api/games/koi-dorado', { status: 403 });
+    await request(machine, '/api/spin', { session: access, data: { gameId: 'koi-dorado', bet: 1 }, status: 403 });
+    await request(machine, '/api/racing/card', { session: access, status: 403 });
+    await request(machine, '/api/racing/bet', { session: access, data: { token: unusedToken, horseId: 1, bet: 1 }, status: 403 });
+    assert.equal((await request(machine, '/api/racing/bet', { session: access, data: { token, horseId: 1, bet: 1 } })).roundId, race.roundId);
+    for (const url of ['/play/koi-dorado', '/play/hipodromo-royale', '/racing.html']) {
+      const response = await machine.request.get(url, { maxRedirects: 0 });
+      assert.equal(response.status(), 302);
+      assert.equal(response.headers().location, '/terminal');
+    }
+    await terminalCard.getByRole('button', { name: 'Configurar juegos' }).click();
+    assert.equal(await koiOption.isChecked(), false);
+    await koiOption.check();
+    await panel.getByRole('button', { name: 'Guardar cambios' }).click();
+    await koi.waitFor();
     await screen.getByRole('button', { name: 'Retirar saldo' }).click();
     await checkModalButton(screen.getByRole('button', { name: 'Confirmar retiro' }));
     await screen.getByRole('button', { name: 'Confirmar retiro' }).click();
@@ -195,6 +230,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await secondScreen.getByLabel('Código del ticket').fill(ticket.code.toLowerCase());
     await secondScreen.getByRole('button', { name: 'Reanudar con ticket' }).click();
     await secondScreen.getByRole('link', { name: /Koi Dorado/ }).waitFor();
+    await secondScreen.getByRole('link', { name: /Hipódromo Royale/ }).waitFor();
     const resumed = await request(secondMachine, '/api/me');
     assert.equal(resumed.id, play);
     assert.equal(resumed.balance, race.balance);

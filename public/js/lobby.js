@@ -26,8 +26,8 @@ async function init() {
   if (terminalPage) {
     document.body.classList.add('terminal-mode');
     $('.brand').href = '/terminal';
-    await initTerminal(async () => {
-      games = await api('/api/games');
+    await initTerminal((list) => {
+      games = list;
       renderGrid();
     });
     return;
@@ -63,6 +63,10 @@ function renderAccount() {
 function renderGrid() {
   const grid = $('#grid');
   grid.replaceChildren();
+  if (terminalPage && !games.length) {
+    grid.append(el('p', {}, 'Esta terminal no tiene juegos disponibles.'));
+    return;
+  }
   for (const g of games.filter((x) => filter === 'all' || x.engine === filter)) {
     const t = g.theme;
     const [a, b, c, d] = g.cover;

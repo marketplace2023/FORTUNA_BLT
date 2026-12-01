@@ -333,6 +333,7 @@ async function terminals() {
         })),
         el('a', { class: 'btn sm', href: `#rounds/player:${p.id}` }, 'Rondas'),
       ] : [action('Abrir sesión', () => recharge(t), 'btn sm primary')];
+      actions.push(action('Configurar juegos', () => configureGames(t)));
       if (t.payoutPending) actions.push(action('Ver retiros', () => {
         search.value = t.name;
         drawPayments();
@@ -398,6 +399,29 @@ async function terminals() {
     formDialog(`Abrir sesión · ${t.name}`, [
       el('label', {}, 'Importe recibido en Bs', el('input', { name: 'amount', type: 'number', min: '0.01', max: '1000000', step: '0.01', required: true })),
     ], 'Registrar recarga y generar PIN', async ({ amount }) => showPin(await post(`terminals/${t.id}/sessions`, { amount: Number(amount) })));
+  }
+  function configureGames(t) {
+    const searchText = (value) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es');
+    const disabled = new Set(t.disabledGameIds);
+    const options = [...GAMES].sort((a, b) => a.name.localeCompare(b.name, 'es')).map((game) => {
+      const input = el('input', { type: 'checkbox', checked: !disabled.has(game.id), value: game.id });
+      return { input, label: el('label', {}, input, game.name), name: searchText(game.name) };
+    });
+    const list = el('div', { class: 'terminal-games', role: 'group', 'aria-label': 'Juegos habilitados' }, options.map(({ label }) => label));
+    const search = el('input', { type: 'search', placeholder: 'Buscar juego', 'aria-label': 'Buscar juego', oninput: () => {
+      const query = searchText(search.value.trim());
+      for (const { label, name } of options) label.hidden = !name.includes(query);
+    } });
+    formDialog(`Configurar juegos · ${t.name}`, [
+      el('p', {}, 'Desmarca los juegos que quieras ocultar en esta máquina. Los juegos deshabilitados en el catálogo general tampoco estarán disponibles.'),
+      search,
+      list,
+    ], 'Guardar cambios', async () => {
+      const disabledGameIds = options.filter(({ input }) => !input.checked).map(({ input }) => input.value);
+      await post(`terminals/${t.id}/games`, { disabledGameIds });
+      modal.close();
+      toast(`Juegos guardados · ${t.name}`);
+    });
   }
   function create() {
     formDialog('Crear terminal', [

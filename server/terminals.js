@@ -1,10 +1,11 @@
 import crypto from 'node:crypto';
 import { Sessions, RateLimit, hashPassword, checkPassword } from './auth.js';
-import { randomId, toCredits, toUnits } from './util.js';
+import { randomId, sha256, toCredits, toUnits } from './util.js';
 
 export const agencyId = (admin) => admin.agencyId || `owner:${admin.username}`;
 export const isOwner = (admin) => admin.role === 'owner';
 export const visibleTo = (admin, entry) => isOwner(admin) || entry.agencyId === agencyId(admin);
+export const catalogVersion = (ids) => sha256(ids.join(','));
 const nameKey = (name) => name.normalize('NFC').trim().toLowerCase();
 
 function migrateTerminalNames(store) {
@@ -42,13 +43,18 @@ const isOpen = (play) => play?.status === 'waiting' || play?.status === 'active'
 const reference = (seq) => `R-${seq}`;
 const activation = (p) => p.activation ?? p.seq;
 
-export function setupTerminals({ store, route, fail, cookies, setCookie, requireAdmin, loginLimit, ip, clearLogins }) {
+export function setupTerminals({ store, catalog, route, fail, cookies, setCookie, requireAdmin, loginLimit, ip, clearLogins }) {
   migrateTerminalNames(store);
+  const gameIds = new Set(catalog.map((game) => game.id));
   const devices = new Sessions(terminalCookieAge * 1000);
   const pinLimit = new RateLimit(5, 5 * 60e3);
   const ticketLimit = new RateLimit(10, 5 * 60e3);
   const device = (req) => devices.get(cookies(req).tsid);
   const getTerminal = (id) => Object.hasOwn(store.state.terminals, id) ? store.state.terminals[id] : null;
+  const disabledGames = (terminalId) => store.terminalDisabledGames.get(terminalId) ?? [];
+  const allowsGame = (terminalId, gameId) => !store.terminalDisabledGames.get(terminalId)?.includes(gameId);
+  const availableGameIds = (terminalId) => [...gameIds]
+    .filter((id) => store.gameSettings(id).enabled && allowsGame(terminalId, id));
   const currentPlay = (id) => store.playSessions.get(store.currentPlays.get(id));
   const grant = (d) => {
     const play = currentPlay(d.terminalId);
@@ -87,6 +93,7 @@ export function setupTerminals({ store, route, fail, cookies, setCookie, require
   };
   const terminalView = (t, payoutPending = false) => ({
     id: t.id, name: t.name, agency: t.agency, payoutPending,
+    disabledGameIds: disabledGames(t.id),
     play: currentPlay(t.id) ? playView(currentPlay(t.id)) : null,
   });
   const player = (d) => {
@@ -119,6 +126,7 @@ export function setupTerminals({ store, route, fail, cookies, setCookie, require
       sessionId: play?.playerId,
       receipt: receiptFor(d),
       player: active,
+      catalogVersion: active ? catalogVersion(availableGameIds(t.id)) : undefined,
     };
   };
   const requireDevice = (req) => {
@@ -273,6 +281,24 @@ export function setupTerminals({ store, route, fail, cookies, setCookie, require
     return terminalView(t);
   });
 
+  route('POST', '/admin/api/terminals/:id/games', (req, { id }, { disabledGameIds }) => {
+    const a = requireAdmin(req);
+    const t = ownedTerminal(a, id);
+    if (!Array.isArray(disabledGameIds) || disabledGameIds.some((id) => !gameIds.has(id))) {
+      fail(400, 'Selecciona juegos del catálogo');
+    }
+    const before = disabledGames(id);
+    const next = [...new Set(disabledGameIds)].sort();
+    if (next.length === before.length && next.every((id, index) => id === before[index])) {
+      return { disabledGameIds: before };
+    }
+    store.append({
+      type: 'admin', action: 'terminal_games', target: id, by: a.username, agencyId: t.agencyId,
+      detail: { before, after: next },
+    });
+    return { disabledGameIds: next };
+  });
+
   route('POST', '/admin/api/terminals/:id/sessions', (req, { id }, body) => {
     const a = requireAdmin(req);
     const t = ownedTerminal(a, id);
@@ -324,5 +350,5 @@ export function setupTerminals({ store, route, fail, cookies, setCookie, require
     return playView(p);
   });
 
-  return { device, player };
+  return { device, player, allowsGame, availableGameIds };
 }

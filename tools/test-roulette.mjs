@@ -129,6 +129,8 @@ test('la API registra y reproduce un giro, incluso después de reiniciar', async
     const slot = await request('/api/spin', { gameId: 'koi-dorado', bet: 1 });
     assert.equal(slot.result.engine, 'lines');
     assert.equal((await request(`/api/rounds/${slot.roundId}/verify`)).ok, true);
+    const terminalGames = `/admin/api/terminals/${terminal.id}/games`;
+    await request(terminalGames, { disabledGameIds: [gameId] });
 
     // El índice de idempotencia se reconstruye desde los asientos, como los saldos.
     await stop();
@@ -141,7 +143,13 @@ test('la API registra y reproduce un giro, incluso después de reiniciar', async
     await start();
     await activate();
     assert.equal((await request('/admin/api/login', { username: 'admin', password: 'roulette-test-password' })).username, 'admin');
+    assert.deepEqual((await request('/admin/api/terminals')).terminals[0].disabledGameIds, [gameId]);
+    assert.ok(!(await request('/api/games')).some(({ id }) => id === gameId));
+    await request(`/api/games/${gameId}`, undefined, 403);
+    assert.deepEqual(await request('/api/spin', requestBody), round);
+    await request('/api/spin', { ...requestBody, requestId: 'test-roulette-round-2' }, 403);
     await request(`/admin/api/games/${gameId}`, { enabled: false });
+    await request(terminalGames, { disabledGameIds: [] });
     assert.deepEqual(await request('/api/spin', requestBody), round);
     assert.equal((await request('/api/me')).balance, slot.balance);
     await request('/api/spin', { ...requestBody, requestId: 'test-roulette-round-2' }, 403);

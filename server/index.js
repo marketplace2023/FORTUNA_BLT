@@ -10,7 +10,7 @@ import { normalizeRouletteBets } from './engine/roulette.js';
 import { Drbg, newSeed } from './rng.js';
 import { UNIT, toUnits, toCredits, canonical, sha256, randomId } from './util.js';
 import { RACING_ID, RACING_PLACES, raceCard } from './games/racing.js';
-import { setupTerminals, agencyId, isOwner, visibleTo } from './terminals.js';
+import { setupTerminals, agencyId, isOwner, visibleTo, catalogVersion } from './terminals.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
@@ -141,7 +141,7 @@ function adminLog(admin, action, target, detail) {
 }
 
 const terminals = setupTerminals({
-  store, route, fail, cookies, setCookie, requireAdmin, loginLimit, ip,
+  store, catalog: CATALOG, route, fail, cookies, setCookie, requireAdmin, loginLimit, ip,
   clearLogins(req) {
     const { sid, asid } = cookies(req);
     sessions.destroy(sid);
@@ -198,26 +198,31 @@ route('GET', '/api/site', () => ({ name: SITE_NAME }));
 function requireUnlockedTerminal(req) {
   const d = terminals.device(req);
   if (d && !terminals.player(d)) fail(423, 'Terminal bloqueada');
+  return d;
+}
+
+function requireTerminalGame(terminalId, gameId) {
+  if (!terminals.allowsGame(terminalId, gameId)) fail(403, 'Juego deshabilitado en esta terminal');
 }
 
 route('GET', '/api/games', (req) => {
-  requireUnlockedTerminal(req);
-  const list = [];
-  for (const def of CATALOG) {
-    const s = store.gameSettings(def.id);
-    if (!s.enabled) continue;
-    const info = publicInfo(games.get(def.id), s);
-    list.push({ id: info.id, name: info.name, engine: info.engine, tag: info.tag, blurb: info.blurb, theme: info.theme, rtp: info.rtp, maxRtp: info.maxRtp, volatility: info.volatility, maxWin: info.maxWin, cover: info.cover ?? Object.values(info.symbols).filter((x) => x.t !== 'blank' && x.t !== 'mult').slice(0, 4).map((x) => x.g) });
-  }
-  return list;
+  const d = requireUnlockedTerminal(req);
+  const ids = terminals.availableGameIds(d?.terminalId);
+  const version = new URL(req.url, 'http://x').searchParams.get('version');
+  if (d && version && version !== catalogVersion(ids)) fail(409, 'El catálogo cambió');
+  return ids.map((id) => {
+    const info = publicInfo(games.get(id), store.gameSettings(id));
+    return { id: info.id, name: info.name, engine: info.engine, tag: info.tag, blurb: info.blurb, theme: info.theme, rtp: info.rtp, maxRtp: info.maxRtp, volatility: info.volatility, maxWin: info.maxWin, cover: info.cover ?? Object.values(info.symbols).filter((x) => x.t !== 'blank' && x.t !== 'mult').slice(0, 4).map((x) => x.g) };
+  });
 });
 
 route('GET', '/api/games/:id', (req, { id }) => {
-  requireUnlockedTerminal(req);
+  const d = requireUnlockedTerminal(req);
   const g = games.get(id);
   if (!g) fail(404, 'Juego no encontrado');
   const s = store.gameSettings(id);
   if (!s.enabled) fail(403, 'Juego deshabilitado');
+  requireTerminalGame(d?.terminalId, id);
   return publicInfo(g, s);
 });
 
@@ -300,6 +305,7 @@ route('POST', '/api/spin', async (req, _p, body) => {
     bet = toUnits(betC);
   }
   if (!s.enabled) fail(403, 'Juego deshabilitado');
+  requireTerminalGame(p.terminalId, g.def.id);
   const before = store.balance(p.id);
   if (before < bet) fail(402, 'Saldo insuficiente');
   if (stakes && !Number.isSafeInteger(before - bet + bet * g.par.maxWin)) {
@@ -325,7 +331,10 @@ function raceReceipt(e) {
 }
 
 route('GET', '/api/racing/card', (req) => {
-  if (terminals.device(req) || req.headers['x-play-session']) requirePlayer(req);
+  if (terminals.device(req) || req.headers['x-play-session']) {
+    const p = requirePlayer(req);
+    requireTerminalGame(p.terminalId, RACING_ID);
+  }
   if (!raceCardLimit.allow(ip(req))) fail(429, 'Espera un momento antes de pedir otro programa');
   const g = games.get(RACING_ID), s = store.gameSettings(RACING_ID);
   if (!s.enabled) fail(403, 'Hipódromo deshabilitado');
@@ -348,6 +357,7 @@ route('POST', '/api/racing/bet', (req, _params, body) => {
     if (betC !== toCredits(previous.bet) || horseId !== previous.input.horseId || betType !== (previous.input.betType ?? 'win')) fail(409, 'Este programa ya tiene una apuesta registrada');
     return raceReceipt(previous);
   }
+  requireTerminalGame(p.terminalId, RACING_ID);
   const [data, signature, extra] = token.split('.');
   const expected = crypto.createHmac('sha256', offerSecret).update(data).digest('hex');
   if (extra || !signature || !/^[a-f0-9]{64}$/.test(signature) || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) fail(409, 'El programa venció. Actualiza la carrera');
@@ -591,30 +601,34 @@ route('GET', '/admin/api/ledger/export', (req, _p, _b, res) => {
 });
 
 // ───────────── Estáticos ─────────────
+const gamePages = new Map([
+  ['koi-dorado', 'koi.html'],
+  ['frutas-neon', 'neon.html'],
+  ['dragon-jade', 'dragon.html'],
+  ['faraon-dorado', 'pharaoh.html'],
+  ['noche-catrinas', 'catrina.html'],
+  ['oceano-perlas', 'ocean.html'],
+  ['samurai-viento', 'samurai.html'],
+  ['templo-jaguar', 'jaguar.html'],
+  ['fiesta-dulce', 'sweet.html'],
+  ['panda-zen', 'panda.html'],
+  ['fortunazoo', 'zoo.html'],
+  [RACING_ID, 'racing.html'],
+]);
+const gameIdsByFile = new Map(Array.from(gamePages, ([id, file]) => [file, id]));
+
 function serveStatic(req, res, pathname) {
   pathname = decodeURIComponent(pathname);
   const d = terminals.device(req);
   const adminPage = /^\/admin(?:\/index\.html|\/)?$/.test(pathname);
+  const gameId = pathname.match(/^\/play\/([\w-]+)\/?$/)?.[1];
   if (d && (pathname === '/' || pathname === '/index.html' || adminPage || (/^\/play(?:\/|\.html)/.test(pathname) && !terminals.player(d)))) {
     res.writeHead(302, { Location: '/terminal', 'Cache-Control': 'no-store' }).end();
     return;
   }
   let file;
   if (pathname === '/' || pathname === '/terminal' || pathname === '/terminal/') file = 'index.html';
-  else if (/^\/play\/koi-dorado\/?$/.test(pathname)) file = 'koi.html';
-  else if (/^\/play\/frutas-neon\/?$/.test(pathname)) file = 'neon.html';
-  else if (/^\/play\/dragon-jade\/?$/.test(pathname)) file = 'dragon.html';
-  else if (/^\/play\/faraon-dorado\/?$/.test(pathname)) file = 'pharaoh.html';
-  else if (/^\/play\/noche-catrinas\/?$/.test(pathname)) file = 'catrina.html';
-  else if (/^\/play\/oceano-perlas\/?$/.test(pathname)) file = 'ocean.html';
-  else if (/^\/play\/samurai-viento\/?$/.test(pathname)) file = 'samurai.html';
-  else if (/^\/play\/templo-jaguar\/?$/.test(pathname)) file = 'jaguar.html';
-  else if (/^\/play\/fiesta-dulce\/?$/.test(pathname)) file = 'sweet.html';
-  else if (/^\/play\/panda-zen\/?$/.test(pathname)) file = 'panda.html';
-  else if (/^\/play\/fortunazoo\/?$/.test(pathname)) file = 'zoo.html';
-  else if (games.get(pathname.match(/^\/play\/([\w-]+)\/?$/)?.[1])?.def.engine === 'roulette') file = 'roulette.html';
-  else if (/^\/play\/hipodromo-royale\/?$/.test(pathname)) file = 'racing.html';
-  else if (/^\/play\/[\w-]+\/?$/.test(pathname)) file = 'play.html';
+  else if (gameId) file = gamePages.get(gameId) ?? (games.get(gameId)?.def.engine === 'roulette' ? 'roulette.html' : 'play.html');
   else if (pathname === '/admin' || pathname === '/admin/') file = 'admin/index.html';
   else file = pathname.replace(/^\/+/, '');
   if (d && file.endsWith('.html') && file !== 'index.html' && !terminals.player(d)) {
@@ -623,6 +637,11 @@ function serveStatic(req, res, pathname) {
   }
   const full = path.resolve(PUBLIC_DIR, file);
   if (!full.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, 'Prohibido');
+  const requestedGame = gameId ?? gameIdsByFile.get(path.relative(PUBLIC_DIR, full).toLowerCase());
+  if (d && requestedGame && !terminals.allowsGame(d.terminalId, requestedGame)) {
+    res.writeHead(302, { Location: '/terminal', 'Cache-Control': 'no-store' }).end();
+    return;
+  }
   fs.stat(full, (err, st) => {
     if (err || !st.isFile()) return send(res, 404, 'No encontrado');
     res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream', 'Cache-Control': d && file.endsWith('.html') ? 'no-store' : 'no-cache', 'X-Content-Type-Options': 'nosniff' });

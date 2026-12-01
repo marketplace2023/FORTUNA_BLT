@@ -90,7 +90,7 @@ table.t { width: 100%; border-collapse: collapse; }
 
 .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
 .filters label, .form label { display: grid; gap: 5px; font-size: 12px; font-weight: 500; color: var(--mute); }
-input[type=text], input[type=number], input[type=password], input:not([type]), select { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); min-width: 0; }
+input[type=text], input[type=number], input[type=password], .form input[type=search], input:not([type]), select { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); min-width: 0; }
 input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .form { display: grid; gap: 12px; }
 .modal .form > button { justify-self: end; max-inline-size: 100%; }
@@ -144,6 +144,9 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .terminal-card-balance dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .terminal-card-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .terminal-card-actions .btn { flex: 1 1 auto; justify-content: center; text-align: center; }
+.terminal-games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 4px 12px; max-height: 45vh; overflow: auto; }
+.form .terminal-games label { display: flex; align-items: center; gap: 8px; padding: 8px 4px; cursor: pointer; }
+.terminal-games input { flex: none; accent-color: var(--accent); }
 .terminal-machines .btn { min-height: 44px; }
 .terminal-machines .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .terminal-empty { margin: 0; padding: 20px; color: var(--mute); border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }

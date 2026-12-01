@@ -54,6 +54,7 @@ export class Store {
     this.playSessions = new Map();
     this.currentPlays = new Map();
     this.lastPayouts = new Map();
+    this.terminalDisabledGames = new Map();
     for (const e of this.ledger.entries) this.apply(e);
   }
 
@@ -97,6 +98,8 @@ export class Store {
       this.currentPlays.set(e.terminalId, e.playerId);
     } else if (e.type === 'play_paid') {
       Object.assign(this.playSessions.get(e.playerId), { status: 'paid', paidAt: e.ts });
+    } else if (e.type === 'admin' && e.action === 'terminal_games') {
+      this.terminalDisabledGames.set(e.target, e.detail.after);
     }
   }
 
