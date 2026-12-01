@@ -152,7 +152,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
       code: await screen.locator('#ticketCode').textContent(),
     };
     assert.match(ticket.reference, /^R-\d+$/);
-    assert.match(ticket.code, /^[0-9A-F]{4}(?:-[0-9A-F]{4}){4}$/);
+    assert.match(ticket.code, /^[2-9A-HJ-NP-Z]{6}$/);
     await screen.emulateMedia({ media: 'print' });
     assert.equal(await screen.locator('.top').isVisible(), false);
     assert.equal(await screen.getByRole('button', { name: 'Imprimir ticket' }).isVisible(), false);
@@ -186,7 +186,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await secondScreen.goto('/terminal');
     await secondScreen.getByText('Usar ticket de saldo', { exact: true }).click();
     await secondScreen.getByLabel('Referencia del ticket').fill(ticket.reference);
-    await secondScreen.getByLabel('Código del ticket').fill(ticket.code.toLowerCase().replace(/-/g, ' '));
+    await secondScreen.getByLabel('Código del ticket').fill(ticket.code.toLowerCase());
     await secondScreen.getByRole('button', { name: 'Reanudar con ticket' }).click();
     await secondScreen.getByRole('link', { name: /Koi Dorado/ }).waitFor();
     const resumed = await request(secondMachine, '/api/me');
@@ -209,11 +209,12 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     const { receipt: finalReceipt } = await request(secondMachine, '/api/terminal/cashout', { data: { sessionId: readmitted.sessionId } });
     assert.equal(finalReceipt.payout, newRound.balance);
     assert.notEqual(finalReceipt.reference, ticket.reference);
-    assert.notEqual(finalReceipt.code, ticket.code);
+    assert.match(finalReceipt.code, /^[2-9A-HJ-NP-Z]{6}$/);
     await request(secondMachine, resume, { data: ticket, status: 409 });
     await request(cashier, pay, { data: ticket, status: 409 });
     const finalTicket = { reference: finalReceipt.reference, code: finalReceipt.code };
-    await request(cashier, pay, { data: { ...finalTicket, code: ticket.code }, status: 403 });
+    const wrongCode = (finalTicket.code[0] === 'A' ? 'B' : 'A') + finalTicket.code.slice(1);
+    await request(cashier, pay, { data: { ...finalTicket, code: wrongCode }, status: 403 });
     await panel.getByRole('button', { name: 'Actualizar', exact: true }).click();
     await panel.getByRole('searchbox', { name: 'Buscar retiro' }).fill(finalTicket.reference);
     await panel.getByRole('row', { name: /VLT-06.*Registrar pago/ }).getByRole('button', { name: 'Registrar pago' }).click();

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -9,6 +10,8 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { buildGame, loadGames, settleRound } from '../server/games/index.js';
 import { EUROPEAN_PAYOUTS } from '../server/engine/roulette.js';
+import { Ledger } from '../server/ledger.js';
+import { toUnits } from '../server/util.js';
 
 const gameId = 'ruleta-eclipse';
 const game = loadGames().get(gameId);
@@ -145,16 +148,21 @@ test('la API registra y reproduce un giro, incluso después de reiniciar', async
     const exact = await request(`/admin/api/par/${gameId}`);
     assert.equal(exact.exact, true);
     assert.equal((await request(`/admin/api/rounds/${round.roundId}`)).replay.ok, true);
-    const { receipt } = await request('/api/terminal/cashout', { sessionId: access });
-    assert.equal(receipt.payout, slot.balance);
     await stop();
+    const ledgerFile = path.join(dir, 'ledger.jsonl');
+    const legacy = new Ledger(ledgerFile).append({
+      type: 'play_cashout', playerId: play.id, terminalId: terminal.id, agencyId: 'owner:admin',
+      by: terminal.id, amount: toUnits(slot.balance), ticket: true,
+    });
+    const code = createHmac('sha256', state.pinSecret).update(`ticket:${legacy.seq}:${play.id}`)
+      .digest('hex').slice(0, 20).toUpperCase().match(/.{4}/g).join('-');
+    const ticket = { reference: `R-${legacy.seq}`, code };
     await start();
     await request('/admin/api/login', { username: 'admin', password: 'roulette-test-password' });
     const { pending: [pending] } = await request('/admin/api/terminals');
-    assert.equal(pending.reference, receipt.reference);
-    assert.equal(pending.payout, receipt.payout);
+    assert.equal(pending.reference, ticket.reference);
+    assert.equal(pending.payout, slot.balance);
     assert.equal('code' in pending, false);
-    const ticket = { reference: receipt.reference, code: receipt.code };
     await request('/api/terminal/login', terminalCredentials);
     const { player: resumed } = await request('/api/terminal/resume', ticket);
     assert.equal(resumed.id, play.id);

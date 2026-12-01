@@ -37,6 +37,7 @@ function migrateTerminalNames(store) {
 
 const terminalCookieAge = 30 * 86400;
 const receiptDisplayMs = 3 * 60e3;
+const shortTicketAlphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const isOpen = (play) => play?.status === 'waiting' || play?.status === 'active';
 const reference = (seq) => `R-${seq}`;
 const activation = (p) => p.activation ?? p.seq;
@@ -59,11 +60,19 @@ export function setupTerminals({ store, route, fail, cookies, setCookie, require
     d.accessId = randomId();
     delete d.receipt;
   };
-  const ticketCode = (e) => crypto.createHmac('sha256', store.state.pinSecret)
-    .update(`ticket:${e.seq}:${e.playerId}`).digest('hex').slice(0, 20).toUpperCase();
+  const ticketCode = (e) => {
+    const hmac = crypto.createHmac('sha256', store.state.pinSecret);
+    if (e.ticketVersion === 2) {
+      const bytes = hmac.update(`ticket-v2:${e.seq}:${e.playerId}`).digest().subarray(0, 6);
+      return Array.from(bytes, (byte) => shortTicketAlphabet[byte % shortTicketAlphabet.length]).join('');
+    }
+    return hmac.update(`ticket:${e.seq}:${e.playerId}`).digest('hex').slice(0, 20).toUpperCase();
+  };
   const matchesCode = (e, value) => {
     const code = typeof value === 'string' ? value.replace(/[\s-]/g, '').toUpperCase() : '';
-    return /^[0-9A-F]{20}$/.test(code) && crypto.timingSafeEqual(Buffer.from(code), Buffer.from(ticketCode(e)));
+    const input = Buffer.from(code);
+    const expected = Buffer.from(ticketCode(e));
+    return input.length === expected.length && crypto.timingSafeEqual(input, expected);
   };
   const playView = (p) => {
     const t = getTerminal(p.terminalId);
@@ -92,9 +101,11 @@ export function setupTerminals({ store, route, fail, cookies, setCookie, require
     if (!last || last.expiresAt <= Date.now()) return null;
     const p = store.playSessions.get(d.playId);
     if (p?.cashoutSeq !== last.seq || p.status === 'paid') return null;
+    const event = store.ledger.entries[last.seq - 1];
+    const code = p.ticket ? ticketCode(event) : undefined;
     return {
       ...playView(p), agency: getTerminal(p.terminalId).agency,
-      code: p.ticket ? ticketCode(store.ledger.entries[last.seq - 1]).match(/.{4}/g).join('-') : undefined,
+      code: code && event.ticketVersion !== 2 ? code.match(/.{4}/g).join('-') : code,
     };
   };
   const state = (d) => {
@@ -188,7 +199,10 @@ export function setupTerminals({ store, route, fail, cookies, setCookie, require
     const p = grant(d);
     if (p) {
       const amount = store.balance(p.playerId);
-      const e = store.append({ type: 'play_cashout', ...eventsFor(p), by: d.terminalId, amount, ticket: amount > 0 });
+      const e = store.append({
+        type: 'play_cashout', ...eventsFor(p), by: d.terminalId, amount,
+        ticket: amount > 0, ticketVersion: amount > 0 ? 2 : undefined,
+      });
       d.receipt = { seq: e.seq, expiresAt: Date.now() + receiptDisplayMs };
     } else if (!receiptFor(d)) {
       fail(409, 'La sesión de juego cambió');
