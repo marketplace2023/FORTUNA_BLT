@@ -18,7 +18,32 @@
   </header>
 
   <main>
-    <section class="hero">
+    <section id="terminalPanel" class="terminal-panel" hidden>
+      <h1 id="terminalTitle">Terminal</h1>
+      <p id="terminalMessage" role="status"></p>
+      <form id="terminalLogin" class="auth-form" hidden>
+        <label>Usuario de la agencia<input name="agency" autocomplete="organization" required></label>
+        <label>Nombre de la terminal<input name="name" type="text" maxlength="40" placeholder="VLT-01" required></label>
+        <label>Contraseña de la terminal<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="btn btn-gold wide" type="submit">Activar terminal</button>
+      </form>
+      <form id="terminalPin" class="auth-form" hidden>
+        <label>PIN de juego<input name="pin" type="password" inputmode="numeric" minlength="4" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required></label>
+        <button class="btn btn-gold wide" type="submit">Desbloquear</button>
+      </form>
+      <div id="terminalReceipt" class="terminal-receipt" hidden></div>
+      <p id="terminalError" class="form-err" role="alert"></p>
+      <details id="terminalOperator" hidden>
+        <summary>Configuración de la máquina</summary>
+        <form id="terminalLogout" class="auth-form">
+          <label>Contraseña de la terminal<input name="password" type="password" autocomplete="current-password" required></label>
+          <button class="btn btn-ghost wide" type="submit">Desvincular terminal</button>
+        </form>
+      </details>
+      <a id="terminalHome" class="btn btn-ghost wide" href="/" hidden>Volver al inicio</a>
+    </section>
+
+    <section class="hero" hidden>
       <div class="hero-copy">
         <p class="eyebrow">Sala VLT · Juegos originales</p>
         <h1>Gira, cae, multiplica.</h1>
@@ -33,7 +58,7 @@
       </div>
     </section>
 
-    <section id="juegos" class="games-section">
+    <section id="juegos" class="games-section" hidden>
       <div class="section-head">
         <h2>Juegos</h2>
         <div class="chips" id="chips" role="tablist">
@@ -48,7 +73,7 @@
       <div class="grid" id="grid"></div>
     </section>
 
-    <section class="trust">
+    <section class="trust" hidden>
       <div class="trust-item"><span class="ti">🎲</span><h3>RNG en el servidor</h3><p>HMAC-DRBG con semilla de 256 bits por ronda. El navegador solo dibuja el resultado.</p></div>
       <div class="trust-item"><span class="ti">📐</span><h3>RTP fijo y publicado</h3><p>Las tragamonedas y la ruleta publican su hoja PAR. El hipódromo deriva sus cuotas de probabilidades exactas. El resultado no depende de tu historial ni de la caja del día.</p></div>
       <div class="trust-item"><span class="ti">🔗</span><h3>Libro mayor encadenado</h3><p>Cada ronda guarda semilla, versión de la matemática y hash del resultado, encadenada a la anterior.</p></div>
@@ -56,22 +81,27 @@
     </section>
   </main>
 
-  <footer class="foot">
+  <footer class="foot" hidden>
     <p><strong>+18</strong> · Juega con responsabilidad. Los juegos de azar pueden crear adicción.</p>
     <p class="muted">Entorno de demostración. Los créditos demo no tienen valor monetario.</p>
   </footer>
 
   <dialog id="authDlg" class="dlg">
     <form method="dialog" class="dlg-close"><button aria-label="Cerrar">✕</button></form>
-    <div class="tabs"><button class="tab on" data-tab="login" type="button">Entrar</button><button class="tab" data-tab="register" type="button">Crear cuenta</button></div>
-    <form id="authForm" class="auth-form">
-      <label>Usuario<input name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[a-zA-Z0-9_]+"></label>
-      <label>Contraseña<input name="password" type="password" autocomplete="current-password" required minlength="8"></label>
-      <p class="form-err" id="authErr"></p>
-      <button class="btn btn-gold wide" type="submit" id="authSubmit">Entrar</button>
-    </form>
+    <h2>Acceso a los juegos</h2>
+    <a class="btn btn-gold" href="/terminal">Entrar como terminal</a>
     <div class="or"><span>o</span></div>
-    <button class="btn btn-ghost wide" id="demoBtn" type="button">Jugar en demo (2.000 créditos)</button>
+    <button class="btn btn-ghost" id="demoBtn" type="button">Jugar en demo (2.000 créditos)</button>
+  </dialog>
+  <dialog id="cashoutDialog" class="dlg">
+    <form method="dialog" class="dlg-close"><button aria-label="Cerrar">✕</button></form>
+    <h2>Retirar saldo</h2>
+    <p id="cashoutAmount"></p>
+    <form id="cashoutForm" class="auth-form">
+      <p>Al confirmar se cerrará la sesión y se bloqueará la terminal.</p>
+      <p id="cashoutError" class="form-err" role="alert"></p>
+      <button class="btn btn-gold" type="submit">Cerrar sesión de juego</button>
+    </form>
   </dialog>
 
   <script type="module" src="/js/lobby.js"></script>

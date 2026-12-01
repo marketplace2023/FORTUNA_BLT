@@ -1,10 +1,11 @@
-import { api, money, el, toast } from '/js/api.js';
+import { api, money, bolivares, el, toast } from '/js/api.js';
 
 const $ = (s) => document.querySelector(s);
 const view = $('#view');
 const modal = $('#modal');
 let ME = null;
 let GAMES = [];
+let registering = new URLSearchParams(location.search).has('register');
 const pct = (v, d = 2) => (v === null || v === undefined ? '—' : `${v.toFixed(d)}%`);
 const dt = (s) => (s ? new Date(s).toLocaleString('es', { dateStyle: 'short', timeStyle: 'medium' }) : '—');
 const gameName = (id) => GAMES.find((g) => g.id === id)?.name || id;
@@ -18,23 +19,51 @@ async function boot() {
   $('#login').hidden = true;
   $('#app').hidden = false;
   $('#who').textContent = ME.username;
+  document.querySelectorAll('[data-owner]').forEach((node) => { node.hidden = ME.role !== 'owner'; });
   GAMES = await api('/admin/api/games');
   route();
 }
 
+function renderLogin() {
+  $('#loginSubmit').textContent = registering ? 'Crear agencia' : 'Entrar';
+  $('#registerToggle').textContent = registering ? 'Ya tengo una agencia' : 'Registrar agencia';
+  const password = $('#loginForm').elements.password;
+  password.autocomplete = registering ? 'new-password' : 'current-password';
+  if (registering) {
+    password.minLength = 8;
+    password.maxLength = 128;
+  } else {
+    password.removeAttribute('minlength');
+    password.removeAttribute('maxlength');
+  }
+  $('#loginErr').textContent = '';
+}
+renderLogin();
+$('#registerToggle').addEventListener('click', () => { registering = !registering; renderLogin(); });
 $('#loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  try { await api('/admin/api/login', { method: 'POST', body: { username: e.target.username.value, password: e.target.password.value } }); boot(); }
+  const form = e.currentTarget;
+  const button = $('#loginSubmit');
+  button.disabled = true;
+  try {
+    await api(registering ? '/admin/api/register' : '/admin/api/login', { method: 'POST', body: Object.fromEntries(new FormData(form)) });
+    registering = false;
+    history.replaceState(null, '', `/admin${location.hash}`);
+    form.reset();
+    renderLogin();
+    await boot();
+  }
   catch (err) { $('#loginErr').textContent = err.message; }
+  finally { button.disabled = false; }
 });
 $('#logout').addEventListener('click', async () => { await api('/admin/api/logout', { method: 'POST', body: {} }); location.hash = ''; boot(); });
 $('#menuBtn').addEventListener('click', () => $('#side').classList.toggle('open'));
 window.addEventListener('hashchange', route);
 
-const VIEWS = { dashboard, players, rounds, games, par, audit, settings };
+const VIEWS = { dashboard, terminals, players, rounds, games, par, audit, settings };
 async function route() {
   if (!ME) return;
-  const [v, arg] = (location.hash.slice(1) || 'dashboard').split('/');
+  const [v, arg] = (location.hash.slice(1) || 'terminals').split('/');
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.v === v));
   $('#side').classList.remove('open');
   view.replaceChildren(el('div', { class: 'empty' }, 'Cargando…'));
@@ -68,7 +97,7 @@ function openModal(title, ...body) {
   $('#modalBody').replaceChildren(
     el('div', { class: 'modal-h' }, el('h3', {}, title), el('button', { class: 'x', type: 'button', onclick: () => modal.close(), 'aria-label': 'Cerrar' }, '✕')),
     el('div', { class: 'modal-b' }, ...body));
-  modal.showModal();
+  if (!modal.open) modal.showModal();
 }
 
 // ───────────── Dashboard ─────────────
@@ -77,8 +106,8 @@ async function dashboard() {
   $('#barStats').replaceChildren(
     el('div', {}, 'GGR (real)', el('b', {}, money(d.real.ggr))),
     el('div', {}, 'RTP real', el('b', {}, pct(d.real.rtp))),
-    el('div', {}, 'Saldos jugadores', el('b', {}, money(d.liability))),
-    el('div', {}, 'Libro mayor', el('b', { class: 'mono' }, `#${d.ledger.entries} · ${short(d.ledger.head, 8)}`)),
+    el('div', {}, 'Saldo por liquidar', el('b', {}, bolivares(d.liability))),
+    d.ledger ? el('div', {}, 'Libro mayor', el('b', { class: 'mono' }, `#${d.ledger.entries} · ${short(d.ledger.head, 8)}`)) : null,
   );
   view.replaceChildren(
     el('h1', { class: 'vt' }, 'Dashboard', el('button', { class: 'btn sm', type: 'button', onclick: route }, '↻ Recargar')),
@@ -88,9 +117,9 @@ async function dashboard() {
       kpi('Pagado (coin out)', money(d.real.coinOut), d.today ? `Hoy: ${money(d.today.coinOut)}` : null),
       kpi('GGR', money(d.real.ggr), d.today ? `Hoy: ${money(d.today.ggr)}` : null),
       kpi('RTP real', pct(d.real.rtp), `Frecuencia de premio ${pct(d.real.hitRate, 1)}`),
-      kpi('Jugadores', d.players.total.toLocaleString('es'), `${d.players.demo} demo · ${d.players.blocked} bloqueados`),
-      kpi('Saldo de jugadores', money(d.liability), 'Pasivo con jugadores reales'),
-      kpi('Rondas demo', d.demo.rounds.toLocaleString('es'), `RTP demo ${pct(d.demo.rtp)}`),
+      kpi('Terminales', d.terminals.total.toLocaleString('es'), `${d.terminals.occupied} con sesión abierta`),
+      kpi('Saldo por liquidar', bolivares(d.liability), 'Sesiones abiertas y retiros pendientes'),
+      d.demo ? kpi('Rondas demo', d.demo.rounds.toLocaleString('es'), `RTP demo ${pct(d.demo.rtp)}`) : null,
     ),
     card('GGR diario', 'Últimos 14 días · créditos reales (apostado − pagado)', el('div', { class: 'card-b' }, barChart(d.days))),
     card('Rendimiento por juego', 'RTP teórico (hoja PAR) frente al RTP observado en dinero real. Con pocas rondas la diferencia es normal.', el('div', { class: 'card-b flush' }, table(
@@ -170,7 +199,7 @@ function barChart(days) {
 
 function roundsTable(list) {
   return table(
-    ['Ronda', 'Fecha', 'Jugador', 'Juego', { label: 'Apuesta', num: true }, { label: 'Ganancia', num: true }, { label: 'Saldo', num: true }, 'Función', 'Asiento'],
+    ['Ronda', 'Fecha', 'Terminal o cuenta', 'Juego', { label: 'Apuesta', num: true }, { label: 'Ganancia', num: true }, { label: 'Saldo', num: true }, 'Función', 'Asiento'],
     list.map((r) => ({ data: r, cells: [el('span', { class: 'mono' }, r.roundId), dt(r.ts), [r.username || r.playerId, r.demo ? ' ' : '', r.demo ? el('span', { class: 'chip neutral' }, 'demo') : ''], gameName(r.gameId), money(r.bet), r.win > 0 ? el('strong', {}, money(r.win)) : money(r.win), money(r.balance), r.feat ? el('span', { class: 'chip warn' }, featName(r.feat)) : '', el('span', { class: 'mono mute' }, `#${r.seq}`)] })),
     { onRow: (r) => roundDetail(r.roundId) },
   );
@@ -184,7 +213,7 @@ async function roundDetail(id) {
   const body = [
     el('div', { class: `verify ${rp.ok ? 'ok' : 'bad'}` }, rp.ok ? '✓ ' : '✗ ', rp.reason),
     el('div', { class: 'kv' },
-      el('span', {}, 'Jugador'), el('span', {}, `${r.username} (${r.playerId})${r.demo ? ' · demo' : ''}`),
+      el('span', {}, 'Terminal o cuenta'), el('span', {}, `${r.username} (${r.playerId})${r.demo ? ' · demo' : ''}`),
       el('span', {}, 'Juego'), el('span', {}, gameName(r.gameId)),
       el('span', {}, 'Fecha'), el('span', {}, dt(r.ts)),
       el('span', {}, 'Apuesta / Ganancia'), el('span', {}, `${money(r.bet)} / ${money(r.win)} (${(r.win / r.bet).toFixed(2)}x)`),
@@ -249,21 +278,148 @@ function framesOf(res, game) {
   return out;
 }
 
-// ───────────── Jugadores ─────────────
+// ───────────── Terminales ─────────────
+async function terminals() {
+  const machines = el('div', { class: 'card-b flush' });
+  const pending = el('div', { class: 'card-b flush' });
+  const recent = el('div', { class: 'card-b flush' });
+  const search = el('input', { type: 'search', placeholder: 'Buscar por nombre de terminal', 'aria-label': 'Buscar retiro' });
+  const post = (path, body = {}) => api(`/admin/api/${path}`, { method: 'POST', body });
+  const action = (label, handler, classes = 'btn sm') => el('button', { type: 'button', class: classes, onclick: handler }, label);
+  const sessionPath = (p, name) => `play-sessions/${p.id}/${name}`;
+  let data;
+  let loading = false;
+
+  function drawPayments() {
+    const q = search.value.trim().toLowerCase();
+    const exact = data.pending.filter((p) => p.name.toLowerCase() === q);
+    const matches = exact.length ? exact : data.pending
+      .filter((p) => !q || p.id.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
+    pending.replaceChildren(table(['Terminal', 'Importe', 'Cierre', 'Referencia', ''], matches
+      .map((p) => ({ cells: [
+        el('strong', {}, p.name), bolivares(p.payout), dt(p.closedAt), el('code', {}, p.id),
+        action('Registrar pago', () => formDialog('Registrar pago', [
+          el('p', {}, `${p.name} · ${p.id}`),
+          el('p', {}, 'Confirma después de entregar ', el('strong', {}, bolivares(p.payout)), ' al jugador.'),
+        ], 'Confirmar pago', async () => {
+          await post(sessionPath(p, 'pay'));
+          modal.close();
+          toast('Pago registrado');
+        })),
+      ] }))));
+  }
+
+  function draw() {
+    machines.replaceChildren(table(['Terminal', 'Estado', 'Saldo de sesión', 'Acciones'], data.terminals.map((t) => {
+      const p = t.play;
+      const status = p?.status === 'active' ? 'En juego' : p ? 'Esperando PIN' : t.payoutPending ? 'Retiro pendiente' : 'Disponible · bloqueada';
+      return { cells: [
+        el('strong', {}, t.name),
+        el('span', { class: `chip ${p?.status === 'active' ? 'good' : p ? 'warn' : 'neutral'}` }, status),
+        p ? bolivares(p.balance) : '—',
+        el('div', { class: 'row' }, !p ? (t.payoutPending ? action('Ver retiro', () => {
+          search.value = t.name;
+          drawPayments();
+          search.focus();
+        }) : action('Abrir sesión', () => recharge(t), 'btn sm primary')) : [
+          p.status === 'waiting' ? action('Renovar PIN', () => formDialog('Renovar PIN', [
+            el('p', {}, `El PIN anterior de ${t.name} dejará de funcionar.`),
+          ], 'Generar nuevo PIN', async () => showPin(await post(sessionPath(p, 'pin'))))) : null,
+          action('Cerrar sesión', () => formDialog('Cerrar sesión de juego', [
+            el('p', {}, `${t.name} quedará bloqueada. El saldo disponible al cerrar se enviará a retiros pendientes.`),
+          ], 'Cerrar y liquidar', async () => {
+            const result = await post(sessionPath(p, 'cashout'));
+            openModal('Sesión cerrada', el('p', {}, `${result.id} · ${bolivares(result.payout)}`));
+          })),
+          el('a', { class: 'btn sm', href: `#rounds/player:${p.id}` }, 'Rondas'),
+        ]),
+      ] };
+    })));
+    drawPayments();
+    recent.replaceChildren(table(['Referencia', 'Terminal', 'Recarga', 'Retiro', 'Estado', 'Cierre'], data.recent.map((p) => ({ cells: [
+      el('a', { class: 'mono', href: `#rounds/player:${p.id}` }, p.id), p.name, bolivares(p.initial), bolivares(p.payout),
+      p.status === 'paid' ? 'Pagado' : 'Cerrado sin saldo', dt(p.closedAt),
+    ] }))));
+  }
+
+  async function load() {
+    if (loading) return;
+    loading = true;
+    try {
+      const next = await api('/admin/api/terminals');
+      if (JSON.stringify(data) !== JSON.stringify(next)) {
+        data = next;
+        draw();
+      }
+    } finally { loading = false; }
+  }
+
+  function formDialog(title, body, label, submit) {
+    const button = el('button', { class: 'btn primary', type: 'submit' }, label);
+    const error = el('p', { class: 'err', role: 'alert' });
+    const form = el('form', { class: 'form' }, ...body, error, button);
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      button.disabled = true;
+      error.textContent = '';
+      try {
+        await submit(Object.fromEntries(new FormData(form)));
+        load().catch((err) => toast(err.message, 'error'));
+      } catch (err) { error.textContent = err.message; }
+      finally { button.disabled = false; }
+    };
+    openModal(title, form);
+  }
+
+  function showPin(play) {
+    openModal(`PIN · ${play.name}`,
+      el('div', { class: 'terminal-pin' }, play.pin),
+      el('p', {}, `Recarga de ${bolivares(play.initial)}. Entrega este PIN al jugador.`),
+      el('p', { class: 'mute mono' }, play.id));
+  }
+  function recharge(t) {
+    formDialog(`Abrir sesión · ${t.name}`, [
+      el('label', {}, 'Importe recibido en Bs', el('input', { name: 'amount', type: 'number', min: '0.01', max: '1000000', step: '0.01', required: true })),
+    ], 'Registrar recarga y generar PIN', async ({ amount }) => showPin(await post(`terminals/${t.id}/sessions`, { amount: Number(amount) })));
+  }
+  function create() {
+    formDialog('Crear terminal', [
+      el('label', {}, 'Nombre de la terminal', el('input', { name: 'name', type: 'text', maxlength: 40, placeholder: 'VLT-01', required: true })),
+      el('label', {}, 'Contraseña de la terminal', el('input', { name: 'password', type: 'password', minlength: 8, maxlength: 128, autocomplete: 'new-password', required: true })),
+      el('p', { class: 'mute' }, `En la máquina, entra en /terminal con la agencia ${ME.username}, el nombre de la terminal y esta contraseña.`),
+    ], 'Crear terminal', async (fields) => {
+      const t = await post('terminals', fields);
+      modal.close();
+      toast(`Terminal creada · ${t.name}`);
+    });
+  }
+
+  search.oninput = () => { if (data) drawPayments(); };
+  view.replaceChildren(
+    el('h1', { class: 'vt' }, 'Terminales', action('+ Crear terminal', create, 'btn primary')),
+    card('Máquinas', null, machines, action('Actualizar', () => load().catch((err) => toast(err.message, 'error')))),
+    card('Retiros pendientes', 'Busca por el nombre de la máquina que indique el jugador.', pending, search),
+    card('Sesiones liquidadas', 'Últimos 50 cierres', recent),
+  );
+  await load();
+  const timer = setInterval(() => {
+    if (!machines.isConnected) clearInterval(timer);
+    else if (!document.hidden) load().catch((err) => {
+      if (err.status === 401) { clearInterval(timer); boot(); }
+    });
+  }, 3500);
+}
+
+// ───────────── Cuentas anteriores ─────────────
 async function players() {
   let demo = false, q = '';
   const body = el('div', { class: 'card-b flush' });
   const load = async () => {
     const list = await api(`/admin/api/players?demo=${demo ? 1 : 0}&q=${encodeURIComponent(q)}`);
     body.replaceChildren(table(
-      ['Usuario', 'ID', { label: 'Saldo', num: true }, { label: 'Rondas', num: true }, { label: 'Apostado', num: true }, { label: 'Ganado', num: true }, { label: 'RTP', num: true }, 'Última actividad', 'Estado', ''],
+      ['Usuario', 'ID', { label: 'Saldo', num: true }, { label: 'Rondas', num: true }, { label: 'Apostado', num: true }, { label: 'Ganado', num: true }, { label: 'RTP', num: true }, 'Última actividad'],
       list.map((p) => ({ data: p, cells: [
         el('strong', {}, p.username), el('span', { class: 'mono mute' }, p.id), money(p.balance), (p.meters?.rounds || 0).toLocaleString('es'), money(p.meters?.coinIn), money(p.meters?.coinOut), pct(p.meters?.rtp), dt(p.meters?.lastAt || p.createdAt),
-        el('span', { class: `chip ${p.blocked ? 'bad' : 'good'}` }, p.blocked ? 'bloqueado' : 'activo'),
-        el('div', { class: 'row' },
-          !p.demo ? el('button', { class: 'btn sm', type: 'button', onclick: (e) => { e.stopPropagation(); creditDialog(p, load); } }, 'Saldo') : null,
-          el('button', { class: `btn sm ${p.blocked ? '' : 'danger'}`, type: 'button', onclick: async (e) => { e.stopPropagation(); await api(`/admin/api/players/${p.id}/block`, { method: 'POST', body: { blocked: !p.blocked } }); toast(p.blocked ? 'Desbloqueado' : 'Bloqueado'); load(); } }, p.blocked ? 'Desbloquear' : 'Bloquear'),
-        ),
       ] })),
       { onRow: (p) => { location.hash = `rounds/player:${p.id}`; } },
     ));
@@ -273,38 +429,10 @@ async function players() {
     el('button', { type: 'button', onclick: (e) => { demo = true; tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.target)); load(); } }, 'Demo'));
   const search = el('input', { type: 'text', placeholder: 'Buscar usuario o ID', oninput: (e) => { q = e.target.value; clearTimeout(search._t); search._t = setTimeout(load, 250); } });
   view.replaceChildren(
-    el('h1', { class: 'vt' }, 'Jugadores', el('button', { class: 'btn primary', type: 'button', onclick: () => createPlayer(load) }, '+ Crear jugador')),
-    card('Cuentas', 'Haz clic en una fila para ver sus rondas.', body, el('div', { class: 'row' }, tabs, search)),
+    el('h1', { class: 'vt' }, 'Cuentas anteriores'),
+    card('Cuentas', 'Consulta los saldos y las rondas de las cuentas del sistema anterior.', body, el('div', { class: 'row' }, tabs, search)),
   );
   await load();
-}
-
-function creditDialog(p, done) {
-  const f = el('form', { class: 'form' },
-    el('div', { class: 'kv' }, el('span', {}, 'Jugador'), el('span', {}, p.username), el('span', {}, 'Saldo actual'), el('span', {}, money(p.balance))),
-    el('label', {}, 'Importe (positivo para abonar, negativo para retirar)', el('input', { name: 'amount', type: 'number', step: '0.01', required: true })),
-    el('label', {}, 'Motivo (queda en el libro mayor)', el('input', { name: 'note', type: 'text', required: true, maxlength: 200, placeholder: 'Depósito en caja, retiro, corrección…' })),
-    el('button', { class: 'btn primary', type: 'submit' }, 'Registrar movimiento'));
-  f.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    try { const r = await api(`/admin/api/players/${p.id}/credit`, { method: 'POST', body: { amount: Number(f.amount.value), note: f.note.value } }); toast(`Asiento #${r.seq} · nuevo saldo ${money(r.balance)}`); modal.close(); done(); }
-    catch (err) { toast(err.message, 'error'); }
-  });
-  openModal('Movimiento de saldo', f);
-}
-
-function createPlayer(done) {
-  const f = el('form', { class: 'form' },
-    el('label', {}, 'Usuario', el('input', { name: 'username', required: true, pattern: '[a-zA-Z0-9_]{3,20}' })),
-    el('label', {}, 'Contraseña (mín. 8)', el('input', { name: 'password', type: 'password', required: true, minlength: 8 })),
-    el('label', {}, 'Saldo inicial', el('input', { name: 'credits', type: 'number', step: '0.01', min: 0, value: 0 })),
-    el('button', { class: 'btn primary', type: 'submit' }, 'Crear'));
-  f.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    try { await api('/admin/api/players', { method: 'POST', body: { username: f.username.value, password: f.password.value, credits: Number(f.credits.value) } }); toast('Jugador creado'); modal.close(); done(); }
-    catch (err) { toast(err.message, 'error'); }
-  });
-  openModal('Crear jugador', f);
 }
 
 // ───────────── Rondas ─────────────
@@ -320,10 +448,10 @@ async function rounds(arg) {
   const gameSel = el('select', { onchange: (e) => { st.game = e.target.value; load(); } }, el('option', { value: '' }, 'Todos'), GAMES.map((g) => el('option', { value: g.id, selected: g.id === st.game }, g.name)));
   const filters = el('div', { class: 'filters' },
     el('label', {}, 'Juego', gameSel),
-    el('label', {}, 'Tipo', el('select', { onchange: (e) => { st.demo = e.target.value; load(); } }, el('option', { value: '0' }, 'Reales'), el('option', { value: '1' }, 'Demo'), el('option', { value: '' }, 'Todas'))),
+    ME.role === 'owner' ? el('label', {}, 'Tipo', el('select', { onchange: (e) => { st.demo = e.target.value; load(); } }, el('option', { value: '0' }, 'Reales'), el('option', { value: '1' }, 'Demo'), el('option', { value: '' }, 'Todas'))) : null,
     el('label', {}, 'Ganancia mínima', el('input', { type: 'number', min: 0, step: '1', style: { width: '110px' }, onchange: (e) => { st.minWin = e.target.value; load(); } })),
-    el('label', {}, 'Buscar', el('input', { type: 'text', placeholder: 'ID de ronda o usuario', onchange: (e) => { st.q = e.target.value; load(); } })),
-    st.player ? el('button', { class: 'btn sm', type: 'button', onclick: () => { location.hash = 'rounds'; } }, `Jugador ${st.player} ✕`) : null,
+    el('label', {}, 'Buscar', el('input', { type: 'text', placeholder: 'ID de ronda, sesión o terminal', onchange: (e) => { st.q = e.target.value; load(); } })),
+    st.player ? el('button', { class: 'btn sm', type: 'button', onclick: () => { location.hash = 'rounds'; } }, `${st.player} ✕`) : null,
   );
   view.replaceChildren(el('h1', { class: 'vt' }, 'Rondas'), card('Historial de jugadas', 'Haz clic en una ronda para reproducirla desde su semilla.', body, filters));
   await load();
@@ -332,6 +460,7 @@ async function rounds(arg) {
 // ───────────── Juegos ─────────────
 async function games() {
   GAMES = await api('/admin/api/games');
+  const owner = ME.role === 'owner';
   const BET_OPTS = [0.2, 0.4, 1, 2, 4, 10, 20, 40, 100];
   const sel = (g, key) => el('select', { onchange: async (e) => { try { await api(`/admin/api/games/${g.id}`, { method: 'POST', body: { [key]: Number(e.target.value) } }); toast('Guardado'); } catch (err) { toast(err.message, 'error'); games(); } } },
     BET_OPTS.map((b) => el('option', { value: b, selected: g[key] === b }, money(b))));
@@ -343,7 +472,7 @@ async function games() {
         try { const s = await api(`/admin/api/games/${g.id}`, { method: 'POST', body: { enabled: !g.enabled } }); g.enabled = s.enabled; sw.classList.toggle('on', s.enabled); toast(s.enabled ? `${g.name} activado` : `${g.name} apagado`); } catch (err) { toast(err.message, 'error'); }
       } });
       return el('div', { class: 'game' },
-        el('div', { class: 'game-top', style: { background: `linear-gradient(135deg, ${g.theme.bg2}, ${g.theme.bg1})` } }, el('span', { class: 'gl' }, g.cover[0]), el('div', {}, el('h3', {}, g.name), el('small', {}, g.tag)), sw),
+        el('div', { class: 'game-top', style: { background: `linear-gradient(135deg, ${g.theme.bg2}, ${g.theme.bg1})` } }, el('span', { class: 'gl' }, g.cover[0]), el('div', {}, el('h3', {}, g.name), el('small', {}, g.tag)), owner ? sw : null),
         el('div', { class: 'game-b' },
           el('div', { class: 'kv' },
             g.par?.exact ? null : [el('span', {}, 'RTP objetivo'), el('span', {}, pct(g.targetRtp))],
@@ -355,8 +484,11 @@ async function games() {
             el('span', {}, 'Versión'), el('span', { class: 'mono', title: g.configHash }, short(g.configHash, 12)),
           ),
           g.par && !g.par.matches ? el('div', { class: 'note' }, 'La hoja PAR es de otra versión. Ejecuta npm run sim.') : null,
-          el('div', { class: 'row' }, el('label', { class: 'mute' }, 'Mín. ', sel(g, 'minBet')), g.engine === 'roulette' ? null : el('label', { class: 'mute' }, 'Máx. ', sel(g, 'maxBet')),
-            el('a', { class: 'btn sm', href: `#par/${g.id}` }, 'Hoja PAR'), el('a', { class: 'btn sm', href: `/play/${g.id}`, target: '_blank', rel: 'noopener' }, 'Abrir ↗')),
+          el('div', { class: 'row' },
+            el('label', { class: 'mute' }, 'Mín. ', owner ? sel(g, 'minBet') : money(g.minBet)),
+            g.engine === 'roulette' ? null : el('label', { class: 'mute' }, 'Máx. ', owner ? sel(g, 'maxBet') : money(g.maxBet)),
+            el('a', { class: 'btn sm', href: `#par/${g.id}` }, 'Hoja PAR'),
+            el('a', { class: 'btn sm', href: `/play/${g.id}`, target: '_blank', rel: 'noopener' }, 'Abrir ↗')),
         ));
     })),
   );
@@ -426,15 +558,28 @@ async function audit() {
       r.head ? el('div', { class: 'mono mute', style: { marginTop: '8px' } }, `Cabeza: ${r.head}`) : null);
   };
   const sel = el('select', { onchange: (e) => { type = e.target.value; load(); } },
-    el('option', { value: '' }, 'Todo salvo rondas'), el('option', { value: 'credit' }, 'Movimientos de saldo'), el('option', { value: 'admin' }, 'Acciones de administración'), el('option', { value: 'player' }, 'Altas de jugadores'), el('option', { value: 'round' }, 'Rondas'));
+    el('option', { value: '' }, 'Todo salvo rondas'),
+    el('option', { value: 'play_open' }, 'Recargas'), el('option', { value: 'play_cashout' }, 'Retiros'), el('option', { value: 'play_paid' }, 'Pagos en la agencia'),
+    el('option', { value: 'admin' }, 'Acciones de administración'), el('option', { value: 'round' }, 'Rondas'),
+    ME.role === 'owner' ? [
+      el('option', { value: 'credit' }, 'Movimientos anteriores'),
+      el('option', { value: 'player' }, 'Altas de jugadores'),
+    ] : null);
+  const owner = ME.role === 'owner';
   view.replaceChildren(
-    el('h1', { class: 'vt' }, 'Auditoría', el('div', { class: 'row' }, el('button', { class: 'btn primary', type: 'button', onclick: verify }, 'Verificar ahora'), el('a', { class: 'btn', href: '/admin/api/ledger/export' }, 'Exportar libro (.jsonl)'))),
-    card('Integridad del libro mayor', 'Cada asiento incluye el hash del anterior: alterar uno rompe la cadena.', status),
+    el('h1', { class: 'vt' }, 'Auditoría', owner ? el('div', { class: 'row' }, el('button', { class: 'btn primary', type: 'button', onclick: verify }, 'Verificar ahora'), el('a', { class: 'btn', href: '/admin/api/ledger/export' }, 'Exportar libro (.jsonl)')) : null),
+    owner ? card('Integridad del libro mayor', 'Cada asiento incluye el hash del anterior. Alterar uno rompe la cadena.', status) : null,
     card('Asientos', null, body, sel),
   );
   await load();
 }
 function describe(e) {
+  const session = `${e.username || ''} · ${e.playerId}`;
+  if (e.type === 'play_open') return `${session} · Recarga ${bolivares(e.amount)}`;
+  if (e.type === 'play_cashout') return `${session} · Retiro ${bolivares(e.amount)}`;
+  if (e.type === 'play_paid') return `${session} · Pago registrado`;
+  if (e.type === 'play_activate') return `${session} · Sesión activada`;
+  if (e.type === 'play_pin') return `${session} · PIN renovado`;
   if (e.type === 'credit') return `${e.username || e.playerId}: ${e.amount >= 0 ? '+' : ''}${money(e.amount)}${e.note ? ` · ${e.note}` : ''}`;
   if (e.type === 'admin') return `${e.action}${e.target ? ` → ${e.target}` : ''}${e.detail ? ` ${JSON.stringify(e.detail)}` : ''}`;
   if (e.type === 'player') return `${e.action}: ${e.username}`;

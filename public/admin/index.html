@@ -14,11 +14,13 @@
 <body>
   <div class="login" id="login" hidden>
     <form class="login-card" id="loginForm">
-      <div class="logo"><span class="logo-mark">♛</span><div><strong data-site>VLT</strong><small>Panel de administración</small></div></div>
-      <label>Usuario<input name="username" autocomplete="username" required></label>
+      <div class="logo"><span class="logo-mark">♛</span><div><strong data-site>VLT</strong><small>Panel de la agencia</small></div></div>
+      <label>Usuario de la agencia<input name="username" autocomplete="username" minlength="3" maxlength="20" pattern="[a-zA-Z0-9_]+" required></label>
       <label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
-      <p class="err" id="loginErr"></p>
-      <button class="btn primary wide" type="submit">Entrar</button>
+      <p class="err" id="loginErr" role="alert"></p>
+      <button class="btn primary wide" id="loginSubmit" type="submit">Entrar</button>
+      <button class="btn wide" id="registerToggle" type="button">Registrar agencia</button>
+      <a class="side-link" href="/terminal">Acceso de terminal</a>
     </form>
   </div>
 
@@ -27,7 +29,8 @@
       <div class="logo"><span class="logo-mark">♛</span><div><strong data-site>VLT</strong><small>VLT · Panel</small></div></div>
       <nav id="nav">
         <a href="#dashboard" data-v="dashboard"><i>⌂</i>Dashboard</a>
-        <a href="#players" data-v="players"><i>☺</i>Jugadores</a>
+        <a href="#terminals" data-v="terminals"><i>▣</i>Terminales</a>
+        <a href="#players" data-v="players" data-owner><i>☺</i>Cuentas anteriores</a>
         <a href="#rounds" data-v="rounds"><i>↻</i>Rondas</a>
         <a href="#games" data-v="games"><i>▦</i>Juegos</a>
         <a href="#par" data-v="par"><i>∑</i>Matemática (PAR)</a>

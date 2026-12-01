@@ -12,6 +12,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+.terminal-pin { text-align: center; font: 700 42px/1.25 'JetBrains Mono', monospace; letter-spacing: .2em; }
 body { margin: 0; background: var(--bg); color: var(--ink); font-size: 14px; }
 button { font: inherit; cursor: pointer; }
 input, select { font: inherit; color: inherit; }
@@ -92,6 +93,7 @@ table.t { width: 100%; border-collapse: collapse; }
 input[type=text], input[type=number], input[type=password], input:not([type]), select { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); min-width: 0; }
 input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .form { display: grid; gap: 12px; }
+.modal .form > button { justify-self: end; max-inline-size: 100%; }
 .tabs { display: flex; gap: 4px; }
 .tabs button { padding: 7px 14px; border-radius: 9px; border: 1px solid var(--line); background: transparent; color: var(--mute); font-weight: 600; }
 .tabs button.on { background: var(--brand); border-color: var(--brand); color: #fff; }

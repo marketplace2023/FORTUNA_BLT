@@ -1,21 +1,41 @@
+let playSession;
+const gamePage = location.pathname.startsWith('/play/');
+
 export async function api(path, { method = 'GET', body } = {}) {
+  const headers = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (playSession) headers['X-Play-Session'] = playSession;
   const res = await fetch(path, {
     method,
     credentials: 'same-origin',
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+    headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
+    if (res.status === 423 && gamePage) location.replace('/terminal');
     const err = new Error(data?.error || `Error ${res.status}`);
     err.status = res.status;
     throw err;
+  }
+  if (gamePage && path === '/api/me') {
+    if (playSession && data?.sessionId !== playSession) location.replace('/terminal');
+    if (!playSession && data?.sessionId) {
+      playSession = data.sessionId;
+      for (const link of document.querySelectorAll('a[href="/"]')) link.href = '/terminal';
+      const check = () => api('/api/me').catch(() => {});
+      window.addEventListener('pageshow', check);
+      window.addEventListener('focus', check);
+      setInterval(() => { if (!document.hidden) check(); }, 4000);
+    }
   }
   return data;
 }
 
 const nf = new Intl.NumberFormat('es', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const money = (n) => nf.format(n ?? 0);
+const cash = new Intl.NumberFormat('es', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+export const bolivares = (n) => `Bs ${cash.format(n)}`;
 
 export function el(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);

@@ -34,12 +34,21 @@ async function stop(){const exited=once(server,'exit');server.kill();await exite
 try{
   await start();browser=await chromium.launch({channel:'msedge',headless:true});const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.url().includes('/assets/zoo/')&&r.status()>=400)errors.push(r.url());});
-  const get=async url=>(await context.request.get(origin+url)).json(),post=(url,data)=>context.request.post(origin+url,{data});
+  let play;
+  const headers=()=>play?{'X-Play-Session':play.id}:{};
+  const get=async url=>(await context.request.get(origin+url,{headers:headers()})).json(),post=(url,data)=>context.request.post(origin+url,{data,headers:headers()});
   await page.goto(origin+'/play/fortunazoo');await page.waitForSelector('.animal-cell');await page.waitForFunction(()=>!document.querySelector('#demo').disabled);
   assert.equal(await page.locator('.animal-cell').count(),40);assert(await page.locator('#demo').isVisible());
   await page.screenshot({path:path.join(output,'desktop.png'),fullPage:true});
   for(const [width,height] of [[390,844],[320,568],[768,1024],[844,390],[1366,768]]){await page.setViewportSize({width,height});await delay(120);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`No horizontal overflow at ${width}`);const dimensions=await page.locator('#wheel').evaluate(n=>{const r=n.getBoundingClientRect();return{width:r.width,height:r.height};});assert(Math.abs(dimensions.width-dimensions.height)<1,'The wheel must stay circular');await page.screenshot({path:path.join(output,`${width}x${height}.png`),fullPage:true});}
-  const player=await (await post('/api/auth/register',{username:'zoo_tester',password:'zoo-test-player-only'})).json();await post('/admin/api/login',{username:'admin',password:'zoo-test-admin-only'});await post(`/admin/api/players/${player.id}/credit`,{amount:2000,note:'Test balance'});
+  const cashier=await browser.newContext();
+  const adminPost=async (url,data)=>{const res=await cashier.request.post(origin+url,{data});assert.equal(res.status(),200,await res.text());return res.json();};
+  const credentials={agency:'admin',name:'VLT-01',password:'zoo-test-terminal-only'};
+  await adminPost('/admin/api/login',{username:'admin',password:'zoo-test-admin-only'});
+  const terminal=await adminPost('/admin/api/terminals',credentials);
+  play=await adminPost(`/admin/api/terminals/${terminal.id}/sessions`,{amount:2000});
+  const activate=async()=>{assert.equal((await post('/api/terminal/login',credentials)).status(),200);assert.equal((await post('/api/terminal/unlock',{sessionId:play.id,pin:play.pin})).status(),200);};
+  await activate();await cashier.close();
   await page.reload();await page.waitForFunction(()=>document.querySelector('#balance').textContent.includes('000'));await page.emulateMedia({reducedMotion:'reduce'});
   await page.getByRole('button',{name:'Apostar a León',exact:true}).click();await page.getByRole('button',{name:'Apostar a León',exact:true}).click();await page.getByRole('button',{name:'Apostar a Tigre',exact:true}).click();assert.equal(await page.locator('#total').textContent(),'3,00');assert((await page.locator('#basket').textContent()).includes('76,80'));
   await page.getByRole('button',{name:'Quitar ficha de León',exact:true}).click();assert.equal(await page.locator('#total').textContent(),'2,00');await page.getByRole('button',{name:'Apostar a León',exact:true}).click();
@@ -66,9 +75,9 @@ try{
   await page.route('**/api/spin',r=>r.fulfill({json:{roundId:'UI-ZOO',bet:1,win:38.4,balance:2037.4,result:winResult}}));await page.getByRole('button',{name:'Girar ruleta →',exact:true}).click();await page.waitForSelector('#result:not([hidden])');assert.equal(await page.locator('#hubTitle').textContent(),'León');assert((await page.locator('#result').textContent()).includes('38,40'));await page.screenshot({path:path.join(output,'winning-ticket.png'),fullPage:true});await page.unroute('**/api/spin');
   await page.goto(origin+'/');await page.waitForSelector('a[href="/play/fortunazoo"]');assert.equal(await page.locator('#grid .card').count(),games.size);
   await page.goto(origin+'/play/ruleta-eclipse');await page.waitForSelector('canvas');
-  await page.goto(origin+'/play/panda-zen');await page.waitForFunction(()=>document.querySelectorAll('.cell').length===9);
+  await page.goto(origin+'/play/panda-zen');await page.waitForFunction(()=>document.querySelectorAll('#board .cell').length===15);
   const beforeRestart=(await get('/api/me')).balance;
-  await stop();await start();await post('/api/auth/login',{username:'zoo_tester',password:'zoo-test-player-only'});const duplicate=await (await post('/api/spin',firstPayload)).json();assert.deepEqual(duplicate,first);assert.equal((await get('/api/me')).balance,beforeRestart);
+  await stop();await start();await activate();const duplicate=await (await post('/api/spin',firstPayload)).json();assert.deepEqual(duplicate,first);assert.equal((await get('/api/me')).balance,beforeRestart);
   assert.equal((await post('/api/spin',{...firstPayload,bets:[{id:'animal:1',amount:1}]})).status(),409);
   const audit=spawnSync(process.execPath,['tools/verify-ledger.js',path.join(dir,'ledger.jsonl'),path.join(dir,'state.json')],{cwd:root,encoding:'utf8',windowsHide:true});assert.equal(audit.status,0,audit.stdout+audit.stderr);console.log(audit.stdout.trim());assert.deepEqual(errors,[]);
   console.log('PASS FortunaZoo: 40 animal choices, responsive art, betting chips, exact pointer on all 40 pockets, replay without charge, wallet, double click, lost responses, reload/restart recovery, audit, alpha and existing-game regression.');

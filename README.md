@@ -10,6 +10,20 @@ En el primer arranque se crea el usuario `admin` con una contraseña aleatoria. 
 
 Variables de entorno: `PORT`, `DATA_DIR` (por defecto `./data`), `SITE_NAME`, `ADMIN_PASSWORD`.
 
+## Agencia y terminales
+
+1. Registra una **agencia** en `/admin`. En **Terminales**, crea una máquina con un nombre único en la agencia, como **VLT-01**, y una contraseña propia.
+2. En la máquina, entra en `/terminal` con el usuario de la agencia, el nombre y la contraseña de esa terminal. Usa un navegador o perfil distinto al de la agencia.
+3. Cuando el jugador pague en la agencia, abre una sesión en la terminal elegida e introduce el importe recibido en bolívares. Cada bolívar equivale a un crédito. Entrega al jugador el PIN de cuatro dígitos que aparece al registrar la recarga.
+4. El jugador desbloquea la máquina con el PIN y elige un juego. Al terminar, vuelve al catálogo y pulsa **Retirar saldo**, incluso si se quedó sin créditos.
+5. Si queda saldo, el jugador indica el **nombre de la máquina** en la agencia. La agencia busca ese nombre en **Retiros pendientes** y confirma el pago después de entregar el efectivo. El comprobante también muestra la referencia de la sesión.
+
+Una terminal admite una sesión de juego a la vez. Si hay un retiro pendiente, la agencia debe registrar el pago antes de abrir otra sesión. Si se reinicia el servidor, vuelve a iniciar sesión en la máquina y usa el mismo PIN para continuar. La agencia puede renovar el PIN antes de que se use o cerrar una sesión desde el panel.
+
+Las terminales anteriores conservan su nombre. Si faltaba, se genera uno a partir de su número anterior, como **Terminal 5**. Si había nombres repetidos en la misma agencia, se distinguen con un sufijo que aparece en el panel.
+
+El administrador del sistema puede consultar los saldos y las rondas anteriores en **Cuentas anteriores**. Los saldos históricos se conservan sin trasladarlos a terminales. El lobby público conserva el modo demo con créditos sin valor monetario.
+
 ## Tragamonedas originales
 
 | Juego | Mecánica | RTP (PAR, 5M giros) | Volatilidad |

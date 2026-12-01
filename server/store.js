@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Ledger } from './ledger.js';
 
 const newMeter = () => ({ rounds: 0, coinIn: 0, coinOut: 0, hits: 0, features: 0, maxWin: 0, lastAt: null });
+export const newMeters = () => ({ real: newMeter(), demo: newMeter(), games: {}, players: {}, days: {} });
 
 function addRound(m, e) {
   m.rounds++;
@@ -12,6 +13,15 @@ function addRound(m, e) {
   if (e.feat) m.features++;
   if (e.win > m.maxWin) m.maxWin = e.win;
   m.lastAt = e.ts;
+}
+
+function recordRound(meters, e) {
+  const mode = e.demo ? 'demo' : 'real';
+  addRound(meters[mode], e);
+  const game = (meters.games[e.gameId] ||= { real: newMeter(), demo: newMeter() });
+  addRound(game[mode], e);
+  addRound((meters.players[e.playerId] ||= newMeter()), e);
+  if (!e.demo) addRound((meters.days[e.ts.slice(0, 10)] ||= newMeter()), e);
 }
 
 /**
@@ -30,33 +40,53 @@ export class Store {
       ? JSON.parse(fs.readFileSync(this.file, 'utf8'))
       : { players: {}, admins: {}, games: {}, configs: {} };
     this.state.configs ||= {};
+    this.state.terminals ||= {};
     this.ledger = new Ledger(path.join(dataDir, 'ledger.jsonl'));
     this.rebuild();
   }
 
   rebuild() {
     this.balances = new Map();
-    this.meters = { real: newMeter(), demo: newMeter(), games: {}, players: {}, days: {} };
+    this.meters = newMeters();
+    this.agencyMeters = new Map();
     this.rounds = new Map();
     this.rouletteRequests = new Map();
     this.raceOffers = new Map();
+    this.playSessions = new Map();
+    this.currentPlays = new Map();
+    this.lastPayouts = new Map();
     for (const e of this.ledger.entries) this.apply(e);
   }
 
   apply(e) {
     if (e.type === 'round') {
       this.balances.set(e.playerId, (this.balances.get(e.playerId) || 0) - e.bet + e.win);
-      const mode = e.demo ? 'demo' : 'real';
-      addRound(this.meters[mode], e);
-      const g = (this.meters.games[e.gameId] ||= { real: newMeter(), demo: newMeter() });
-      addRound(g[mode], e);
-      addRound((this.meters.players[e.playerId] ||= newMeter()), e);
-      if (!e.demo) addRound((this.meters.days[e.ts.slice(0, 10)] ||= newMeter()), e);
+      recordRound(this.meters, e);
+      if (e.agencyId) {
+        if (!this.agencyMeters.has(e.agencyId)) this.agencyMeters.set(e.agencyId, newMeters());
+        recordRound(this.agencyMeters.get(e.agencyId), e);
+      }
       this.rounds.set(e.roundId, e);
       if (e.requestId) this.rouletteRequests.set(`${e.playerId}:${e.requestId}`, e);
       if (e.gameId === 'hipodromo-royale' && e.input?.offerId) this.raceOffers.set(`${e.playerId}|${e.input.offerId}`, e);
     } else if (e.type === 'credit') {
       this.balances.set(e.playerId, (this.balances.get(e.playerId) || 0) + e.amount);
+    } else if (e.type === 'play_open') {
+      this.playSessions.set(e.playerId, { ...e, status: 'waiting' });
+      this.currentPlays.set(e.terminalId, e.playerId);
+      this.balances.set(e.playerId, e.amount);
+    } else if (e.type === 'play_pin') {
+      this.playSessions.get(e.playerId).pinHash = e.pinHash;
+    } else if (e.type === 'play_activate') {
+      this.playSessions.get(e.playerId).status = 'active';
+    } else if (e.type === 'play_cashout') {
+      const play = this.playSessions.get(e.playerId);
+      Object.assign(play, { status: e.amount > 0 ? 'pending' : 'closed', payout: e.amount, closedAt: e.ts });
+      this.balances.set(e.playerId, 0);
+      this.currentPlays.delete(e.terminalId);
+      this.lastPayouts.set(e.terminalId, e.playerId);
+    } else if (e.type === 'play_paid') {
+      Object.assign(this.playSessions.get(e.playerId), { status: 'paid', paidAt: e.ts });
     }
   }
 

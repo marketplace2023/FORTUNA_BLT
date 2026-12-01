@@ -1,0 +1,248 @@
+import crypto from 'node:crypto';
+import { Sessions, RateLimit, hashPassword, checkPassword } from './auth.js';
+import { randomId, toCredits, toUnits } from './util.js';
+
+export const agencyId = (admin) => admin.agencyId || `owner:${admin.username}`;
+export const isOwner = (admin) => admin.role === 'owner';
+export const visibleTo = (admin, entry) => isOwner(admin) || entry.agencyId === agencyId(admin);
+const nameKey = (name) => name.normalize('NFC').trim().toLowerCase();
+
+function migrateTerminalNames(store) {
+  const used = new Map();
+  const legacy = [];
+  let changed = false;
+  for (const t of Object.values(store.state.terminals)) {
+    if (!used.has(t.agencyId)) used.set(t.agencyId, new Set());
+    const names = used.get(t.agencyId);
+    if (t.name && !names.has(nameKey(t.name))) names.add(nameKey(t.name));
+    else legacy.push(t);
+  }
+  for (const t of legacy) {
+    const names = used.get(t.agencyId);
+    const base = t.name || `Terminal ${t.number}`;
+    let name = base;
+    for (let n = 2; names.has(nameKey(name)); n++) {
+      const suffix = ` (${n})`;
+      name = base.slice(0, 40 - suffix.length) + suffix;
+    }
+    t.name = name;
+    names.add(nameKey(name));
+    changed = true;
+  }
+  for (const t of Object.values(store.state.terminals)) {
+    if (Object.hasOwn(t, 'number')) { delete t.number; changed = true; }
+  }
+  if (changed) store.save();
+}
+
+const terminalCookieAge = 30 * 86400;
+const isOpen = (play) => play?.status === 'waiting' || play?.status === 'active';
+
+export function setupTerminals({ store, route, fail, cookies, setCookie, requireAdmin, loginLimit, ip, clearLogins }) {
+  migrateTerminalNames(store);
+  const devices = new Sessions(terminalCookieAge * 1000);
+  const pinLimit = new RateLimit(5, 5 * 60e3);
+  const device = (req) => devices.get(cookies(req).tsid);
+  const getTerminal = (id) => Object.hasOwn(store.state.terminals, id) ? store.state.terminals[id] : null;
+  const currentPlay = (id) => store.playSessions.get(store.currentPlays.get(id));
+  const grant = (d) => {
+    const play = currentPlay(d.terminalId);
+    return play?.status === 'active' && play.playerId === d.playId ? play : null;
+  };
+  const playView = (p) => {
+    const t = getTerminal(p.terminalId);
+    return {
+      id: p.playerId, terminalId: p.terminalId, name: t?.name ?? p.terminalId,
+      status: p.status, initial: toCredits(p.amount), balance: toCredits(store.balance(p.playerId)),
+      payout: p.payout === undefined ? undefined : toCredits(p.payout),
+      openedAt: p.ts, closedAt: p.closedAt, paidAt: p.paidAt,
+    };
+  };
+  const terminalView = (t, payoutPending = false) => ({
+    id: t.id, name: t.name, agency: t.agency, payoutPending,
+    play: currentPlay(t.id) ? playView(currentPlay(t.id)) : null,
+  });
+  const player = (d) => {
+    const p = grant(d);
+    return p ? {
+      id: p.playerId, sessionId: p.playerId, username: getTerminal(p.terminalId).name,
+      terminalId: p.terminalId, agencyId: p.agencyId, demo: false, balance: toCredits(store.balance(p.playerId)),
+    } : null;
+  };
+  const state = (d) => {
+    if (!d) return null;
+    const t = getTerminal(d.terminalId);
+    const play = currentPlay(t.id);
+    const last = store.playSessions.get(store.lastPayouts.get(t.id));
+    return {
+      name: t.name,
+      status: grant(d) ? 'active' : play ? 'pin' : 'locked',
+      sessionId: play?.playerId,
+      receipt: !play && last ? playView(last) : null,
+      player: player(d),
+    };
+  };
+  const requireDevice = (req) => {
+    const d = device(req);
+    if (!d) fail(401, 'Inicia sesión con las credenciales de la terminal');
+    return d;
+  };
+  const ownedTerminal = (a, id) => {
+    const t = getTerminal(id);
+    if (!t || t.agencyId !== agencyId(a)) fail(404, 'Terminal no encontrada');
+    return t;
+  };
+  const ownedPlay = (a, id) => {
+    const p = store.playSessions.get(id);
+    if (!p || p.agencyId !== agencyId(a)) fail(404, 'Sesión no encontrada');
+    return p;
+  };
+  const eventsFor = (p) => ({ playerId: p.playerId, terminalId: p.terminalId, agencyId: p.agencyId });
+  const pinDigest = (id, pin) => crypto.createHmac('sha256', store.state.pinSecret).update(`${id}:${pin}`).digest('hex');
+  function newPin(terminal) {
+    const open = Array.from(store.currentPlays.values(), (id) => store.playSessions.get(id))
+      .filter((p) => p.agencyId === terminal.agencyId);
+    const last = store.playSessions.get(store.lastPayouts.get(terminal.id));
+    if (last) open.push(last);
+    const candidates = Array.from({ length: 10000 }, (_, i) => i);
+    while (candidates.length) {
+      const index = crypto.randomInt(candidates.length);
+      const pin = candidates[index].toString().padStart(4, '0');
+      if (open.every((p) => p.pinHash !== pinDigest(p.playerId, pin))) return pin;
+      const last = candidates.pop();
+      if (index < candidates.length) candidates[index] = last;
+    }
+    fail(409, 'No hay otro PIN disponible en este momento');
+  }
+  const closePlay = (p, by) => {
+    if (isOpen(p)) store.append({ type: 'play_cashout', ...eventsFor(p), by, amount: store.balance(p.playerId) });
+    return playView(p);
+  };
+
+  route('GET', '/api/terminal', (req) => state(device(req)));
+
+  route('POST', '/api/terminal/login', (req, _params, body, res) => {
+    if (device(req)) fail(409, 'Desvincula esta terminal antes de iniciar sesión en otra');
+    if (!loginLimit.allow('terminal|' + ip(req))) fail(429, 'Demasiados intentos, espera unos minutos');
+    const agency = String(body.agency || '').trim().toLowerCase();
+    const name = typeof body.name === 'string' ? nameKey(body.name) : '';
+    const t = Object.values(store.state.terminals).find((t) => t.agency === agency && nameKey(t.name) === name);
+    if (!t || !checkPassword(String(body.password || ''), t)) fail(401, 'Credenciales de terminal incorrectas');
+    devices.destroyWhere((d) => d.terminalId === t.id);
+    const d = { terminalId: t.id };
+    res.setHeader('Set-Cookie', [setCookie('tsid', devices.create(d), terminalCookieAge), ...clearLogins(req)]);
+    return state(d);
+  });
+
+  route('POST', '/api/terminal/logout', (req, _params, body, res) => {
+    const d = requireDevice(req);
+    if (!loginLimit.allow(`terminal-logout|${d.terminalId}`)) fail(429, 'Demasiados intentos, espera unos minutos');
+    if (!checkPassword(String(body.password || ''), getTerminal(d.terminalId))) fail(401, 'Contraseña de terminal incorrecta');
+    devices.destroy(cookies(req).tsid);
+    res.setHeader('Set-Cookie', setCookie('tsid', '', 0));
+    return { ok: true };
+  });
+
+  route('POST', '/api/terminal/unlock', (req, _params, body) => {
+    const d = requireDevice(req);
+    const p = currentPlay(d.terminalId);
+    if (!p) fail(409, 'Pide a la agencia que abra una sesión en esta terminal');
+    if (p.playerId !== body.sessionId) fail(409, 'La sesión cambió. Introduce el PIN de la sesión actual.');
+    if (grant(d)) return state(d);
+    if (typeof body.pin !== 'string' || !/^\d{4}$/.test(body.pin)) fail(400, 'Escribe los cuatro dígitos del PIN');
+    if (!pinLimit.allow(d.terminalId)) fail(429, 'Demasiados intentos. Espera cinco minutos o avisa a la agencia.');
+    const digest = pinDigest(p.playerId, body.pin);
+    if (!crypto.timingSafeEqual(Buffer.from(digest, 'hex'), Buffer.from(p.pinHash, 'hex'))) fail(403, 'PIN incorrecto');
+    if (p.status === 'waiting') store.append({ type: 'play_activate', ...eventsFor(p) });
+    d.playId = p.playerId;
+    return state(d);
+  });
+
+  route('POST', '/api/terminal/cashout', (req, _params, body) => {
+    const d = requireDevice(req);
+    const p = store.playSessions.get(body.sessionId);
+    if (!p || p.terminalId !== d.terminalId || p.playerId !== d.playId) fail(409, 'La sesión de juego cambió');
+    return closePlay(p, getTerminal(d.terminalId).id);
+  });
+
+  route('GET', '/admin/api/terminals', (req) => {
+    const a = requireAdmin(req);
+    const plays = Array.from(store.playSessions.values()).reverse()
+      .filter((p) => p.agencyId === agencyId(a) && !isOpen(p));
+    const pending = plays.filter((p) => p.status === 'pending');
+    const pendingTerminals = new Set(pending.map((p) => p.terminalId));
+    const terminals = Object.values(store.state.terminals)
+      .filter((t) => t.agencyId === agencyId(a))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }))
+      .map((t) => terminalView(t, pendingTerminals.has(t.id)));
+    return {
+      terminals,
+      pending: pending.map(playView),
+      recent: plays.filter((p) => p.status !== 'pending').slice(0, 50).map(playView),
+    };
+  });
+
+  route('POST', '/admin/api/terminals', (req, _params, body) => {
+    const a = requireAdmin(req);
+    const password = body.password;
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!name || name.length > 40) fail(400, 'Introduce un nombre de terminal de 1 a 40 caracteres');
+    if (typeof password !== 'string' || password.length < 8 || password.length > 128) fail(400, 'La contraseña debe tener entre 8 y 128 caracteres');
+    const owner = agencyId(a);
+    if (Object.values(store.state.terminals).some((t) => t.agencyId === owner && nameKey(t.name) === nameKey(name))) fail(409, 'Ese nombre de terminal ya existe');
+    const t = { id: 't_' + randomId(9), agencyId: owner, agency: a.username, name, ...hashPassword(password) };
+    store.state.terminals[t.id] = t;
+    try { store.save(); } catch (err) { delete store.state.terminals[t.id]; throw err; }
+    store.append({ type: 'admin', action: 'terminal_create', target: t.id, detail: { name }, by: a.username, agencyId: owner });
+    return terminalView(t);
+  });
+
+  route('POST', '/admin/api/terminals/:id/sessions', (req, { id }, body) => {
+    const a = requireAdmin(req);
+    const t = ownedTerminal(a, id);
+    if (currentPlay(id)) fail(409, 'La terminal ya tiene una sesión abierta');
+    if (Array.from(store.playSessions.values()).some((p) => p.terminalId === id && p.status === 'pending')) {
+      fail(409, 'Registra el pago pendiente de esta terminal antes de abrir otra sesión');
+    }
+    const amount = typeof body.amount === 'number' ? toUnits(body.amount) : NaN;
+    if (!Number.isSafeInteger(amount) || amount <= 0 || amount > toUnits(1_000_000) || amount % 100 !== 0 || toCredits(amount) !== body.amount) {
+      fail(400, 'Introduce un importe mayor que cero y hasta Bs 1.000.000, con un máximo de dos decimales');
+    }
+    if (!store.state.pinSecret) {
+      store.state.pinSecret = randomId(32);
+      try { store.save(); } catch (err) { delete store.state.pinSecret; throw err; }
+    }
+    const playerId = 'S-' + randomId(8).toUpperCase();
+    const pin = newPin(t);
+    const entry = store.append({ type: 'play_open', playerId, terminalId: id, agencyId: t.agencyId, by: a.username, amount, pinHash: pinDigest(playerId, pin) });
+    pinLimit.reset(id);
+    return { ...playView(store.playSessions.get(entry.playerId)), pin };
+  });
+
+  route('POST', '/admin/api/play-sessions/:id/pin', (req, { id }) => {
+    const a = requireAdmin(req);
+    const p = ownedPlay(a, id);
+    if (p.status !== 'waiting') fail(409, 'Solo se puede renovar el PIN antes de iniciar el juego');
+    const pin = newPin(getTerminal(p.terminalId));
+    const pinHash = pinDigest(id, pin);
+    store.append({ type: 'play_pin', ...eventsFor(p), by: a.username, pinHash });
+    pinLimit.reset(p.terminalId);
+    return { ...playView(p), pin };
+  });
+
+  route('POST', '/admin/api/play-sessions/:id/cashout', (req, { id }) => {
+    const a = requireAdmin(req);
+    return closePlay(ownedPlay(a, id), a.username);
+  });
+
+  route('POST', '/admin/api/play-sessions/:id/pay', (req, { id }) => {
+    const a = requireAdmin(req);
+    const p = ownedPlay(a, id);
+    if (p.status === 'paid') return playView(p);
+    if (p.status !== 'pending') fail(409, 'Esta sesión no tiene un retiro pendiente');
+    store.append({ type: 'play_paid', ...eventsFor(p), by: a.username });
+    return playView(p);
+  });
+
+  return { device, player };
+}

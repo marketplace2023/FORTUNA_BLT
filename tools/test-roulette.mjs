@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -39,7 +39,9 @@ test('la API registra y reproduce un giro, incluso después de reiniciar', async
   await new Promise((resolve) => address.close(resolve));
   const base = `http://127.0.0.1:${port}`;
   let server, stderr = '';
-  const cookies = new Map();
+  const adminCookies = new Map();
+  const terminalCookies = new Map();
+  let play;
 
   async function start() {
     server = spawn(process.execPath, ['server/index.js'], {
@@ -64,16 +66,25 @@ test('la API registra y reproduce un giro, incluso después de reiniciar', async
   }
 
   async function request(url, body, status = 200) {
+    const isAdmin = url.startsWith('/admin/');
+    const cookies = isAdmin ? adminCookies : terminalCookies;
     const headers = { Cookie: [...cookies.values()].join('; ') };
+    if (!isAdmin && play) headers['X-Play-Session'] = play.id;
     if (body) headers['Content-Type'] = 'application/json';
     const response = await fetch(base + url, { method: body ? 'POST' : 'GET', headers, body: JSON.stringify(body) });
     const result = await response.json();
     assert.equal(response.status, status, JSON.stringify(result));
-    if (response.headers.has('set-cookie')) {
-      const cookie = response.headers.get('set-cookie').split(';')[0];
+    for (const value of response.headers.getSetCookie()) {
+      const cookie = value.split(';')[0];
       cookies.set(cookie.split('=')[0], cookie);
     }
     return result;
+  }
+
+  const terminalCredentials = { agency: 'admin', name: 'VLT-05', password: 'roulette-terminal-test' };
+  async function activate() {
+    await request('/api/terminal/login', terminalCredentials);
+    await request('/api/terminal/unlock', { sessionId: play.id, pin: play.pin });
   }
 
   try {
@@ -85,11 +96,12 @@ test('la API registra y reproduce un giro, incluso después de reiniciar', async
     const keys = new Set(Object.keys(config.roulette.bets));
     assert.ok(config.roulette.calls.every((c) => Object.keys(c.stakes).every((id) => keys.has(id))));
     assert.match(await (await fetch(`${base}/play/${gameId}`)).text(), /roulette\.js/);
-    const player = await request('/api/auth/register', { username: 'roulette_test', password: 'roulette-player-test' });
     const requestBody = { gameId, requestId: 'test-roulette-round-1', bets: [{ id: 'straight:0', amount: 1 }, { id: 'red', amount: 102 }] };
-    await request('/api/spin', requestBody, 402);
     await request('/admin/api/login', { username: 'admin', password: 'roulette-test-password' });
-    await request(`/admin/api/players/${player.id}/credit`, { amount: 2000, note: 'Saldo de prueba' });
+    const terminal = await request('/admin/api/terminals', terminalCredentials);
+    assert.equal(terminal.name, 'VLT-05');
+    play = await request(`/admin/api/terminals/${terminal.id}/sessions`, { amount: 2000 });
+    await activate();
     await request('/api/spin', { ...requestBody, bets: [{ id: 'invalid', amount: 1 }] }, 400);
     await request('/api/spin', { ...requestBody, bets: [{ id: 'red', amount: 2001 }] }, 402);
     await request('/api/spin', { ...requestBody, bets: [{ id: 'red', amount: 0.19 }] }, 400);
@@ -116,8 +128,14 @@ test('la API registra y reproduce un giro, incluso después de reiniciar', async
 
     // El índice de idempotencia se reconstruye desde los asientos, como los saldos.
     await stop();
+    const stateFile = path.join(dir, 'state.json');
+    const state = JSON.parse(await readFile(stateFile, 'utf8'));
+    state.terminals[terminal.id].number = 5;
+    delete state.terminals[terminal.id].name;
+    await writeFile(stateFile, JSON.stringify(state));
+    terminalCredentials.name = 'Terminal 5';
     await start();
-    await request('/api/auth/login', { username: 'roulette_test', password: 'roulette-player-test' });
+    await activate();
     assert.equal((await request('/admin/api/login', { username: 'admin', password: 'roulette-test-password' })).username, 'admin');
     await request(`/admin/api/games/${gameId}`, { enabled: false });
     assert.deepEqual(await request('/api/spin', requestBody), round);
@@ -126,6 +144,14 @@ test('la API registra y reproduce un giro, incluso después de reiniciar', async
     const exact = await request(`/admin/api/par/${gameId}`);
     assert.equal(exact.exact, true);
     assert.equal((await request(`/admin/api/rounds/${round.roundId}`)).replay.ok, true);
+    const cashout = await request('/api/terminal/cashout', { sessionId: play.id });
+    assert.equal(cashout.payout, slot.balance);
+    await stop();
+    await start();
+    await request('/admin/api/login', { username: 'admin', password: 'roulette-test-password' });
+    assert.deepEqual((await request('/admin/api/terminals')).pending, [cashout]);
+    const paid = await request(`/admin/api/play-sessions/${play.id}/pay`, {});
+    assert.equal(paid.status, 'paid');
     const audit = execFileSync(process.execPath, ['tools/verify-ledger.js', path.join(dir, 'ledger.jsonl'), path.join(dir, 'state.json')], { encoding: 'utf8' });
     assert.match(audit, /Rondas reproducidas: 2, discrepancias: 0/);
   } finally {

@@ -316,6 +316,8 @@ dialog header button { width: 44px; font-size: 1.4rem; }
 dialog table { width: 100%; border-collapse: collapse; }
 dialog td, dialog th { padding: 8px 4px; border-bottom: 1px solid var(--line); text-align: left; }
 .history-list, .game-menu { display: grid; gap: 6px; margin-top: 10px; }
+#dialogBody > button { display: block; margin-inline-start: auto; }
+.history-list > button, .game-menu > button { justify-self: end; max-inline-size: 100%; }
 .history-list button { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; text-align: left; }
 .game-menu button { text-align: left; padding-inline: 12px; }
 .verify-meta { display: grid; gap: 3px; }

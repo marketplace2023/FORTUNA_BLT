@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { Store } from './store.js';
+import { Store, newMeters } from './store.js';
 import { Sessions, RateLimit, hashPassword, checkPassword } from './auth.js';
 import { loadGames, buildGame, publicInfo, readPar, settleRound, ROOT } from './games/index.js';
 import { CATALOG, BETS } from './games/catalog.js';
@@ -10,6 +10,7 @@ import { normalizeRouletteBets } from './engine/roulette.js';
 import { Drbg, newSeed } from './rng.js';
 import { UNIT, toUnits, toCredits, canonical, sha256, randomId } from './util.js';
 import { RACING_ID, RACING_PLACES, raceCard } from './games/racing.js';
+import { setupTerminals, agencyId, isOwner, visibleTo } from './terminals.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
@@ -83,7 +84,10 @@ async function readJson(req) {
   const chunks = [];
   for await (const c of req) { size += c.length; if (size > 64 * 1024) fail(413, 'Cuerpo demasiado grande'); chunks.push(c); }
   if (!chunks.length) return {};
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { fail(400, 'JSON inválido'); }
+  let data;
+  try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { fail(400, 'JSON inválido'); }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) fail(400, 'Se espera un objeto JSON');
+  return data;
 }
 
 const ip = (req) => req.socket.remoteAddress || '?';
@@ -100,24 +104,56 @@ function route(method, pattern, handler) {
 function currentPlayer(req) {
   const id = sessions.get(cookies(req).sid);
   const p = id && store.state.players[id];
-  return p || null;
+  return p?.demo ? p : null;
 }
 function requirePlayer(req) {
+  const d = terminals.device(req);
+  if (d) {
+    const p = terminals.player(d);
+    if (!p || p.sessionId !== req.headers['x-play-session']) fail(423, 'La sesión de juego cambió o la terminal está bloqueada');
+    return p;
+  }
+  if (req.headers['x-play-session']) fail(423, 'La sesión de la terminal venció');
   const p = currentPlayer(req);
   if (!p) fail(401, 'Inicia sesión para jugar');
   if (p.blocked) fail(403, 'Cuenta bloqueada. Contacta con soporte.');
   return p;
 }
+function currentAdmin(req) {
+  if (terminals.device(req)) return null;
+  const username = adminSessions.get(cookies(req).asid);
+  return username && Object.hasOwn(store.state.admins, username) ? store.state.admins[username] : null;
+}
 function requireAdmin(req) {
-  const u = adminSessions.get(cookies(req).asid);
-  const a = u && store.state.admins[u];
+  const a = currentAdmin(req);
   if (!a) fail(401, 'Sesión de administrador requerida');
+  return a;
+}
+function requireOwner(req) {
+  const a = requireAdmin(req);
+  if (!isOwner(a)) fail(403, 'Acción reservada al administrador del sistema');
   return a;
 }
 const playerView = (p) => ({ id: p.id, username: p.username, demo: !!p.demo, blocked: !!p.blocked, balance: toCredits(store.balance(p.id)) });
 
 function adminLog(admin, action, target, detail) {
-  store.append({ type: 'admin', by: admin.username, action, target, detail });
+  store.append({ type: 'admin', by: admin.username, agencyId: agencyId(admin), action, target, detail });
+}
+
+const terminals = setupTerminals({
+  store, route, fail, cookies, setCookie, requireAdmin, loginLimit, ip,
+  clearLogins(req) {
+    const { sid, asid } = cookies(req);
+    sessions.destroy(sid);
+    adminSessions.destroy(asid);
+    return [setCookie('sid', '', 0), setCookie('asid', '', 0)];
+  },
+});
+const roundAccount = (p) => ({ playerId: p.id, terminalId: p.terminalId, agencyId: p.agencyId, demo: p.demo || undefined });
+function roundName(e) {
+  if (!e.terminalId) return store.state.players[e.playerId]?.username;
+  const terminal = store.state.terminals[e.terminalId];
+  return terminal?.name ?? e.terminalId;
 }
 
 const archivedBuilds = new Map();
@@ -146,7 +182,7 @@ function replay(e) {
 }
 
 const roundView = (e) => ({
-  roundId: e.roundId, seq: e.seq, ts: e.ts, playerId: e.playerId, username: store.state.players[e.playerId]?.username,
+  roundId: e.roundId, seq: e.seq, ts: e.ts, playerId: e.playerId, terminalId: e.terminalId, username: roundName(e),
   demo: !!e.demo, gameId: e.gameId, bet: toCredits(e.bet), win: toCredits(e.win), balance: toCredits(e.bal),
   feat: e.feat || null, cfg: e.cfg, seed: e.seed, rh: e.rh, hash: e.hash, prev: e.prev, number: e.number, stakes: e.stakes,
 });
@@ -159,7 +195,13 @@ const spinView = (e, result) => ({
 // ───────────── API pública ─────────────
 route('GET', '/api/site', () => ({ name: SITE_NAME }));
 
-route('GET', '/api/games', () => {
+function requireUnlockedTerminal(req) {
+  const d = terminals.device(req);
+  if (d && !terminals.player(d)) fail(423, 'Terminal bloqueada');
+}
+
+route('GET', '/api/games', (req) => {
+  requireUnlockedTerminal(req);
   const list = [];
   for (const def of CATALOG) {
     const s = store.gameSettings(def.id);
@@ -171,6 +213,7 @@ route('GET', '/api/games', () => {
 });
 
 route('GET', '/api/games/:id', (req, { id }) => {
+  requireUnlockedTerminal(req);
   const g = games.get(id);
   if (!g) fail(404, 'Juego no encontrado');
   const s = store.gameSettings(id);
@@ -178,32 +221,27 @@ route('GET', '/api/games/:id', (req, { id }) => {
   return publicInfo(g, s);
 });
 
-route('POST', '/api/auth/register', async (req, _p, body, res) => {
+function registerAgency(req, _p, body, res) {
+  if (terminals.device(req)) fail(403, 'El registro se realiza desde el panel de agencias');
   if (!loginLimit.allow('reg|' + ip(req))) fail(429, 'Demasiados intentos, espera unos minutos');
   const username = String(body.username || '').trim().toLowerCase();
-  const password = String(body.password || '');
+  const password = body.password;
   if (!/^[a-z0-9_]{3,20}$/.test(username)) fail(400, 'Usuario: 3-20 caracteres (letras, números, _)');
-  if (password.length < 8) fail(400, 'La contraseña debe tener al menos 8 caracteres');
-  if (Object.values(store.state.players).some((p) => p.username === username)) fail(409, 'Ese usuario ya existe');
-  const id = 'p_' + randomId(6);
-  store.state.players[id] = { id, username, ...hashPassword(password), createdAt: new Date().toISOString() };
-  store.save();
-  store.append({ type: 'player', action: 'register', playerId: id, username });
-  res.setHeader('Set-Cookie', setCookie('sid', sessions.create(id), 12 * 3600));
-  return playerView(store.state.players[id]);
-});
-
-route('POST', '/api/auth/login', async (req, _p, body, res) => {
-  if (!loginLimit.allow('login|' + ip(req))) fail(429, 'Demasiados intentos, espera unos minutos');
-  const username = String(body.username || '').trim().toLowerCase();
-  const p = Object.values(store.state.players).find((x) => x.username === username && !x.demo);
-  if (!p || !checkPassword(String(body.password || ''), p)) fail(401, 'Usuario o contraseña incorrectos');
-  if (p.blocked) fail(403, 'Cuenta bloqueada. Contacta con soporte.');
-  res.setHeader('Set-Cookie', setCookie('sid', sessions.create(p.id), 12 * 3600));
-  return playerView(p);
-});
+  if (typeof password !== 'string' || password.length < 8 || password.length > 128) fail(400, 'La contraseña debe tener entre 8 y 128 caracteres');
+  if (Object.hasOwn(store.state.admins, username)) fail(409, 'Ese usuario ya existe');
+  const a = { username, role: 'agency', agencyId: 'a_' + randomId(9), ...hashPassword(password), createdAt: new Date().toISOString() };
+  Object.defineProperty(store.state.admins, username, { value: a, enumerable: true, configurable: true, writable: true });
+  try { store.save(); } catch (err) { delete store.state.admins[username]; throw err; }
+  adminLog(a, 'agency_register', a.agencyId);
+  adminSessions.destroy(cookies(req).asid);
+  res.setHeader('Set-Cookie', setCookie('asid', adminSessions.create(username), 4 * 3600));
+  return { username, role: a.role, site: SITE_NAME };
+}
+route('POST', '/api/auth/register', registerAgency);
+route('POST', '/admin/api/register', registerAgency);
 
 route('POST', '/api/auth/demo', async (req, _p, _b, res) => {
+  if (terminals.device(req)) fail(423, 'La terminal requiere una sesión abierta por la agencia');
   if (!demoLimit.allow('demo|' + ip(req))) fail(429, 'Demasiadas cuentas demo desde esta red');
   const id = 'd_' + randomId(6);
   store.state.players[id] = { id, username: 'demo_' + id.slice(2, 8), demo: true, createdAt: new Date().toISOString() };
@@ -221,6 +259,12 @@ route('POST', '/api/auth/logout', (req, _p, _b, res) => {
 });
 
 route('GET', '/api/me', (req) => {
+  const d = terminals.device(req);
+  if (d) {
+    const p = terminals.player(d);
+    if (!p) fail(423, 'Terminal bloqueada');
+    return p;
+  }
   const p = currentPlayer(req);
   return p ? playerView(p) : null;
 });
@@ -264,11 +308,12 @@ route('POST', '/api/spin', async (req, _p, body) => {
 
   const seed = newSeed();
   const { result, win } = settleRound(g, new Drbg(seed), bet, stakes);
+  if (!Number.isSafeInteger(before - bet + win)) fail(400, 'El saldo supera la precisión admitida para liquidar la ronda');
   const rh = sha256(canonical(result));
   const feat = result.free ? 'free' : result.feature ? result.feature.type : undefined;
   const roundId = 'R' + Date.now().toString(36).toUpperCase() + randomId(3).toUpperCase();
   const e = store.append({
-    type: 'round', roundId, playerId: p.id, demo: p.demo ? true : undefined, gameId: g.def.id, cfg: g.configHash,
+    type: 'round', roundId, ...roundAccount(p), gameId: g.def.id, cfg: g.configHash,
     bet, win, bal: before - bet + win, seed, rh, feat, stakes, requestId, number: result.number,
   });
   return spinView(e, result);
@@ -280,6 +325,7 @@ function raceReceipt(e) {
 }
 
 route('GET', '/api/racing/card', (req) => {
+  if (terminals.device(req) || req.headers['x-play-session']) requirePlayer(req);
   if (!raceCardLimit.allow(ip(req))) fail(429, 'Espera un momento antes de pedir otro programa');
   const g = games.get(RACING_ID), s = store.gameSettings(RACING_ID);
   if (!s.enabled) fail(403, 'Hipódromo deshabilitado');
@@ -317,7 +363,8 @@ route('POST', '/api/racing/bet', (req, _params, body) => {
   const seed = newSeed(), input = { offerSeed: offer.offerSeed, offerId, horseId, betType };
   const result = g.play(new Drbg(seed), input);
   const win = Math.floor(result.win * bet + 1e-6);
-  const e = store.append({ type: 'round', roundId: 'H' + Date.now().toString(36).toUpperCase() + randomId(3).toUpperCase(), playerId: p.id, demo: p.demo || undefined, gameId: RACING_ID, cfg: g.configHash, bet, win, bal: before - bet + win, seed, input, rh: sha256(canonical(result)) });
+  if (!Number.isSafeInteger(before - bet + win)) fail(400, 'El saldo supera la precisión admitida para liquidar la ronda');
+  const e = store.append({ type: 'round', roundId: 'H' + Date.now().toString(36).toUpperCase() + randomId(3).toUpperCase(), ...roundAccount(p), gameId: RACING_ID, cfg: g.configHash, bet, win, bal: before - bet + win, seed, input, rh: sha256(canonical(result)) });
   return raceReceipt(e);
 });
 
@@ -349,14 +396,19 @@ route('GET', '/api/rounds/:id/verify', (req, { id }) => {
 });
 
 // ───────────── API de administración ─────────────
-route('POST', '/admin/api/login', async (req, _p, body, res) => {
+function loginAdmin(req, _p, body, res) {
+  if (terminals.device(req)) fail(403, 'El panel de la agencia se abre fuera del modo terminal');
   if (!loginLimit.allow('admin|' + ip(req))) fail(429, 'Demasiados intentos, espera unos minutos');
-  const a = store.state.admins[String(body.username || '').trim().toLowerCase()];
+  const username = String(body.username || '').trim().toLowerCase();
+  const a = Object.hasOwn(store.state.admins, username) && store.state.admins[username];
   if (!a || !checkPassword(String(body.password || ''), a)) fail(401, 'Credenciales incorrectas');
+  adminSessions.destroy(cookies(req).asid);
   res.setHeader('Set-Cookie', setCookie('asid', adminSessions.create(a.username), 4 * 3600));
-  store.append({ type: 'admin', by: a.username, action: 'login', target: ip(req) });
+  adminLog(a, 'login', ip(req));
   return { username: a.username, role: a.role };
-});
+}
+route('POST', '/admin/api/login', loginAdmin);
+route('POST', '/api/auth/login', loginAdmin);
 
 route('POST', '/admin/api/logout', (req, _p, _b, res) => {
   adminSessions.destroy(cookies(req).asid);
@@ -365,8 +417,7 @@ route('POST', '/admin/api/logout', (req, _p, _b, res) => {
 });
 
 route('GET', '/admin/api/me', (req) => {
-  const u = adminSessions.get(cookies(req).asid);
-  const a = u && store.state.admins[u];
+  const a = currentAdmin(req);
   return a ? { username: a.username, role: a.role, site: SITE_NAME } : null;
 });
 
@@ -384,41 +435,45 @@ route('POST', '/admin/api/password', async (req, _p, body) => {
 const meterView = (m) => ({ rounds: m.rounds, coinIn: toCredits(m.coinIn), coinOut: toCredits(m.coinOut), ggr: toCredits(m.coinIn - m.coinOut), rtp: m.coinIn ? (m.coinOut / m.coinIn) * 100 : null, hitRate: m.rounds ? (m.hits / m.rounds) * 100 : null, features: m.features, maxWin: toCredits(m.maxWin), lastAt: m.lastAt });
 
 route('GET', '/admin/api/dashboard', (req) => {
-  requireAdmin(req);
-  const players = Object.values(store.state.players);
-  const real = players.filter((p) => !p.demo);
+  const a = requireAdmin(req);
+  const meters = isOwner(a) ? store.meters : store.agencyMeters.get(agencyId(a)) ?? newMeters();
+  const devices = Object.values(store.state.terminals).filter((t) => visibleTo(a, t));
+  const occupied = devices.filter((t) => store.currentPlays.has(t.id));
   const today = new Date().toISOString().slice(0, 10);
   let liability = 0;
-  for (const p of real) liability += store.balance(p.id);
+  for (const t of occupied) liability += store.balance(store.currentPlays.get(t.id));
+  for (const p of store.playSessions.values()) {
+    if (p.status === 'pending' && visibleTo(a, p)) liability += p.payout;
+  }
   const days = [];
   for (let i = 13; i >= 0; i--) {
     const d = new Date(Date.now() - i * 86400e3).toISOString().slice(0, 10);
-    const m = store.meters.days[d];
+    const m = meters.days[d];
     days.push({ day: d, ...(m ? meterView(m) : meterView({ rounds: 0, coinIn: 0, coinOut: 0, hits: 0, features: 0, maxWin: 0 })) });
   }
   const perGame = CATALOG.map((d) => {
-    const m = store.meters.games[d.id];
+    const m = meters.games[d.id];
     const par = readPar(d.id);
     return { id: d.id, name: d.name, enabled: store.gameSettings(d.id).enabled, theoreticalRtp: games.get(d.id).par?.rtp ?? par?.rtp ?? d.targetRtp, real: m ? meterView(m.real) : null, demo: m ? meterView(m.demo) : null };
   });
   const recent = [];
   for (let i = store.ledger.entries.length - 1; i >= 0 && recent.length < 12; i--) {
     const e = store.ledger.entries[i];
-    if (e.type === 'round') recent.push(roundView(e));
+    if (e.type === 'round' && visibleTo(a, e)) recent.push(roundView(e));
   }
   return {
-    real: meterView(store.meters.real),
-    demo: meterView(store.meters.demo),
-    today: store.meters.days[today] ? meterView(store.meters.days[today]) : null,
-    players: { total: real.length, demo: players.length - real.length, blocked: real.filter((p) => p.blocked).length },
+    real: meterView(meters.real),
+    demo: isOwner(a) ? meterView(meters.demo) : null,
+    today: meters.days[today] ? meterView(meters.days[today]) : null,
+    terminals: { total: devices.length, occupied: occupied.length },
     liability: toCredits(liability),
-    ledger: { entries: store.ledger.seq, head: store.ledger.lastHash },
+    ledger: isOwner(a) ? { entries: store.ledger.seq, head: store.ledger.lastHash } : null,
     days, perGame, recent,
   };
 });
 
 route('GET', '/admin/api/players', (req) => {
-  requireAdmin(req);
+  requireOwner(req);
   const url = new URL(req.url, 'http://x');
   const q = (url.searchParams.get('q') || '').toLowerCase();
   const demo = url.searchParams.get('demo') === '1';
@@ -429,50 +484,8 @@ route('GET', '/admin/api/players', (req) => {
     .slice(0, 500);
 });
 
-route('POST', '/admin/api/players', async (req, _p, body) => {
-  const a = requireAdmin(req);
-  const username = String(body.username || '').trim().toLowerCase();
-  const password = String(body.password || '');
-  if (!/^[a-z0-9_]{3,20}$/.test(username)) fail(400, 'Usuario: 3-20 caracteres (letras, números, _)');
-  if (password.length < 8) fail(400, 'La contraseña debe tener al menos 8 caracteres');
-  if (Object.values(store.state.players).some((p) => p.username === username)) fail(409, 'Ese usuario ya existe');
-  const id = 'p_' + randomId(6);
-  store.state.players[id] = { id, username, ...hashPassword(password), createdAt: new Date().toISOString() };
-  store.save();
-  store.append({ type: 'player', action: 'create', playerId: id, username, by: a.username });
-  const credits = Number(body.credits || 0);
-  if (credits > 0) store.append({ type: 'credit', playerId: id, amount: toUnits(credits), by: a.username, note: 'Saldo inicial' });
-  return playerView(store.state.players[id]);
-});
-
-route('POST', '/admin/api/players/:id/credit', async (req, { id }, body) => {
-  const a = requireAdmin(req);
-  const p = store.state.players[id];
-  if (!p) fail(404, 'Jugador no encontrado');
-  if (p.demo) fail(400, 'No se acredita saldo real a cuentas demo');
-  const amount = toUnits(body.amount);
-  const note = String(body.note || '').trim().slice(0, 200);
-  if (!Number.isFinite(amount) || amount === 0) fail(400, 'Importe inválido');
-  if (Math.abs(amount) > toUnits(1_000_000)) fail(400, 'Importe fuera de rango');
-  if (!note) fail(400, 'Indica el motivo (queda en el libro mayor)');
-  if (store.balance(id) + amount < 0) fail(400, 'El saldo no puede quedar negativo');
-  const e = store.append({ type: 'credit', playerId: id, amount, by: a.username, note });
-  return { ok: true, seq: e.seq, balance: toCredits(store.balance(id)) };
-});
-
-route('POST', '/admin/api/players/:id/block', async (req, { id }, body) => {
-  const a = requireAdmin(req);
-  const p = store.state.players[id];
-  if (!p) fail(404, 'Jugador no encontrado');
-  p.blocked = !!body.blocked;
-  store.save();
-  if (p.blocked) sessions.destroyWhere((s) => s === id);
-  adminLog(a, p.blocked ? 'player_block' : 'player_unblock', id, { username: p.username });
-  return playerView(p);
-});
-
 route('GET', '/admin/api/rounds', (req) => {
-  requireAdmin(req);
+  const a = requireAdmin(req);
   const url = new URL(req.url, 'http://x');
   const player = url.searchParams.get('player');
   const game = url.searchParams.get('game');
@@ -484,22 +497,22 @@ route('GET', '/admin/api/rounds', (req) => {
   const E = store.ledger.entries;
   for (let i = E.length - 1; i >= 0 && out.length < limit; i--) {
     const e = E[i];
-    if (e.type !== 'round') continue;
+    if (e.type !== 'round' || !visibleTo(a, e)) continue;
     if (player && e.playerId !== player) continue;
     if (game && e.gameId !== game) continue;
     if (demo === '0' && e.demo) continue;
     if (demo === '1' && !e.demo) continue;
     if (minWin && e.win < toUnits(minWin)) continue;
-    if (q && !(e.roundId.includes(q.toUpperCase()) || store.state.players[e.playerId]?.username.includes(q.toLowerCase()))) continue;
+    if (q && ![e.roundId, e.playerId, roundName(e)].some((v) => v?.toLowerCase().includes(q.toLowerCase()))) continue;
     out.push(roundView(e));
   }
   return out;
 });
 
 route('GET', '/admin/api/rounds/:id', (req, { id }) => {
-  requireAdmin(req);
+  const a = requireAdmin(req);
   const e = store.rounds.get(id);
-  if (!e) fail(404, 'Ronda no encontrada');
+  if (!e || !visibleTo(a, e)) fail(404, 'Ronda no encontrada');
   const g = games.get(e.gameId);
   return { round: roundView(e), replay: replay(e), game: g ? { name: g.def.name, symbols: g.def.symbols, cols: g.def.cols, rows: g.def.rows } : null };
 });
@@ -520,7 +533,7 @@ route('GET', '/admin/api/games', (req) => {
 });
 
 route('POST', '/admin/api/games/:id', async (req, { id }, body) => {
-  const a = requireAdmin(req);
+  const a = requireOwner(req);
   if (!games.has(id)) fail(404, 'Juego no encontrado');
   const s = store.gameSettings(id);
   const before = { ...s };
@@ -550,23 +563,24 @@ route('GET', '/admin/api/par/:id', (req, { id }) => {
 });
 
 route('GET', '/admin/api/ledger', (req) => {
-  requireAdmin(req);
+  const a = requireAdmin(req);
   const url = new URL(req.url, 'http://x');
   const type = url.searchParams.get('type');
   const limit = Math.min(500, Number(url.searchParams.get('limit') || 100));
   const out = [];
   const E = store.ledger.entries;
   for (let i = E.length - 1; i >= 0 && out.length < limit; i--) {
-    const e = E[i];
+    const { pinHash, ...e } = E[i];
+    if (!visibleTo(a, e)) continue;
     if (type && e.type !== type) continue;
     if (!type && e.type === 'round') continue; // por defecto: todo menos rondas
-    out.push({ ...e, username: e.playerId ? store.state.players[e.playerId]?.username : undefined, amount: e.amount !== undefined ? toCredits(e.amount) : undefined, bet: e.bet !== undefined ? toCredits(e.bet) : undefined, win: e.win !== undefined ? toCredits(e.win) : undefined, bal: e.bal !== undefined ? toCredits(e.bal) : undefined });
+    out.push({ ...e, username: e.playerId ? roundName(e) : undefined, amount: e.amount !== undefined ? toCredits(e.amount) : undefined, bet: e.bet !== undefined ? toCredits(e.bet) : undefined, win: e.win !== undefined ? toCredits(e.win) : undefined, bal: e.bal !== undefined ? toCredits(e.bal) : undefined });
   }
   return out;
 });
 
 route('GET', '/admin/api/ledger/verify', (req) => {
-  const a = requireAdmin(req);
+  const a = requireOwner(req);
   const r = store.ledger.verify();
   // Además reproducimos las últimas 200 rondas desde su semilla.
   let replayed = 0, mismatches = [];
@@ -581,7 +595,7 @@ route('GET', '/admin/api/ledger/verify', (req) => {
 });
 
 route('GET', '/admin/api/ledger/export', (req, _p, _b, res) => {
-  const a = requireAdmin(req);
+  const a = requireOwner(req);
   adminLog(a, 'ledger_export', 'ledger', { entries: store.ledger.seq });
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Content-Disposition': `attachment; filename="ledger-${new Date().toISOString().slice(0, 10)}.jsonl"`, 'Cache-Control': 'no-store' });
   fs.createReadStream(store.ledger.file).pipe(res);
@@ -590,8 +604,15 @@ route('GET', '/admin/api/ledger/export', (req, _p, _b, res) => {
 
 // ───────────── Estáticos ─────────────
 function serveStatic(req, res, pathname) {
+  pathname = decodeURIComponent(pathname);
+  const d = terminals.device(req);
+  const adminPage = /^\/admin(?:\/index\.html|\/)?$/.test(pathname);
+  if (d && (pathname === '/' || pathname === '/index.html' || adminPage || (/^\/play(?:\/|\.html)/.test(pathname) && !terminals.player(d)))) {
+    res.writeHead(302, { Location: '/terminal', 'Cache-Control': 'no-store' }).end();
+    return;
+  }
   let file;
-  if (pathname === '/') file = 'index.html';
+  if (pathname === '/' || pathname === '/terminal' || pathname === '/terminal/') file = 'index.html';
   else if (/^\/play\/koi-dorado\/?$/.test(pathname)) file = 'koi.html';
   else if (/^\/play\/frutas-neon\/?$/.test(pathname)) file = 'neon.html';
   else if (/^\/play\/dragon-jade\/?$/.test(pathname)) file = 'dragon.html';
@@ -607,12 +628,16 @@ function serveStatic(req, res, pathname) {
   else if (/^\/play\/hipodromo-royale\/?$/.test(pathname)) file = 'racing.html';
   else if (/^\/play\/[\w-]+\/?$/.test(pathname)) file = 'play.html';
   else if (pathname === '/admin' || pathname === '/admin/') file = 'admin/index.html';
-  else file = decodeURIComponent(pathname).replace(/^\/+/, '');
+  else file = pathname.replace(/^\/+/, '');
+  if (d && file.endsWith('.html') && file !== 'index.html' && !terminals.player(d)) {
+    res.writeHead(302, { Location: '/terminal', 'Cache-Control': 'no-store' }).end();
+    return;
+  }
   const full = path.resolve(PUBLIC_DIR, file);
   if (!full.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, 'Prohibido');
   fs.stat(full, (err, st) => {
     if (err || !st.isFile()) return send(res, 404, 'No encontrado');
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream', 'Cache-Control': d && file.endsWith('.html') ? 'no-store' : 'no-cache', 'X-Content-Type-Options': 'nosniff' });
     fs.createReadStream(full).pipe(res);
   });
 }

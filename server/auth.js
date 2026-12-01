@@ -42,4 +42,5 @@ export class RateLimit {
     h.n++;
     return h.n <= this.max;
   }
+  reset(key) { this.hits.delete(key); }
 }
