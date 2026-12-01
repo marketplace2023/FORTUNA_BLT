@@ -2,6 +2,7 @@ import { api, money, el, toast } from './api.js';
 import { Sound } from './sound.js';
 import { playSlotEffect, playSlotWin, setSlotTheme } from './slot-theme.js';
 import { createReelPresentation, soundButton } from './skin-common.js';
+import { cardFace, showChanceBonus } from './slot-chance.js';
 
 const $ = (s) => document.querySelector(s);
 const gameId = location.pathname.split('/').filter(Boolean).pop();
@@ -83,6 +84,11 @@ async function init() {
 }
 
 function idleGrid() {
+  if (S.info.chance?.kind === 'poker') {
+    const ranks = ['A', 'K', 'Q', 'J', '10', '9', '8', '7', '6', '5', '4', '3', '2'];
+    return Array.from({ length: S.info.cols }, (_, c) =>
+      Array.from({ length: S.info.rows }, (_, r) => `H${(c + r) % 4 + 1}~${ranks[c + r * 4]}`));
+  }
   const syms = Object.entries(S.info.symbols).filter(([, v]) => v.t === 'high' || v.t === 'low').map(([k]) => k);
   const g = [];
   for (let c = 0; c < S.info.cols; c++) { const col = []; for (let r = 0; r < S.info.rows; r++) col.push(syms[(c * 3 + r * 5 + c * r) % syms.length]); g.push(col); }
@@ -152,6 +158,14 @@ function overlaySymbol(sym) {
 }
 
 function makeTile(sym) {
+  if (S.info.chance?.kind === 'poker' && sym.includes('~')) {
+    return el('div', { class: 'tile chance-reel-card' }, cardFace(sym, symbolImage(sym.split('~')[0])));
+  }
+  if (S.info.chance && sym.includes('~')) {
+    const [key, value] = sym.split('~');
+    return el('div', { class: 'tile chance-reel-ball' }, symbolImage(key), el('b', {}, value));
+  }
+  if (S.info.chance && sym === 'X') return el('div', { class: 'tile t-blank' });
   const d = symDef(sym);
   if (Skin) return Skin.tile(sym, d);
   const tile = el('div', { class: `tile t-${d.t}` });
@@ -334,7 +348,11 @@ function setBanner(kind, data = {}) {
   const i = S.info;
   if (Skin) { b.append(Skin.banner(kind, data, i, S)); return; }
   const cue = i.theme.cue;
-  if (i.engine === 'ways') {
+  if (i.chance?.kind === 'poker') {
+    b.append(el('div', { class: 'banner-text' }, data.label || 'Paga la mano de la fila central'));
+  } else if (i.chance && kind === 'chance') {
+    b.append(el('div', { class: 'banner-text' }, data.label || cue));
+  } else if (i.engine === 'ways') {
     const ladder = S.free ? i.ladder.free : i.ladder.base;
     const at = Math.min(data.step || 0, ladder.length - 1);
     const show = ladder.length > 6 ? ladder.slice(Math.max(0, Math.min(at - 2, ladder.length - 6)), Math.max(0, Math.min(at - 2, ladder.length - 6)) + 6) : ladder;
@@ -439,6 +457,7 @@ async function spin() {
 
 /** Giro por líneas, respin con bloqueo o rodillos salvajes. */
 async function playLines(r, b) {
+  if (S.info.chance) return playChanceLines(r, b);
   const f = r.feature;
   if (!f) {
     const fr = r.frames[0];
@@ -517,6 +536,73 @@ async function playLines(r, b) {
     return true;
   }
   return false;
+}
+
+async function playChanceLines(round, stake) {
+  const info = S.info;
+  const [base, ...extra] = round.frames;
+  const payFrame = async (frame) => {
+    if (!frame.win) return;
+    S.roundWin += frame.win * stake;
+    setWin(S.roundWin);
+    await showWins(frame, frame.win * stake);
+  };
+  await dropIn(base.grid);
+  if (info.chance.kind === 'poker') {
+    const hand = info.chance.paytable.find(({ key }) => key === base.outcome);
+    setBanner('chance', { label: hand?.label ?? 'Carta alta' });
+    if (!hand) await wait(T(550));
+  }
+  await payFrame(base);
+  const feature = round.feature;
+  if (!feature) return false;
+
+  setBanner('chance');
+  Sound.feature();
+  const bonusNumbers = feature.type === 'bingo' ? feature.drawn : feature.picks;
+  if (bonusNumbers) {
+    const balls = ['H1', 'H2', 'H3', 'L1', 'L2'];
+    const preview = Array.from({ length: info.cols }, (_, c) => Array.from({ length: info.rows }, (_, row) => {
+      const i = row * info.cols + c;
+      return bonusNumbers[i] == null ? 'X' : `${balls[i % balls.length]}~${bonusNumbers[i]}`;
+    }));
+    await dropOut();
+    await dropIn(preview);
+    await wait(T(750));
+    renderInstant(base.grid);
+    S.grid = base.grid;
+  }
+  await showChanceBonus(boardWrap, feature, {
+    title: info.theme.cue,
+    bet: stake,
+    time: T,
+    pause: (ms) => wait(T(ms)),
+    symbols: info.symbols,
+    art: (key) => symbolImage(key),
+    auto: S.auto > 0,
+  });
+  if (feature.win) {
+    S.roundWin += feature.win * stake;
+    setWin(S.roundWin);
+  }
+  for (const [index, frame] of extra.entries()) {
+    if (feature.wildReel != null) {
+      setBanner('wild');
+      await Promise.all(S.cells[feature.wildReel].map((node, row) =>
+        anim(node, [{ transform: 'rotateY(0)' }, { transform: 'rotateY(90deg)' }], { duration: T(180) }).then(() => {
+          node._sym = frame.grid[feature.wildReel][row];
+          node.replaceChildren(makeTile(node._sym));
+          return anim(node, [{ transform: 'rotateY(90deg)' }, { transform: 'rotateY(0)' }], { duration: T(180) });
+        })));
+      S.grid = frame.grid;
+    } else {
+      setBanner('chance', { label: `Giro gratis ${index + 1} de ${extra.length}` });
+      await dropOut();
+      await dropIn(frame.grid);
+    }
+    await payFrame(frame);
+  }
+  return true;
 }
 
 /** Ways: cascadas con escalera de multiplicadores y giros gratis. */
@@ -732,6 +818,13 @@ function paytable() {
     box.append(el('div', { class: 'pt-row' }, tile, el('div', { class: 'pt-name' }, d.n),
       el('div', { class: 'pt-pays' }, row.pays.filter((p) => p.x > 0).reverse().map((p) => el('span', {}, `${p.label} · `, el('b', {}, money(p.x * b)), i.engine === 'ways' ? ' /comb.' : '')))));
   }
+  if (i.chance?.paytable.length) {
+    const poker = i.chance.kind === 'poker';
+    box.append(el('h3', { class: 'chance-pay-heading' }, poker ? 'Manos de póquer' : 'Premios del bono'));
+    for (const row of [...i.chance.paytable].sort((a, b) => b.x - a.x)) {
+      box.append(el('div', { class: 'chance-pay-row' }, el('span', {}, row.label), el('b', {}, money(row.x * b))));
+    }
+  }
   for (const [k, d] of Object.entries(i.symbols)) {
     if (d.t === 'wild' && i.engine !== 'lines') box.append(el('div', { class: 'pt-row' }, el('div', { class: 'pt-tile' }, makeTile(k)), el('div', { class: 'pt-name' }, d.n), el('div', { class: 'pt-pays' }, 'Sustituye a todos menos al scatter')));
     if (d.t === 'scatter') box.append(el('div', { class: 'pt-row' }, el('div', { class: 'pt-tile' }, makeTile(k)), el('div', { class: 'pt-name' }, d.n), el('div', { class: 'pt-pays' }, `${i.scatter.min}+ activan ${i.scatter.spins} giros gratis`)));
@@ -743,10 +836,16 @@ function paytable() {
 function rules() {
   const i = S.info;
   const list = [];
-  if (i.engine === 'lines') {
+  if (i.chance?.kind === 'poker') {
+    list.push(['Cómo se gana', i.chance.rules]);
+  } else if (i.engine === 'lines') {
     list.push(['Cómo se gana', [`Tablero de ${i.cols}×${i.rows} con ${i.lines.length} líneas fijas. Una línea paga cuando tiene ${i.cols} símbolos iguales de izquierda a derecha.`, `El comodín sustituye a cualquier símbolo. ${i.cols} comodines en línea pagan el premio mayor de la tabla.`, `Si toda la pantalla es un mismo símbolo (o comodines), la ganancia se multiplica x${i.fullScreenMult}.`]]);
     if (i.feature?.type === 'respinLock') list.push(['Respin de la suerte', ['Puede activarse al azar en cualquier giro.', 'Se elige un símbolo; solo pueden caer ese símbolo, comodines o casillas vacías.', `Los símbolos se bloquean y las casillas vacías giran mientras aparezcan símbolos nuevos, con un máximo de ${i.feature.maxRespins} respins.`]]);
     if (i.feature?.type === 'wildReels') list.push(['Rodillos salvajes', ['Puede activarse al azar en cualquier giro.', 'Uno, dos o tres rodillos completos se convierten en comodín antes de pagar.']]);
+    if (i.chance) list.push([i.theme.cue, [
+      ...i.chance.rules,
+      i.chance.odds && `Probabilidad de activación por giro: ${i.chance.odds.toLocaleString('es')} %.`,
+    ].filter(Boolean)]);
   } else if (i.engine === 'ways') {
     list.push(['Cómo se gana', [`${i.ways.toLocaleString('es')} formas de ganar: símbolos iguales en rodillos consecutivos desde la izquierda, en cualquier posición (mínimo 3).`, 'El premio se multiplica por el número de combinaciones.', 'El comodín no aparece en el primer rodillo y sustituye a todo menos al scatter.']]);
     list.push(['Cascadas', ['Los símbolos ganadores desaparecen y caen nuevos. Se repite mientras haya premio.', `Multiplicador del juego base: x${i.ladder.base.join(', x')}. Vuelve a x${i.ladder.base[0]} en cada giro.`]]);

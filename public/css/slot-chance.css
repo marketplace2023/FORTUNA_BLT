@@ -1,0 +1,169 @@
+.chance-panel {
+  position: absolute;
+  z-index: 12;
+  inset: 8px clamp(9px, 1.85vw, 26px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: stretch;
+  gap: clamp(4px, 1.2dvh, 12px);
+  overflow: auto;
+  padding: clamp(8px, 2dvh, 24px) clamp(7px, 3vw, 36px);
+  border: 3px double var(--accent);
+  border-radius: 5px;
+  color: var(--ink);
+  background: radial-gradient(ellipse at top, var(--bg2), var(--bg1) 75%);
+  box-shadow: inset 0 0 30px #0009, 0 4px 12px #000a;
+  text-align: center;
+}
+.chance-status {
+  margin: 0;
+  font: 700 clamp(15px, 4vw, 29px)/1.1 Georgia, serif;
+  text-shadow: 0 2px 3px #000a;
+}
+.chance-body {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 7px;
+}
+.chance-award { color: var(--accent); font: 700 clamp(15px, 4vw, 23px)/1 var(--meter, monospace); }
+.chance-award:empty { display: none; }
+.chance-panel :is(.marked, .picked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.chance-panel :is(.matched, .chance-number.matched) {
+  background-color: var(--accent);
+  color: #251b13;
+  border-color: var(--accent);
+}
+
+.chance-dice, .chance-hand, .coin-tray {
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(4px, 1.5vw, 15px);
+}
+.chance-dice > span {
+  padding: .02em .13em;
+  border: 1px solid #f4d6a1;
+  border-radius: .15em;
+  background: linear-gradient(#fff2d4, #e3ad79);
+  color: #702939;
+  font: 700 clamp(52px, 15vw, 115px)/1 'Segoe UI Symbol', sans-serif;
+  box-shadow: 0 4px 7px #0007;
+}
+.chance-card {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(26px, 8vw, 76px);
+  aspect-ratio: 5 / 7;
+  flex: 0 1 auto;
+  border: 1px solid #b8915a;
+  border-radius: 9%;
+  background: linear-gradient(#fffaf0, #f1dab1);
+  color: #232835;
+  font: 700 clamp(13px, 3.3vw, 26px)/1 Georgia, serif;
+  box-shadow: 0 2px 5px #0007;
+}
+.chance-card.red { color: #962a39; }
+.chance-card b { position: absolute; z-index: 1; inset: 8% auto auto 9%; font-size: .66em; }
+.chance-card .chance-suit { align-self: end; margin-bottom: 15%; font-size: 1.45em; }
+.chance-reel-card .chance-card {
+  width: min(82%, calc(var(--cell) * .63));
+  font-size: clamp(12px, calc(var(--cell) * .22), 42px);
+}
+.chance-reel-card .chance-card img.slot-symbol {
+  position: absolute;
+  inset: auto 0 10%;
+  width: 55%;
+  height: 40%;
+  margin: 0 auto;
+}
+.chance-reel-ball { position: relative; }
+.chance-reel-ball b {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: min(calc(var(--cell) * .4), 42%);
+  aspect-ratio: 1;
+  border: 1px solid #ae956c;
+  border-radius: 50%;
+  background: #fff4db;
+  color: #241a19;
+  font: 800 clamp(12px, calc(var(--cell) * .18), 29px)/1 var(--ui, sans-serif);
+}
+
+.chance-grid { display: grid; gap: clamp(3px, .65vw, 8px); }
+.bingo-grid, .scratch-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.loteria-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.keno-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); width: min(100%, 420px); gap: clamp(2px, .45dvh, 5px); }
+.chance-number, .scratch-tile, .loteria-card, .baccarat-side {
+  display: grid;
+  place-items: center;
+  border: 1px solid #dfb77780;
+  border-radius: 4px;
+  background-color: #111922cc;
+  color: var(--ink);
+}
+.chance-number { min-width: clamp(29px, 6.2vw, 57px); height: clamp(25px, 7.3dvh, 53px); font-weight: 750; font-variant-numeric: tabular-nums; }
+.keno-grid .chance-number { min-width: 0; height: clamp(15px, 3.7dvh, 33px); font-size: clamp(10px, 2.8vw, 16px); }
+.chance-number.drawn { background-color: #d6dcff42; }
+.loteria-card { width: clamp(66px, 17vw, 142px); height: clamp(57px, 17dvh, 142px); padding: 4px; font: 700 clamp(10px, 2.7vw, 15px)/1 Georgia, serif; }
+.loteria-card img.slot-symbol { width: 90%; height: 100%; min-height: 0; padding: 3px; object-fit: contain; }
+.baccarat-table { width: min(100%, 600px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(5px, 1.2vw, 12px); }
+.baccarat-side { padding: clamp(5px, 1vw, 15px); gap: 7px; }
+
+.scratch-grid { width: min(100%, 322px); touch-action: none; }
+.scratch-tile, .chance-action { cursor: pointer; font: 750 clamp(12px, 3.2vw, 20px)/1 var(--ui, sans-serif); }
+.scratch-tile {
+  min-height: clamp(35px, 9dvh, 58px);
+  background: repeating-linear-gradient(135deg, #d3b7ce 0 4px, #f4dfef 4px 8px);
+  color: #603055;
+}
+.scratch-tile.revealed { background: #280e2b; color: var(--ink); }
+.scratch-tile.matched { background: var(--accent); color: #251629; }
+.chance-action { min-height: 36px; padding: 5px 12px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg1); color: var(--ink); }
+
+.coin-tray { width: min(100%, 500px); }
+.chance-coin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(20%, 94px);
+  aspect-ratio: 1;
+  border: 1px solid #b6c3ca85;
+  border-radius: 50%;
+  background: #0b1420;
+  box-shadow: 0 2px 6px #0008;
+}
+.chance-coin img.slot-symbol { width: 84%; height: 84%; }
+.chance-coin b { position: absolute; bottom: -9%; padding: .25em .5em; border-radius: .3em; background: #e7eef4; color: #162834; font-size: clamp(11px, 2.9vw, 18px); }
+.chance-coin.cross { border-color: #f2b2a7; }
+
+.pachinko-board { width: min(100%, 560px); }
+.pachinko-chute {
+  position: relative;
+  height: clamp(60px, 35dvh, 260px);
+  margin-block: 5px 9px;
+  border: 1px solid #d8f5f77a;
+  border-radius: 12px 12px 0 0;
+  background: linear-gradient(90deg, #031319, #0b2a38 48% 52%, #031319);
+}
+.pachinko-ball, .pachinko-pin { position: absolute; width: 8px; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); }
+.pachinko-pin { background: #8da7b6; box-shadow: 0 0 5px #bad2df66; }
+.pachinko-ball { z-index: 1; left: 50%; top: 0; width: clamp(11px, 2.9vw, 18px); background: radial-gradient(circle at 30% 24%, #fff, #91f3ff 20%, #238eb5 56%, #0c3147); box-shadow: 0 0 8px #b3ffff; }
+.pachinko-bins { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); }
+.pachinko-bins span { padding: 4px 0; border: 1px solid #83d5e273; border-radius: 2px; background: #123642; color: #e1f9f9; font-size: clamp(9px, 2.6vw, 15px); font-weight: 750; }
+.chance-pay-heading { margin: 16px 0 5px; padding-inline: 8px; color: var(--accent); font-size: 14px; }
+.chance-pay-row { display: flex; justify-content: space-between; gap: 10px; padding: 7px 8px; border-bottom: 1px solid #e8c17133; font-size: 13px; }
+
+@media (max-height: 560px) {
+  .chance-panel { gap: 4px; padding-block: 5px; }
+  .keno-grid .chance-number { height: clamp(12px, 3.5dvh, 22px); }
+  .chance-panel .chance-card { width: clamp(24px, 11dvh, 58px); }
+  .pachinko-chute { height: clamp(45px, 30dvh, 160px); }
+}

@@ -1,0 +1,105 @@
+{
+  "id": "veintiuno-de-oro",
+  "name": "Veintiuno de Oro",
+  "engine": "lines",
+  "configHash": "a5ce206ed0b0627fbcd7adeeb9e624891d3880aa158a0263b0c3de476d24c0c9",
+  "scale": 2.861612816909659,
+  "targetRtp": 96,
+  "spins": 1000000,
+  "rtp": 96.2156569228979,
+  "ci95": 0.5245959212519551,
+  "sd": 2.6765098023058935,
+  "volatility": "Baja",
+  "hitRate": 26.4881,
+  "featureEvery": 20,
+  "featureRtp": 2.4100676923077273,
+  "baseRtp": 93.80558923059017,
+  "avgFeatureWin": 0.4727013224100671,
+  "avgCascades": 0,
+  "maxWinX": 100.76923076923076,
+  "maxWinCap": 1000,
+  "cappedRounds": 0,
+  "distribution": [
+    {
+      "label": "0x",
+      "count": 735119,
+      "pct": 73.5119
+    },
+    {
+      "label": "0–1x",
+      "count": 55644,
+      "pct": 5.5644
+    },
+    {
+      "label": "1–2x",
+      "count": 89747,
+      "pct": 8.974699999999999
+    },
+    {
+      "label": "2–5x",
+      "count": 64700,
+      "pct": 6.47
+    },
+    {
+      "label": "5–10x",
+      "count": 34097,
+      "pct": 3.4097000000000004
+    },
+    {
+      "label": "10–20x",
+      "count": 17484,
+      "pct": 1.7484
+    },
+    {
+      "label": "20–50x",
+      "count": 3136,
+      "pct": 0.3136
+    },
+    {
+      "label": "50–100x",
+      "count": 72,
+      "pct": 0.0072
+    },
+    {
+      "label": "100–500x",
+      "count": 1,
+      "pct": 0.00009999999999999999
+    },
+    {
+      "label": "500–1000x",
+      "count": 0,
+      "pct": 0
+    },
+    {
+      "label": "1000x+",
+      "count": 0,
+      "pct": 0
+    }
+  ],
+  "paytable": {
+    "W": [
+      286
+    ],
+    "H1": [
+      149
+    ],
+    "H2": [
+      85.8
+    ],
+    "H3": [
+      48.6
+    ],
+    "L1": [
+      25.8
+    ],
+    "L2": [
+      17.2
+    ],
+    "L3": [
+      11.4
+    ]
+  },
+  "chancePaytable": {},
+  "generatedAt": "2026-12-01T17:28:25.122Z",
+  "elapsedMs": 18561
+}

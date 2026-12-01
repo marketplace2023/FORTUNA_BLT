@@ -1,0 +1,110 @@
+{
+  "id": "raspa-y-brilla",
+  "name": "Raspa y Brilla",
+  "engine": "lines",
+  "configHash": "f786a70f6a698d4b60d6fa1115ce34640545a47848a39114079bfcfe77481bf1",
+  "scale": 1.4796386516106288,
+  "targetRtp": 96,
+  "spins": 1000000,
+  "rtp": 95.73606269228122,
+  "ci95": 0.5743691125708494,
+  "sd": 2.9304546559737217,
+  "volatility": "Baja",
+  "hitRate": 30.2302,
+  "featureEvery": 9,
+  "featureRtp": 47.09104299993751,
+  "baseRtp": 48.64501969234371,
+  "avgFeatureWin": 4.064793830000389,
+  "avgCascades": 0,
+  "maxWinX": 64.32923076923078,
+  "maxWinCap": 1000,
+  "cappedRounds": 0,
+  "distribution": [
+    {
+      "label": "0x",
+      "count": 697698,
+      "pct": 69.7698
+    },
+    {
+      "label": "0–1x",
+      "count": 97840,
+      "pct": 9.783999999999999
+    },
+    {
+      "label": "1–2x",
+      "count": 80900,
+      "pct": 8.09
+    },
+    {
+      "label": "2–5x",
+      "count": 70613,
+      "pct": 7.061299999999999
+    },
+    {
+      "label": "5–10x",
+      "count": 33732,
+      "pct": 3.3731999999999998
+    },
+    {
+      "label": "10–20x",
+      "count": 16053,
+      "pct": 1.6053000000000002
+    },
+    {
+      "label": "20–50x",
+      "count": 3129,
+      "pct": 0.31289999999999996
+    },
+    {
+      "label": "50–100x",
+      "count": 35,
+      "pct": 0.0034999999999999996
+    },
+    {
+      "label": "100–500x",
+      "count": 0,
+      "pct": 0
+    },
+    {
+      "label": "500–1000x",
+      "count": 0,
+      "pct": 0
+    },
+    {
+      "label": "1000x+",
+      "count": 0,
+      "pct": 0
+    }
+  ],
+  "paytable": {
+    "W": [
+      148
+    ],
+    "H1": [
+      76.9
+    ],
+    "H2": [
+      44.4
+    ],
+    "H3": [
+      25.2
+    ],
+    "L1": [
+      13.3
+    ],
+    "L2": [
+      8.88
+    ],
+    "L3": [
+      5.92
+    ]
+  },
+  "chancePaytable": {
+    "small": 1.85,
+    "medium": 4.44,
+    "large": 11.8,
+    "jackpot": 37
+  },
+  "generatedAt": "2026-12-01T17:28:25.766Z",
+  "elapsedMs": 18457
+}

@@ -8,6 +8,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { CHANCE_SLOTS } from '../server/games/chance-slots.js';
+import { loadGames, readPar } from '../server/games/index.js';
+import { Drbg } from '../server/rng.js';
+
+const chanceIds = new Set(CHANCE_SLOTS.map(({ id }) => id));
+const models = loadGames();
 
 const probe = createServer().listen(0, '127.0.0.1');
 await once(probe, 'listening');
@@ -43,16 +49,18 @@ try {
     assert.equal(response.status(), 200, url);
     return response.json();
   };
-  const games = (await get('/api/games')).filter(({ theme }) => theme.effect);
-  assert.equal(games.length, 30);
-  assert.equal(new Set(games.map(({ id }) => id)).size, 30);
+  const catalog = await get('/api/games');
+  assert.equal(catalog.filter(({ engine }) => ['lines', 'ways', 'anywhere'].includes(engine)).length, 50);
+  const games = catalog.filter(({ theme }) => theme.effect);
+  assert.equal(games.length, 40);
+  assert.equal(new Set(games.map(({ id }) => id)).size, 40);
   assert.deepEqual(Object.fromEntries(['lines', 'ways', 'anywhere'].map((engine) =>
-    [engine, games.filter((game) => game.engine === engine).length])), { lines: 8, ways: 12, anywhere: 10 });
+    [engine, games.filter((game) => game.engine === engine).length])), { lines: 18, ways: 12, anywhere: 10 });
 
   await page.goto('/');
   await page.waitForSelector('.themed-card');
-  assert.equal(await page.locator('.themed-card').count(), 30);
-  assert.equal(await page.locator('.themed-card .slot-cover-art').count(), 30);
+  assert.equal(await page.locator('.themed-card').count(), 40);
+  assert.equal(await page.locator('.themed-card .slot-cover-art').count(), 40);
   await page.locator('.slot-cover-art').first().scrollIntoViewIfNeeded();
   await page.waitForFunction(() => document.querySelector('.slot-cover-art').naturalWidth > 0);
   assert.equal(await page.locator('.themed-card .cover').evaluateAll((covers) =>
@@ -61,8 +69,14 @@ try {
   let balance = 2000;
   for (const [index, { id, name, engine, theme }] of games.entries()) {
     const config = await get(`/api/games/${id}`);
+    const isChance = chanceIds.has(id);
+    assert.equal(Boolean(config.chance), isChance, id);
+    if (isChance) {
+      assert.equal(config.rtpSource, 'par', id);
+      assert.equal(readPar(id).spins, 1_000_000, id);
+    }
     if (engine === 'lines') {
-      assert.equal(config.cols, 4, id);
+      assert.equal(config.cols, config.chance?.kind === 'poker' ? 5 : 4, id);
       assert.ok(config.lines.every((line) => line.length === config.cols), id);
     }
     assert.ok(config.paytable.every(({ sym, pays }) => config.symbols[sym] && pays.length > 0), id);
@@ -89,6 +103,7 @@ try {
     await page.getByRole('button', { name: 'Pagos, reglas e historial', exact: true }).click();
     assert.ok(await page.locator('#menuBody .pt-row').count() >= config.paytable.length, id);
     assert.equal(await page.locator('#menuBody .pt-row .slot-symbol').count(), await page.locator('#menuBody .pt-row').count(), id);
+    if (isChance) assert.equal(await page.locator('.chance-pay-row').count(), config.chance.paytable.length, id);
     await page.getByRole('button', { name: 'Reglas', exact: true }).click();
     assert.match(await page.locator('#menuBody').textContent(), /RTP teórico/);
     await page.getByRole('button', { name: 'Cerrar', exact: true }).first().click();
@@ -106,7 +121,13 @@ try {
     const replay = await get(`/api/rounds/${round.roundId}/verify`);
     assert.equal(replay.ok, true, id);
     assert.deepEqual(replay.result, round.result, id);
+    if (round.result.feature?.type === 'scratch') await page.getByRole('button', { name: 'Revelar boleto' }).click();
     await page.waitForFunction(() => document.querySelector('#spinBtn').getAttribute('aria-busy') === 'false', null, { timeout: 60_000 });
+    if (isChance) {
+      await checkChanceRound(page, config, round).catch((error) => {
+        throw new Error(`Presentación de ${id}. Errores del navegador: ${errors.join(' · ') || 'ninguno'}`, { cause: error });
+      });
+    }
     const sizes = [0, 13, 28, 29].includes(index)
       ? [[320, 568], [390, 844], [844, 390], [768, 1024], [1024, 900], [1440, 900], [1920, 918]]
       : [[390, 844], [1440, 900]];
@@ -136,7 +157,7 @@ try {
     await page.setViewportSize({ width: 390, height: 844 });
   }
   assert.deepEqual(errors, []);
-  console.log('30 slots comprobados en el lobby, escritorio, móvil, tabla de pagos y libro mayor');
+  console.log('40 slots de expansión comprobados en el lobby, escritorio, móvil, tabla de pagos y libro mayor. Las 10 mecánicas de azar se reprodujeron con semillas fijas.');
 } finally {
   try {
     await browser?.close();
@@ -148,4 +169,49 @@ try {
     }
     await rm(dataDir, { recursive: true, force: true });
   }
+}
+
+async function checkChanceRound(page, config, receipt) {
+  const { id, chance, maxWin } = config;
+  const rng = new Drbg('ab'.repeat(32));
+  const model = models.get(id);
+  const kind = chance.kind;
+  const matches = ({ feature, frames }) => {
+    if (kind === 'poker') return frames[0].outcome;
+    if (!feature || feature.type !== kind) return false;
+    if (kind === 'blackjack') return feature.wildReel != null;
+    if (kind === 'bingo') return feature.free > 0;
+    return feature.win > 0;
+  };
+  let result;
+  for (let i = 0; i < 4096; i++) {
+    result = model.play(rng);
+    if (matches(result)) break;
+  }
+  assert.ok(matches(result), id);
+  const expected = (result.feature?.win ?? 0) + result.frames.reduce((total, frame) => total + frame.win, 0);
+  assert.equal(result.win, Math.min(maxWin, expected), id);
+  await page.route('**/api/spin', (route) => route.fulfill({
+    json: { ...receipt, result, win: result.win * receipt.bet },
+  }), { times: 1 });
+  const response = page.waitForResponse((response) => response.url().endsWith('/api/spin'));
+  await page.getByRole('button', { name: 'Girar', exact: true }).click();
+  assert.deepEqual((await (await response).json()).result, result);
+  if (kind === 'poker') {
+    await page.locator('.chance-reel-card').first().waitFor();
+    assert.equal(new Set(result.frames[0].grid.flat()).size, 15);
+    assert.ok(await page.locator('#board .chance-card').evaluateAll((cards) => cards.every((card) =>
+      card.querySelector('b').getBoundingClientRect().bottom <= card.querySelector('img').getBoundingClientRect().top)));
+  } else {
+    const panel = page.locator('.chance-panel');
+    await panel.waitFor();
+    if (kind === 'scratch') {
+      const tile = panel.getByRole('button', { name: 'Raspar casilla 1' });
+      await tile.press('Enter');
+      await panel.getByRole('button', { name: 'Importe', exact: false }).waitFor();
+      await panel.getByRole('button', { name: 'Revelar boleto' }).click();
+    }
+    await panel.waitFor({ state: 'detached' });
+  }
+  await page.waitForFunction(() => document.querySelector('#spinBtn').getAttribute('aria-busy') === 'false');
 }

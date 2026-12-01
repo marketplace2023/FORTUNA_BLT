@@ -14,6 +14,11 @@
     "target": 96,
     "calibratedAt": "2026-11-27T14:34:31.166Z"
   },
+  "bingo-de-la-verbena": {
+    "scale": 2.7868113324245467,
+    "target": 96,
+    "calibratedAt": "2026-12-01T17:35:58.281Z"
+  },
   "bosque-bioluminiscente": {
     "scale": 0.9949495366820601,
     "target": 96.1,
@@ -23,6 +28,11 @@
     "scale": 1,
     "target": 96,
     "calibratedAt": "2026-11-27T14:39:27.860Z"
+  },
+  "cara-de-plata": {
+    "scale": 1.4964888450597438,
+    "target": 96,
+    "calibratedAt": "2026-12-01T17:29:04.955Z"
   },
   "caravana-de-las-dunas": {
     "scale": 0.980478770759886,
@@ -114,10 +124,20 @@
     "target": 96,
     "calibratedAt": "2026-11-27T15:52:28.000Z"
   },
+  "keno-estelar": {
+    "scale": 2.518975067799967,
+    "target": 96,
+    "calibratedAt": "2026-12-01T17:34:45.076Z"
+  },
   "koi-dorado": {
     "scale": 1.092449964483268,
     "target": 96.5,
     "calibratedAt": "2026-11-27T15:37:19.231Z"
+  },
+  "la-baraja-de-la-suerte": {
+    "scale": 2.1046209514351504,
+    "target": 96,
+    "calibratedAt": "2026-12-01T17:28:34.381Z"
   },
   "la-mansion-de-los-espejos": {
     "scale": 1,
@@ -133,6 +153,11 @@
     "scale": 1,
     "target": 96,
     "calibratedAt": "2026-11-27T14:35:35.918Z"
+  },
+  "la-ultima-mano": {
+    "scale": 1.137528633736954,
+    "target": 96,
+    "calibratedAt": "2026-12-01T17:29:55.600Z"
   },
   "mercado-de-los-alquimistas": {
     "scale": 0.9816386453227198,
@@ -154,6 +179,11 @@
     "target": 96.2,
     "calibratedAt": "2026-11-26T14:30:35.475Z"
   },
+  "nueve-en-el-salon": {
+    "scale": 2.2089754743831,
+    "target": 96,
+    "calibratedAt": "2026-12-01T17:29:30.443Z"
+  },
   "oceano-perlas": {
     "scale": 0.4373946412842237,
     "target": 96.4,
@@ -163,6 +193,11 @@
     "scale": 0.826267,
     "target": 96.3,
     "calibratedAt": "2026-11-27T15:52:20.000Z"
+  },
+  "raspa-y-brilla": {
+    "scale": 1.4796386516106288,
+    "target": 96,
+    "calibratedAt": "2026-12-01T17:28:25.774Z"
   },
   "relojeria-secreta": {
     "scale": 1,
@@ -174,10 +209,20 @@
     "target": 96,
     "calibratedAt": "2026-11-27T14:37:52.418Z"
   },
+  "salon-de-acero": {
+    "scale": 2.113470504004523,
+    "target": 96,
+    "calibratedAt": "2026-12-01T17:28:25.745Z"
+  },
   "samurai-viento": {
     "scale": 1.3630959137770244,
     "target": 96.3,
     "calibratedAt": "2026-11-26T14:31:03.439Z"
+  },
+  "siete-de-medianoche": {
+    "scale": 2.2263979611624443,
+    "target": 96,
+    "calibratedAt": "2026-12-01T17:28:33.522Z"
   },
   "taller-de-vidrio": {
     "scale": 1.009491040221341,
@@ -188,6 +233,11 @@
     "scale": 0.2847976168909541,
     "target": 96.7,
     "calibratedAt": "2026-11-26T14:30:18.833Z"
+  },
+  "veintiuno-de-oro": {
+    "scale": 2.861612816909659,
+    "target": 96,
+    "calibratedAt": "2026-12-01T17:28:25.130Z"
   },
   "vinilos-del-barrio": {
     "scale": 1.0010752267474283,

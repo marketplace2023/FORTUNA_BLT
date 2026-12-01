@@ -1,0 +1,109 @@
+{
+  "id": "nueve-en-el-salon",
+  "name": "Nueve en el Salón",
+  "engine": "lines",
+  "configHash": "7f71bfb366712ac4bc9011cd6fbb890a679016b60e055ef496f94fba407573f9",
+  "scale": 2.2089754743831,
+  "targetRtp": 96,
+  "spins": 1000000,
+  "rtp": 95.96983053867308,
+  "ci95": 0.48670481380198893,
+  "sd": 2.4831878255203517,
+  "volatility": "Baja",
+  "hitRate": 29.7415,
+  "featureEvery": 30,
+  "featureRtp": 23.548963000010033,
+  "baseRtp": 72.42086753866305,
+  "avgFeatureWin": 7.12094436045057,
+  "avgCascades": 0,
+  "maxWinX": 52.21076923076924,
+  "maxWinCap": 1000,
+  "cappedRounds": 0,
+  "distribution": [
+    {
+      "label": "0x",
+      "count": 702585,
+      "pct": 70.2585
+    },
+    {
+      "label": "0–1x",
+      "count": 58254,
+      "pct": 5.8254
+    },
+    {
+      "label": "1–2x",
+      "count": 98994,
+      "pct": 9.8994
+    },
+    {
+      "label": "2–5x",
+      "count": 66686,
+      "pct": 6.6686
+    },
+    {
+      "label": "5–10x",
+      "count": 60681,
+      "pct": 6.0681
+    },
+    {
+      "label": "10–20x",
+      "count": 11090,
+      "pct": 1.109
+    },
+    {
+      "label": "20–50x",
+      "count": 1708,
+      "pct": 0.1708
+    },
+    {
+      "label": "50–100x",
+      "count": 2,
+      "pct": 0.00019999999999999998
+    },
+    {
+      "label": "100–500x",
+      "count": 0,
+      "pct": 0
+    },
+    {
+      "label": "500–1000x",
+      "count": 0,
+      "pct": 0
+    },
+    {
+      "label": "1000x+",
+      "count": 0,
+      "pct": 0
+    }
+  ],
+  "paytable": {
+    "W": [
+      221
+    ],
+    "H1": [
+      115
+    ],
+    "H2": [
+      66.3
+    ],
+    "H3": [
+      37.6
+    ],
+    "L1": [
+      19.9
+    ],
+    "L2": [
+      13.3
+    ],
+    "L3": [
+      8.84
+    ]
+  },
+  "chancePaytable": {
+    "player": 6.19,
+    "banker": 5.85,
+    "tie": 17.7
+  },
+  "generatedAt": "2026-12-01T17:29:30.443Z",
+  "elapsedMs": 7632
+}

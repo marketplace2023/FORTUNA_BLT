@@ -1,0 +1,107 @@
+{
+  "id": "cara-de-plata",
+  "name": "Cara de Plata",
+  "engine": "lines",
+  "configHash": "8372b5f5d7b71f2cea5b765ae9e43b888eb0913e2b4da6b021ce25fe8cf32f4b",
+  "scale": 1.4964888450597438,
+  "targetRtp": 96,
+  "spins": 1000000,
+  "rtp": 96.67867296135564,
+  "ci95": 0.7169032301038534,
+  "sd": 3.6576695413461904,
+  "volatility": "Media",
+  "hitRate": 28.715200000000003,
+  "featureEvery": 33,
+  "featureRtp": 47.283407499998965,
+  "baseRtp": 49.395265461356686,
+  "avgFeatureWin": 15.634496412392608,
+  "avgCascades": 0,
+  "maxWinX": 82.91876923076923,
+  "maxWinCap": 1000,
+  "cappedRounds": 0,
+  "distribution": [
+    {
+      "label": "0x",
+      "count": 712848,
+      "pct": 71.2848
+    },
+    {
+      "label": "0–1x",
+      "count": 117775,
+      "pct": 11.7775
+    },
+    {
+      "label": "1–2x",
+      "count": 78359,
+      "pct": 7.8359
+    },
+    {
+      "label": "2–5x",
+      "count": 45471,
+      "pct": 4.5470999999999995
+    },
+    {
+      "label": "5–10x",
+      "count": 22380,
+      "pct": 2.238
+    },
+    {
+      "label": "10–20x",
+      "count": 14393,
+      "pct": 1.4393
+    },
+    {
+      "label": "20–50x",
+      "count": 8168,
+      "pct": 0.8168
+    },
+    {
+      "label": "50–100x",
+      "count": 606,
+      "pct": 0.0606
+    },
+    {
+      "label": "100–500x",
+      "count": 0,
+      "pct": 0
+    },
+    {
+      "label": "500–1000x",
+      "count": 0,
+      "pct": 0
+    },
+    {
+      "label": "1000x+",
+      "count": 0,
+      "pct": 0
+    }
+  ],
+  "paytable": {
+    "W": [
+      150
+    ],
+    "H1": [
+      77.8
+    ],
+    "H2": [
+      44.9
+    ],
+    "H3": [
+      25.4
+    ],
+    "L1": [
+      13.5
+    ],
+    "L2": [
+      8.98
+    ],
+    "L3": [
+      5.99
+    ]
+  },
+  "chancePaytable": {
+    "unit": 0.823
+  },
+  "generatedAt": "2026-12-01T17:29:04.955Z",
+  "elapsedMs": 11805
+}

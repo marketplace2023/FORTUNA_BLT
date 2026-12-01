@@ -1,0 +1,107 @@
+{
+  "id": "bingo-de-la-verbena",
+  "name": "Bingo de la Verbena",
+  "engine": "lines",
+  "configHash": "565bfb175a28915e531912a3755aab604b72785c57d434198e591b2223fd4b5f",
+  "scale": 2.7868113324245467,
+  "targetRtp": 96,
+  "spins": 1000000,
+  "rtp": 95.97095000006374,
+  "ci95": 0.5726299620265736,
+  "sd": 2.92158143891109,
+  "volatility": "Baja",
+  "hitRate": 25.723000000000003,
+  "featureEvery": 29,
+  "featureRtp": 4.22226000000013,
+  "baseRtp": 91.74869000006362,
+  "avgFeatureWin": 1.2075330320883513,
+  "avgCascades": 0,
+  "maxWinX": 113.29999999999998,
+  "maxWinCap": 1000,
+  "cappedRounds": 0,
+  "distribution": [
+    {
+      "label": "0x",
+      "count": 742770,
+      "pct": 74.277
+    },
+    {
+      "label": "0–1x",
+      "count": 52986,
+      "pct": 5.2985999999999995
+    },
+    {
+      "label": "1–2x",
+      "count": 85575,
+      "pct": 8.5575
+    },
+    {
+      "label": "2–5x",
+      "count": 64803,
+      "pct": 6.4803
+    },
+    {
+      "label": "5–10x",
+      "count": 32901,
+      "pct": 3.2901
+    },
+    {
+      "label": "10–20x",
+      "count": 16442,
+      "pct": 1.6441999999999999
+    },
+    {
+      "label": "20–50x",
+      "count": 4348,
+      "pct": 0.4348
+    },
+    {
+      "label": "50–100x",
+      "count": 170,
+      "pct": 0.017
+    },
+    {
+      "label": "100–500x",
+      "count": 5,
+      "pct": 0.0005
+    },
+    {
+      "label": "500–1000x",
+      "count": 0,
+      "pct": 0
+    },
+    {
+      "label": "1000x+",
+      "count": 0,
+      "pct": 0
+    }
+  ],
+  "paytable": {
+    "W": [
+      279
+    ],
+    "H1": [
+      145
+    ],
+    "H2": [
+      83.6
+    ],
+    "H3": [
+      47.4
+    ],
+    "L1": [
+      25.1
+    ],
+    "L2": [
+      16.7
+    ],
+    "L3": [
+      11.1
+    ]
+  },
+  "chancePaytable": {
+    "full": 33.4
+  },
+  "generatedAt": "2026-12-01T17:35:58.281Z",
+  "elapsedMs": 15936
+}

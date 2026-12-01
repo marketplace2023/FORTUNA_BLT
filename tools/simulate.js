@@ -132,6 +132,9 @@ async function worker() {
 const BUCKETS = [[0, '0x'], [1e-9, '0–1x'], [1, '1–2x'], [2, '2–5x'], [5, '5–10x'], [10, '10–20x'], [20, '20–50x'], [50, '50–100x'], [100, '100–500x'], [500, '500–1000x'], [1000, '1000x+']];
 
 function featureWin(r) {
+  if (r.engine === 'lines' && r.feature && Object.hasOwn(r.feature, 'win')) {
+    return r.feature.wildReel != null ? r.win : r.feature.win + r.frames.slice(1).reduce((total, frame) => total + frame.win, 0);
+  }
   if (r.engine === 'lines') return r.feature ? r.win : null;
   return r.free ? r.free.win : null;
 }
@@ -163,6 +166,7 @@ function summarize(def, game, st, ms) {
     cappedRounds: st.capped,
     distribution: BUCKETS.map(([, label], i) => ({ label, count: st.buckets[i], pct: (st.buckets[i] / st.n) * 100 })),
     paytable: game.math.pay,
+    ...(game.math.chance && { chancePaytable: game.math.chance.pay }),
     generatedAt: new Date().toISOString(),
     elapsedMs: ms,
   };

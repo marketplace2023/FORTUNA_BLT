@@ -1,6 +1,6 @@
 # VLT Royale — sala de juegos VLT auditables
 
-Sitio con 40 tragamonedas originales, una ruleta europea, FortunaZoo y un hipódromo virtual de carreras individuales, servidor de resultados auditable y panel de administración. Node 20+, **sin dependencias de ejecución**.
+Sitio con 50 tragamonedas originales, una ruleta europea, FortunaZoo y un hipódromo virtual de carreras individuales, servidor de resultados auditable y panel de administración. Node 20+, **sin dependencias de ejecución**.
 
 ```bash
 npm start            # http://localhost:3000  ·  panel en /admin
@@ -42,13 +42,13 @@ El lobby público conserva el modo demo con créditos sin valor monetario.
 
 Temas, símbolos, tablas de pago y tiras son originales. Las mecánicas (cascadas, ways, respin, pago en cualquier lugar) son genéricas del género.
 
-## Expansión de 30 tragamonedas
+## Expansiones de tragamonedas
 
-Incluye 8 juegos de 4×3 con respins o rodillos comodín, 12 con ways y cascadas, y 10 con pago en cualquier posición. Las definiciones se encuentran en [el catálogo de expansión](server/games/expansion/index.js). El lobby muestra los juegos y el RTP medido de cada [hoja PAR](par/).
+La primera expansión incluye 8 juegos de 4×3 con respins o rodillos comodín, 12 con ways y cascadas, y 10 con pago en cualquier posición. La segunda incorpora 10 tragamonedas de [juegos de azar](server/games/chance-slots.js) con dados, póquer, blackjack, bingo, lotería ilustrada, raspa y gana, pachinko, cara o cruz, keno y bacará. El lobby muestra el RTP medido en la [hoja PAR](par/) de cada juego.
 
-Cada tragamonedas centra los rodillos en un gabinete arcade con el título arriba y los medidores y controles debajo. La escena y los símbolos conservan la temática del juego. Las figuras ilustradas de los rodillos y la tabla de pagos de la expansión se guardan en `public/assets/expansion/<id>/<símbolo>.webp`.
+Cada tragamonedas centra los rodillos en un gabinete arcade con los medidores y controles debajo. La portada de cada juego está en `public/assets/expansion/<id>.webp` y las figuras de los rodillos y la tabla de pagos están en `public/assets/expansion/<id>/<símbolo>.webp`.
 
-`node tools/test-slot-expansion.mjs` comprueba los 30 juegos en el lobby, valida el arte y la disposición de cada máquina y verifica un giro demo a partir de la semilla guardada. Requiere Playwright y Microsoft Edge.
+`node tools/test-slot-expansion.mjs` comprueba los 40 juegos de expansión en el lobby, valida el arte y la disposición de cada máquina y verifica un giro demo por juego a partir de la semilla guardada. También prueba las diez mecánicas de la segunda expansión. Requiere Playwright y Microsoft Edge.
 
 ## Ruleta del Eclipse
 

@@ -1,0 +1,109 @@
+{
+  "id": "salon-de-acero",
+  "name": "Salón de Acero",
+  "engine": "lines",
+  "configHash": "950d0b73c00b418d3204d20349f43cde37a28f2306d83b4df5fa06177531d187",
+  "scale": 2.113470504004523,
+  "targetRtp": 96,
+  "spins": 1000000,
+  "rtp": 96.29153930771909,
+  "ci95": 0.5630885312744659,
+  "sd": 2.872900669767683,
+  "volatility": "Baja",
+  "hitRate": 28.1432,
+  "featureEvery": 34,
+  "featureRtp": 26.293406999998165,
+  "baseRtp": 69.99813230772092,
+  "avgFeatureWin": 9.032120847788866,
+  "avgCascades": 0,
+  "maxWinX": 114.3,
+  "maxWinCap": 1000,
+  "cappedRounds": 0,
+  "distribution": [
+    {
+      "label": "0x",
+      "count": 718568,
+      "pct": 71.85679999999999
+    },
+    {
+      "label": "0–1x",
+      "count": 98549,
+      "pct": 9.8549
+    },
+    {
+      "label": "1–2x",
+      "count": 65310,
+      "pct": 6.531000000000001
+    },
+    {
+      "label": "2–5x",
+      "count": 66567,
+      "pct": 6.6567
+    },
+    {
+      "label": "5–10x",
+      "count": 31867,
+      "pct": 3.1867
+    },
+    {
+      "label": "10–20x",
+      "count": 15779,
+      "pct": 1.5779
+    },
+    {
+      "label": "20–50x",
+      "count": 3224,
+      "pct": 0.32239999999999996
+    },
+    {
+      "label": "50–100x",
+      "count": 135,
+      "pct": 0.0135
+    },
+    {
+      "label": "100–500x",
+      "count": 1,
+      "pct": 0.00009999999999999999
+    },
+    {
+      "label": "500–1000x",
+      "count": 0,
+      "pct": 0
+    },
+    {
+      "label": "1000x+",
+      "count": 0,
+      "pct": 0
+    }
+  ],
+  "paytable": {
+    "W": [
+      211
+    ],
+    "H1": [
+      110
+    ],
+    "H2": [
+      63.4
+    ],
+    "H3": [
+      35.9
+    ],
+    "L1": [
+      19
+    ],
+    "L2": [
+      12.7
+    ],
+    "L3": [
+      8.45
+    ]
+  },
+  "chancePaytable": {
+    "steel": 1.59,
+    "copper": 4.23,
+    "gold": 12.7
+  },
+  "generatedAt": "2026-12-01T17:28:25.741Z",
+  "elapsedMs": 18944
+}

@@ -1,4 +1,5 @@
 import { spinStrips } from './common.js';
+import { playChanceLines } from './chance.js';
 
 /**
  * Motor de líneas. Todos los pagos se expresan en múltiplos de la apuesta total.
@@ -10,6 +11,7 @@ import { spinStrips } from './common.js';
  *  - wildReels: tras el giro, 1..3 rodillos se convierten enteros en comodín.
  */
 export function playLines(m, rng) {
+  if (m.chance) return playChanceLines(m, rng, evaluate);
   const res = { engine: 'lines', frames: [], feature: null, win: 0, capped: false };
   const f = m.feature;
   const triggered = f && rng.int(10000) < f.per10k;

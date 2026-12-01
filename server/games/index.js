@@ -81,6 +81,12 @@ export function buildGame(def, scale = 1) {
     scatter: def.scatter,
     tiers: def.tiers,
     mult: def.mult,
+    ...(def.chance && {
+      chance: {
+        ...def.chance.math,
+        pay: Object.fromEntries(Object.entries(def.chance.pay).map(([key, value]) => [key, sig3(value * scale)])),
+      },
+    }),
   };
   const configHash = sha256(canonical(math));
 
@@ -93,6 +99,7 @@ export function buildGame(def, scale = 1) {
     rt.feature = { ...def.feature, countTable: table(def.feature.counts) };
   }
   if (def.mult) rt.multTable = { base: table(def.mult.base), free: table(def.mult.free) };
+  if (math.chance?.ticketWeights) rt.chance = { ...math.chance, ticketTable: table(math.chance.ticketWeights) };
 
   const engine = ENGINES[def.engine];
   return {
@@ -153,6 +160,14 @@ export function publicInfo(game, settings) {
     cover: d.cover,
     symbols: d.symbols,
     paytable,
+    ...(d.chance && {
+      chance: {
+        kind: d.chance.kind,
+        rules: d.chance.rules,
+        odds: d.chance.math.per10k ? d.chance.math.per10k / 100 : null,
+        paytable: Object.entries(game.math.chance.pay).map(([key, x]) => ({ key, label: d.chance.labels[key], x })),
+      },
+    }),
     ladder: d.ladder || null,
     scatter: d.scatter || null,
     feature: d.feature ? { type: d.feature.type, per10k: d.feature.per10k, maxRespins: d.feature.maxRespins } : null,

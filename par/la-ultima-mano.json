@@ -1,0 +1,93 @@
+{
+  "id": "la-ultima-mano",
+  "name": "La Última Mano",
+  "engine": "lines",
+  "configHash": "87298e6af9b399aa58a4d054f7dd4456cc32a9928717421ed62bd4db7d09b006",
+  "scale": 1.137528633736954,
+  "targetRtp": 96,
+  "spins": 1000000,
+  "rtp": 96.07389809947996,
+  "ci95": 0.8591220518545408,
+  "sd": 4.383275774768065,
+  "volatility": "Media",
+  "hitRate": 49.8409,
+  "featureEvery": null,
+  "featureRtp": 0,
+  "baseRtp": 96.07389809947996,
+  "avgFeatureWin": 0,
+  "avgCascades": 0,
+  "maxWinX": 455,
+  "maxWinCap": 2500,
+  "cappedRounds": 0,
+  "distribution": [
+    {
+      "label": "0x",
+      "count": 501591,
+      "pct": 50.1591
+    },
+    {
+      "label": "0–1x",
+      "count": 422107,
+      "pct": 42.2107
+    },
+    {
+      "label": "1–2x",
+      "count": 0,
+      "pct": 0
+    },
+    {
+      "label": "2–5x",
+      "count": 47614,
+      "pct": 4.7614
+    },
+    {
+      "label": "5–10x",
+      "count": 21125,
+      "pct": 2.1125000000000003
+    },
+    {
+      "label": "10–20x",
+      "count": 0,
+      "pct": 0
+    },
+    {
+      "label": "20–50x",
+      "count": 5842,
+      "pct": 0.5842
+    },
+    {
+      "label": "50–100x",
+      "count": 1441,
+      "pct": 0.1441
+    },
+    {
+      "label": "100–500x",
+      "count": 280,
+      "pct": 0.027999999999999997
+    },
+    {
+      "label": "500–1000x",
+      "count": 0,
+      "pct": 0
+    },
+    {
+      "label": "1000x+",
+      "count": 0,
+      "pct": 0
+    }
+  ],
+  "paytable": {},
+  "chancePaytable": {
+    "pair": 0.683,
+    "twoPair": 4.55,
+    "three": 9.1,
+    "straight": 20.5,
+    "flush": 27.3,
+    "full": 56.9,
+    "four": 159,
+    "straightFlush": 455,
+    "royal": 1590
+  },
+  "generatedAt": "2026-12-01T17:29:55.599Z",
+  "elapsedMs": 32334
+}

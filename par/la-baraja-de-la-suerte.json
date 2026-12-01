@@ -1,0 +1,108 @@
+{
+  "id": "la-baraja-de-la-suerte",
+  "name": "La Baraja de la Suerte",
+  "engine": "lines",
+  "configHash": "d76f6638ce82ad8cfa0a002e4131ea74d7d5d8d9c731172702bb2d17d052af30",
+  "scale": 2.1046209514351504,
+  "targetRtp": 96,
+  "spins": 1000000,
+  "rtp": 95.22364292300449,
+  "ci95": 0.5809998032717985,
+  "sd": 2.9642847105704004,
+  "volatility": "Baja",
+  "hitRate": 27.740199999999998,
+  "featureEvery": 31,
+  "featureRtp": 26.14726800000675,
+  "baseRtp": 69.07637492299774,
+  "avgFeatureWin": 8.14861256544713,
+  "avgCascades": 0,
+  "maxWinX": 157.7292307692308,
+  "maxWinCap": 1000,
+  "cappedRounds": 0,
+  "distribution": [
+    {
+      "label": "0x",
+      "count": 722598,
+      "pct": 72.2598
+    },
+    {
+      "label": "0–1x",
+      "count": 91588,
+      "pct": 9.1588
+    },
+    {
+      "label": "1–2x",
+      "count": 62123,
+      "pct": 6.2123
+    },
+    {
+      "label": "2–5x",
+      "count": 73772,
+      "pct": 7.3772
+    },
+    {
+      "label": "5–10x",
+      "count": 38319,
+      "pct": 3.8319
+    },
+    {
+      "label": "10–20x",
+      "count": 7822,
+      "pct": 0.7822000000000001
+    },
+    {
+      "label": "20–50x",
+      "count": 3717,
+      "pct": 0.3717
+    },
+    {
+      "label": "50–100x",
+      "count": 57,
+      "pct": 0.0057
+    },
+    {
+      "label": "100–500x",
+      "count": 4,
+      "pct": 0.00039999999999999996
+    },
+    {
+      "label": "500–1000x",
+      "count": 0,
+      "pct": 0
+    },
+    {
+      "label": "1000x+",
+      "count": 0,
+      "pct": 0
+    }
+  ],
+  "paytable": {
+    "W": [
+      210
+    ],
+    "H1": [
+      109
+    ],
+    "H2": [
+      63.1
+    ],
+    "H3": [
+      35.8
+    ],
+    "L1": [
+      18.9
+    ],
+    "L2": [
+      12.6
+    ],
+    "L3": [
+      8.42
+    ]
+  },
+  "chancePaytable": {
+    "line": 4.21,
+    "full": 21
+  },
+  "generatedAt": "2026-12-01T17:28:34.381Z",
+  "elapsedMs": 15596
+}

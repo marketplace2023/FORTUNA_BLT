@@ -1,0 +1,107 @@
+{
+  "id": "siete-de-medianoche",
+  "name": "Siete de Medianoche",
+  "engine": "lines",
+  "configHash": "30c6890e6a50f082f6470251d3e593c3deee5176ded26075d0ca92776088c153",
+  "scale": 2.2263979611624443,
+  "targetRtp": 96,
+  "spins": 1000000,
+  "rtp": 95.87231576950677,
+  "ci95": 0.5962282468548028,
+  "sd": 3.041980851300014,
+  "volatility": "Media",
+  "hitRate": 26.775,
+  "featureEvery": 31,
+  "featureRtp": 22.570812000001535,
+  "baseRtp": 73.30150376950525,
+  "avgFeatureWin": 7.089490843987039,
+  "avgCascades": 0,
+  "maxWinX": 66.88538461538462,
+  "maxWinCap": 1000,
+  "cappedRounds": 0,
+  "distribution": [
+    {
+      "label": "0x",
+      "count": 732250,
+      "pct": 73.225
+    },
+    {
+      "label": "0–1x",
+      "count": 52518,
+      "pct": 5.2518
+    },
+    {
+      "label": "1–2x",
+      "count": 99199,
+      "pct": 9.9199
+    },
+    {
+      "label": "2–5x",
+      "count": 61417,
+      "pct": 6.1417
+    },
+    {
+      "label": "5–10x",
+      "count": 31105,
+      "pct": 3.1105
+    },
+    {
+      "label": "10–20x",
+      "count": 18213,
+      "pct": 1.8213
+    },
+    {
+      "label": "20–50x",
+      "count": 5258,
+      "pct": 0.5257999999999999
+    },
+    {
+      "label": "50–100x",
+      "count": 40,
+      "pct": 0.004
+    },
+    {
+      "label": "100–500x",
+      "count": 0,
+      "pct": 0
+    },
+    {
+      "label": "500–1000x",
+      "count": 0,
+      "pct": 0
+    },
+    {
+      "label": "1000x+",
+      "count": 0,
+      "pct": 0
+    }
+  ],
+  "paytable": {
+    "W": [
+      223
+    ],
+    "H1": [
+      116
+    ],
+    "H2": [
+      66.8
+    ],
+    "H3": [
+      37.8
+    ],
+    "L1": [
+      20
+    ],
+    "L2": [
+      13.4
+    ],
+    "L3": [
+      8.91
+    ]
+  },
+  "chancePaytable": {
+    "point": 8.91
+  },
+  "generatedAt": "2026-12-01T17:28:33.522Z",
+  "elapsedMs": 15608
+}
