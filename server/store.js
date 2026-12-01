@@ -3,7 +3,7 @@ import path from 'node:path';
 import { Ledger } from './ledger.js';
 
 const newMeter = () => ({ rounds: 0, coinIn: 0, coinOut: 0, hits: 0, features: 0, maxWin: 0, lastAt: null });
-export const newMeters = () => ({ real: newMeter(), demo: newMeter(), games: {}, players: {}, days: {} });
+export const newMeters = () => ({ real: newMeter(), demo: newMeter(), games: {}, days: {} });
 
 function addRound(m, e) {
   m.rounds++;
@@ -20,7 +20,6 @@ function recordRound(meters, e) {
   addRound(meters[mode], e);
   const game = (meters.games[e.gameId] ||= { real: newMeter(), demo: newMeter() });
   addRound(game[mode], e);
-  addRound((meters.players[e.playerId] ||= newMeter()), e);
   if (!e.demo) addRound((meters.days[e.ts.slice(0, 10)] ||= newMeter()), e);
 }
 

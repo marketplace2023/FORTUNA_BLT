@@ -472,18 +472,6 @@ route('GET', '/admin/api/dashboard', (req) => {
   };
 });
 
-route('GET', '/admin/api/players', (req) => {
-  requireOwner(req);
-  const url = new URL(req.url, 'http://x');
-  const q = (url.searchParams.get('q') || '').toLowerCase();
-  const demo = url.searchParams.get('demo') === '1';
-  return Object.values(store.state.players)
-    .filter((p) => !!p.demo === demo && (!q || p.username.includes(q) || p.id.includes(q)))
-    .map((p) => ({ ...playerView(p), createdAt: p.createdAt, meters: store.meters.players[p.id] ? meterView(store.meters.players[p.id]) : null }))
-    .sort((a, b) => (b.meters?.lastAt || b.createdAt).localeCompare(a.meters?.lastAt || a.createdAt))
-    .slice(0, 500);
-});
-
 route('GET', '/admin/api/rounds', (req) => {
   const a = requireAdmin(req);
   const url = new URL(req.url, 'http://x');

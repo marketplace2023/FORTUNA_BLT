@@ -19,7 +19,6 @@ async function boot() {
   $('#login').hidden = true;
   $('#app').hidden = false;
   $('#who').textContent = ME.username;
-  document.querySelectorAll('[data-owner]').forEach((node) => { node.hidden = ME.role !== 'owner'; });
   GAMES = await api('/admin/api/games');
   route();
 }
@@ -60,9 +59,10 @@ $('#logout').addEventListener('click', async () => { await api('/admin/api/logou
 $('#menuBtn').addEventListener('click', () => $('#side').classList.toggle('open'));
 window.addEventListener('hashchange', route);
 
-const VIEWS = { dashboard, terminals, players, rounds, games, par, audit, settings };
+const VIEWS = { dashboard, terminals, rounds, games, par, audit, settings };
 async function route() {
   if (!ME) return;
+  if (location.hash === '#players') history.replaceState(null, '', '#terminals');
   const [v, arg] = (location.hash.slice(1) || 'terminals').split('/');
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.v === v));
   $('#side').classList.remove('open');
@@ -408,31 +408,6 @@ async function terminals() {
       if (err.status === 401) { clearInterval(timer); boot(); }
     });
   }, 3500);
-}
-
-// ───────────── Cuentas anteriores ─────────────
-async function players() {
-  let demo = false, q = '';
-  const body = el('div', { class: 'card-b flush' });
-  const load = async () => {
-    const list = await api(`/admin/api/players?demo=${demo ? 1 : 0}&q=${encodeURIComponent(q)}`);
-    body.replaceChildren(table(
-      ['Usuario', 'ID', { label: 'Saldo', num: true }, { label: 'Rondas', num: true }, { label: 'Apostado', num: true }, { label: 'Ganado', num: true }, { label: 'RTP', num: true }, 'Última actividad'],
-      list.map((p) => ({ data: p, cells: [
-        el('strong', {}, p.username), el('span', { class: 'mono mute' }, p.id), money(p.balance), (p.meters?.rounds || 0).toLocaleString('es'), money(p.meters?.coinIn), money(p.meters?.coinOut), pct(p.meters?.rtp), dt(p.meters?.lastAt || p.createdAt),
-      ] })),
-      { onRow: (p) => { location.hash = `rounds/player:${p.id}`; } },
-    ));
-  };
-  const tabs = el('div', { class: 'tabs' },
-    el('button', { class: 'on', type: 'button', onclick: (e) => { demo = false; tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.target)); load(); } }, 'Reales'),
-    el('button', { type: 'button', onclick: (e) => { demo = true; tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.target)); load(); } }, 'Demo'));
-  const search = el('input', { type: 'text', placeholder: 'Buscar usuario o ID', oninput: (e) => { q = e.target.value; clearTimeout(search._t); search._t = setTimeout(load, 250); } });
-  view.replaceChildren(
-    el('h1', { class: 'vt' }, 'Cuentas anteriores'),
-    card('Cuentas', 'Consulta los saldos y las rondas de las cuentas del sistema anterior.', body, el('div', { class: 'row' }, tabs, search)),
-  );
-  await load();
 }
 
 // ───────────── Rondas ─────────────

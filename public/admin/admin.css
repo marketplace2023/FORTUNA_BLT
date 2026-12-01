@@ -94,9 +94,6 @@ input[type=text], input[type=number], input[type=password], input:not([type]), s
 input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .form { display: grid; gap: 12px; }
 .modal .form > button { justify-self: end; max-inline-size: 100%; }
-.tabs { display: flex; gap: 4px; }
-.tabs button { padding: 7px 14px; border-radius: 9px; border: 1px solid var(--line); background: transparent; color: var(--mute); font-weight: 600; }
-.tabs button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
 
 .switch { position: relative; width: 42px; height: 24px; border-radius: 999px; border: 0; background: #b8c4bf; transition: .2s; }
 .switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: .2s; }

@@ -22,7 +22,7 @@ Una terminal admite una sesión de juego a la vez. Si hay un retiro pendiente, l
 
 Las terminales anteriores conservan su nombre. Si faltaba, se genera uno a partir de su número anterior, como **Terminal 5**. Si había nombres repetidos en la misma agencia, se distinguen con un sufijo que aparece en el panel.
 
-El administrador del sistema puede consultar los saldos y las rondas anteriores en **Cuentas anteriores**. Los saldos históricos se conservan sin trasladarlos a terminales. El lobby público conserva el modo demo con créditos sin valor monetario.
+El lobby público conserva el modo demo con créditos sin valor monetario.
 
 ## Tragamonedas originales
 
