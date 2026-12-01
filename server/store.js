@@ -80,10 +80,21 @@ export class Store {
       this.playSessions.get(e.playerId).status = 'active';
     } else if (e.type === 'play_cashout') {
       const play = this.playSessions.get(e.playerId);
-      Object.assign(play, { status: e.amount > 0 ? 'pending' : 'closed', payout: e.amount, closedAt: e.ts });
+      Object.assign(play, {
+        status: e.amount > 0 ? 'pending' : 'closed', payout: e.amount,
+        cashoutSeq: e.seq, closedAt: e.ts, ticket: e.ticket === true,
+      });
       this.balances.set(e.playerId, 0);
       this.currentPlays.delete(e.terminalId);
       this.lastPayouts.set(e.terminalId, e.playerId);
+    } else if (e.type === 'play_resume') {
+      const play = this.playSessions.get(e.playerId);
+      Object.assign(play, {
+        status: 'active', terminalId: e.terminalId, resumedFrom: e.cashoutSeq, activation: e.seq,
+        payout: undefined, cashoutSeq: undefined, closedAt: undefined, ticket: false,
+      });
+      this.balances.set(e.playerId, e.amount);
+      this.currentPlays.set(e.terminalId, e.playerId);
     } else if (e.type === 'play_paid') {
       Object.assign(this.playSessions.get(e.playerId), { status: 'paid', paidAt: e.ts });
     }

@@ -8,6 +8,9 @@ export async function initTerminal(loadGames) {
   const pin = $('#terminalPin');
   const operator = $('#terminalOperator');
   const receipt = $('#terminalReceipt');
+  const ticketAccess = $('#ticketAccess');
+  const ticketForm = $('#ticketForm');
+  const printTicket = $('#printTicket');
   const cashout = $('#cashoutDialog');
   const error = $('#terminalError');
   let current;
@@ -19,8 +22,10 @@ export async function initTerminal(loadGames) {
 
   function render(state) {
     if (JSON.stringify(current) === JSON.stringify(state)) return;
-    if (current === undefined || state?.sessionId !== current?.sessionId) {
+    if (current === undefined || state?.sessionId !== current?.sessionId || state?.status !== current?.status) {
       pin.reset();
+      ticketForm.reset();
+      ticketAccess.open = state?.status === 'ticket';
       if (!submitting) error.textContent = '';
     }
     current = state;
@@ -36,31 +41,42 @@ export async function initTerminal(loadGames) {
       catalog = null;
       $('#grid').replaceChildren();
     }
-    if (cashout.open && (!active || cashoutSession !== state.sessionId)) {
+    if (cashout.open && (!active || cashoutSession !== state.player.sessionId)) {
       cashout.close();
     } else if (cashout.open) {
       $('#cashoutAmount').textContent = `Saldo disponible ${bolivares(state.player.balance)}`;
     }
+    const last = state?.receipt;
+    const showTicket = !!last?.ticket;
     $('#terminalTitle').textContent = state?.name || 'Activar terminal';
     $('#terminalMessage').textContent = !state ? 'Usa las credenciales asignadas en la agencia.'
+      : last?.ticket ? 'Toma una foto del ticket completo antes de pulsar Listo.'
+      : last ? 'Sesión cerrada sin saldo para retirar.'
       : state.status === 'pin' ? 'Introduce el PIN de cuatro dígitos que te entregaron en la agencia.'
-      : state.receipt ? 'Sesión de juego cerrada.' : 'Terminal bloqueada. Pide una sesión en la agencia.';
+      : state.status === 'ticket' ? 'Introduce el ticket con el que reanudaste esta sesión.'
+      : 'Terminal bloqueada. Pide una sesión en la agencia o usa tu ticket.';
     login.hidden = !!state;
-    pin.hidden = state?.status !== 'pin';
-    operator.hidden = !state || active;
+    pin.hidden = showTicket || state?.status !== 'pin';
+    ticketAccess.hidden = showTicket || (state?.status !== 'locked' && state?.status !== 'ticket');
+    operator.hidden = !state || active || showTicket;
     $('#terminalHome').hidden = !!state;
 
-    const last = state?.receipt;
-    receipt.hidden = !last;
-    if (last) {
-      receipt.replaceChildren(
-        el('strong', {}, bolivares(last.payout)),
-        el('span', {}, last.status === 'pending' ? `Para cobrar, indica en la agencia el nombre de la máquina: ${state.name}.`
-          : last.status === 'paid' ? 'Retiro pagado en la agencia.' : 'Sesión cerrada sin saldo para retirar.'),
-        el('code', {}, last.id),
-      );
-    }
-
+    receipt.hidden = !showTicket;
+    document.body.classList.toggle('ticket-visible', showTicket);
+    $('#ticketCopy').replaceChildren(...(showTicket ? [
+      el('h2', {}, 'Ticket de saldo'),
+      el('strong', { class: 'ticket-amount' }, bolivares(last.payout)),
+      el('div', { class: 'ticket-credentials' },
+        el('div', {}, el('span', {}, 'Referencia'), el('code', { id: 'ticketReference' }, last.reference)),
+        el('div', {}, el('span', {}, 'Código'), el('code', { id: 'ticketCode' }, last.code)),
+      ),
+      el('dl', { class: 'ticket-meta' },
+        el('dt', {}, 'Agencia'), el('dd', {}, last.agency),
+        el('dt', {}, 'Terminal'), el('dd', {}, last.name),
+        el('dt', {}, 'Emitido'), el('dd', {}, new Date(last.closedAt).toLocaleString('es-VE')),
+      ),
+      el('p', {}, 'Úsalo una sola vez para reanudar en una terminal libre de esta agencia o para cobrar en caja. Guarda el código en privado.'),
+    ] : []));
     $('#account').replaceChildren(...(active ? [
       el('span', { class: 'user' }, state.name),
       el('span', { class: 'balance' }, bolivares(state.player.balance)),
@@ -109,17 +125,17 @@ export async function initTerminal(loadGames) {
     };
   }
   const post = (action, body) => api(`/api/terminal/${action}`, { method: 'POST', body });
+  printTicket.onclick = () => window.print();
   submit(login, async (fields) => render(await post('login', Object.fromEntries(fields))));
   submit(pin, async (fields) => render(await post('unlock', { pin: fields.get('pin'), sessionId: current.sessionId })));
+  submit(ticketForm, async (fields) => render(await post('resume', Object.fromEntries(fields))));
+  submit($('#dismissTicket'), async () => render(await post('dismiss-receipt', { reference: current.receipt?.reference })));
   submit($('#terminalLogout'), async (fields) => {
     await post('logout', Object.fromEntries(fields));
     operator.open = false;
     render(null);
   });
-  submit($('#cashoutForm'), async () => {
-    const result = await post('cashout', { sessionId: cashoutSession });
-    render({ name: result.name, status: 'locked', receipt: result, player: null });
-  }, $('#cashoutError'));
+  submit($('#cashoutForm'), async () => render(await post('cashout', { sessionId: cashoutSession })), $('#cashoutError'));
 
   const site = await api('/api/site');
   document.querySelector('[data-site]').textContent = site.name;

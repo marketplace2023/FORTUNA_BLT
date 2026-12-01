@@ -283,7 +283,7 @@ async function terminals() {
   const machines = el('div', { class: 'card-b flush' });
   const pending = el('div', { class: 'card-b flush' });
   const recent = el('div', { class: 'card-b flush' });
-  const search = el('input', { type: 'search', placeholder: 'Buscar por nombre de terminal', 'aria-label': 'Buscar retiro' });
+  const search = el('input', { type: 'search', placeholder: 'Referencia o terminal', 'aria-label': 'Buscar retiro' });
   const post = (path, body = {}) => api(`/admin/api/${path}`, { method: 'POST', body });
   const action = (label, handler, classes = 'btn sm') => el('button', { type: 'button', class: classes, onclick: handler }, label);
   const sessionPath = (p, name) => `play-sessions/${p.id}/${name}`;
@@ -292,19 +292,22 @@ async function terminals() {
 
   function drawPayments() {
     const q = search.value.trim().toLowerCase();
-    const exact = data.pending.filter((p) => p.name.toLowerCase() === q);
-    const matches = exact.length ? exact : data.pending
-      .filter((p) => !q || p.id.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
+    const matches = data.pending.filter((p) => [p.reference, p.id, p.name].some((value) => value.toLowerCase().includes(q)));
     pending.replaceChildren(table(['Terminal', 'Importe', 'Cierre', 'Referencia', ''], matches
       .map((p) => ({ cells: [
-        el('strong', {}, p.name), bolivares(p.payout), dt(p.closedAt), el('code', {}, p.id),
+        el('strong', {}, p.name), bolivares(p.payout), dt(p.closedAt), el('code', {}, p.reference),
         action('Registrar pago', () => formDialog('Registrar pago', [
-          el('p', {}, `${p.name} · ${p.id}`),
-          el('p', {}, 'Confirma después de entregar ', el('strong', {}, bolivares(p.payout)), ' al jugador.'),
-        ], 'Confirmar pago', async () => {
-          await post(sessionPath(p, 'pay'));
-          modal.close();
-          toast('Pago registrado');
+          el('p', {}, `${p.name} · ${p.reference} · ${bolivares(p.payout)}`),
+          p.ticket ? el('label', {}, 'Código del ticket',
+            el('input', { name: 'code', type: 'password', maxlength: 32, autocomplete: 'off', required: true })) : null,
+          el('p', {}, 'Entrega el efectivo cuando el sistema confirme el retiro.'),
+        ], 'Confirmar pago', async ({ code }) => {
+          const result = await post(sessionPath(p, 'pay'), { reference: p.reference, code });
+          if (result.alreadyPaid) {
+            openModal('Retiro ya registrado', el('p', {}, `El pago de ${p.reference} ya figura en el libro mayor.`));
+          } else {
+            openModal('Pago registrado', el('p', {}, `Entrega ${bolivares(result.payout)} al jugador. Referencia ${result.reference}.`));
+          }
         })),
       ] }))));
   }
@@ -312,32 +315,34 @@ async function terminals() {
   function draw() {
     machines.replaceChildren(table(['Terminal', 'Estado', 'Saldo de sesión', 'Acciones'], data.terminals.map((t) => {
       const p = t.play;
-      const status = p?.status === 'active' ? 'En juego' : p ? 'Esperando PIN' : t.payoutPending ? 'Retiro pendiente' : 'Disponible · bloqueada';
+      const status = p?.status === 'active' ? 'En juego' : p ? 'Esperando PIN' : 'Disponible · bloqueada';
+      const actions = p ? [
+        p.status === 'waiting' ? action('Renovar PIN', () => formDialog('Renovar PIN', [
+          el('p', {}, `El PIN anterior de ${t.name} dejará de funcionar.`),
+        ], 'Generar nuevo PIN', async () => showPin(await post(sessionPath(p, 'pin'))))) : null,
+        action('Cerrar sesión', () => formDialog('Cerrar sesión de juego', [
+          el('p', {}, `${t.name} quedará bloqueada. El saldo disponible al cerrar se enviará a retiros pendientes.`),
+        ], 'Cerrar y liquidar', async () => {
+          const result = await post(sessionPath(p, 'cashout'), { activation: p.activation });
+          openModal('Sesión cerrada', el('p', {}, `${result.reference} · ${bolivares(result.payout)}`));
+        })),
+        el('a', { class: 'btn sm', href: `#rounds/player:${p.id}` }, 'Rondas'),
+      ] : [action('Abrir sesión', () => recharge(t), 'btn sm primary')];
+      if (t.payoutPending) actions.push(action('Ver retiros', () => {
+        search.value = t.name;
+        drawPayments();
+        search.focus();
+      }));
       return { cells: [
         el('strong', {}, t.name),
         el('span', { class: `chip ${p?.status === 'active' ? 'good' : p ? 'warn' : 'neutral'}` }, status),
         p ? bolivares(p.balance) : '—',
-        el('div', { class: 'row' }, !p ? (t.payoutPending ? action('Ver retiro', () => {
-          search.value = t.name;
-          drawPayments();
-          search.focus();
-        }) : action('Abrir sesión', () => recharge(t), 'btn sm primary')) : [
-          p.status === 'waiting' ? action('Renovar PIN', () => formDialog('Renovar PIN', [
-            el('p', {}, `El PIN anterior de ${t.name} dejará de funcionar.`),
-          ], 'Generar nuevo PIN', async () => showPin(await post(sessionPath(p, 'pin'))))) : null,
-          action('Cerrar sesión', () => formDialog('Cerrar sesión de juego', [
-            el('p', {}, `${t.name} quedará bloqueada. El saldo disponible al cerrar se enviará a retiros pendientes.`),
-          ], 'Cerrar y liquidar', async () => {
-            const result = await post(sessionPath(p, 'cashout'));
-            openModal('Sesión cerrada', el('p', {}, `${result.id} · ${bolivares(result.payout)}`));
-          })),
-          el('a', { class: 'btn sm', href: `#rounds/player:${p.id}` }, 'Rondas'),
-        ]),
+        el('div', { class: 'row' }, actions),
       ] };
     })));
     drawPayments();
     recent.replaceChildren(table(['Referencia', 'Terminal', 'Recarga', 'Retiro', 'Estado', 'Cierre'], data.recent.map((p) => ({ cells: [
-      el('a', { class: 'mono', href: `#rounds/player:${p.id}` }, p.id), p.name, bolivares(p.initial), bolivares(p.payout),
+      el('a', { class: 'mono', href: `#rounds/player:${p.id}` }, p.reference), p.name, bolivares(p.initial), bolivares(p.payout),
       p.status === 'paid' ? 'Pagado' : 'Cerrado sin saldo', dt(p.closedAt),
     ] }))));
   }
@@ -398,7 +403,7 @@ async function terminals() {
   view.replaceChildren(
     el('h1', { class: 'vt' }, 'Terminales', action('+ Crear terminal', create, 'btn primary')),
     card('Máquinas', null, machines, action('Actualizar', () => load().catch((err) => toast(err.message, 'error')))),
-    card('Retiros pendientes', 'Busca por el nombre de la máquina que indique el jugador.', pending, search),
+    card('Retiros pendientes', 'Busca la referencia del ticket para verificar el saldo en caja.', pending, search),
     card('Sesiones liquidadas', 'Últimos 50 cierres', recent),
   );
   await load();

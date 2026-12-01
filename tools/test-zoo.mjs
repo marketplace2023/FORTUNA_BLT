@@ -34,8 +34,8 @@ async function stop(){const exited=once(server,'exit');server.kill();await exite
 try{
   await start();browser=await chromium.launch({channel:'msedge',headless:true});const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.url().includes('/assets/zoo/')&&r.status()>=400)errors.push(r.url());});
-  let play;
-  const headers=()=>play?{'X-Play-Session':play.id}:{};
+  let play, access;
+  const headers=()=>access?{'X-Play-Session':access}:{};
   const get=async url=>(await context.request.get(origin+url,{headers:headers()})).json(),post=(url,data)=>context.request.post(origin+url,{data,headers:headers()});
   await page.goto(origin+'/play/fortunazoo');await page.waitForSelector('.animal-cell');await page.waitForFunction(()=>!document.querySelector('#demo').disabled);
   assert.equal(await page.locator('.animal-cell').count(),40);assert(await page.locator('#demo').isVisible());
@@ -47,7 +47,12 @@ try{
   await adminPost('/admin/api/login',{username:'admin',password:'zoo-test-admin-only'});
   const terminal=await adminPost('/admin/api/terminals',credentials);
   play=await adminPost(`/admin/api/terminals/${terminal.id}/sessions`,{amount:2000});
-  const activate=async()=>{assert.equal((await post('/api/terminal/login',credentials)).status(),200);assert.equal((await post('/api/terminal/unlock',{sessionId:play.id,pin:play.pin})).status(),200);};
+  const activate=async()=>{
+    assert.equal((await post('/api/terminal/login',credentials)).status(),200);
+    const response = await post('/api/terminal/unlock', { sessionId: play.id, pin: play.pin });
+    assert.equal(response.status(), 200);
+    access = (await response.json()).player.sessionId;
+  };
   await activate();await cashier.close();
   await page.reload();await page.waitForFunction(()=>document.querySelector('#balance').textContent.includes('000'));await page.emulateMedia({reducedMotion:'reduce'});
   await page.getByRole('button',{name:'Apostar a León',exact:true}).click();await page.getByRole('button',{name:'Apostar a León',exact:true}).click();await page.getByRole('button',{name:'Apostar a Tigre',exact:true}).click();assert.equal(await page.locator('#total').textContent(),'3,00');assert((await page.locator('#basket').textContent()).includes('76,80'));

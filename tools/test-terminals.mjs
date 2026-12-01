@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 
-test('agencia y terminal aíslan el PIN, las apuestas y el pago por sesión', { timeout: 90000 }, async () => {
+test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sola vez', { timeout: 90000 }, async () => {
   const probe = createServer().listen(0, '127.0.0.1');
   await once(probe, 'listening');
   const { port } = probe.address();
@@ -94,10 +94,22 @@ test('agencia y terminal aíslan el PIN, las apuestas y el pago por sesión', { 
     assert.equal('number' in terminal, false);
     await request(cashier, '/admin/api/terminals', { data: { name: ' vlt-05 ', password }, status: 409 });
     const play = terminal.play.id;
+    const pay = `/admin/api/play-sessions/${play}/pay`;
     await panel.getByRole('button', { name: 'Cerrar', exact: true }).click();
 
     await request(other, '/admin/api/register', { data: { username: 'agencia_sur', password: agencyPassword } });
     assert.deepEqual((await request(other, '/admin/api/terminals')).terminals, []);
+    await request(other, '/admin/api/terminals', { data: { name: 'VLT-SUR', password } });
+    const otherMachine = await browser.newContext({ baseURL: origin });
+    await request(otherMachine, '/api/terminal/login', { data: { agency: 'agencia_sur', name: 'VLT-SUR', password } });
+    const second = await request(cashier, '/admin/api/terminals', { data: { name: 'VLT-06', password } });
+    const secondMachine = await browser.newContext({ baseURL: origin });
+    const secondScreen = await secondMachine.newPage();
+    secondScreen.setDefaultTimeout(8000);
+    secondScreen.on('pageerror', (err) => errors.push(err.message));
+    await secondScreen.route('https://fonts.*/**', (route) => route.abort());
+    const secondCredentials = { agency: username, name: second.name, password };
+    await request(secondMachine, '/api/terminal/login', { data: secondCredentials });
     await request(other, `/admin/api/terminals/${terminal.id}/sessions`, { data: { amount: 99 }, status: 404 });
     await request(other, `/admin/api/play-sessions/${play}/cashout`, { data: {}, status: 404 });
     await request(cashier, `/admin/api/terminals/${terminal.id}/sessions`, { data: { amount: 99 }, status: 409 });
@@ -112,6 +124,7 @@ test('agencia y terminal aíslan el PIN, las apuestas y el pago por sesión', { 
     await screen.getByRole('button', { name: 'Desbloquear' }).click();
     await screen.getByRole('link', { name: /Koi Dorado/ }).click();
     await screen.waitForURL('**/play/koi-dorado');
+    const { sessionId: access } = await request(machine, '/api/me');
 
     await screen.waitForFunction(() => document.querySelector('#balVal').textContent !== '—');
     const spin = screen.waitForResponse((response) => response.url().endsWith('/api/spin'));
@@ -119,8 +132,8 @@ test('agencia y terminal aíslan el PIN, las apuestas y el pago por sesión', { 
     const spinResponse = await spin;
     assert.equal(spinResponse.status(), 200);
     const slot = await spinResponse.json();
-    const { token } = await request(machine, '/api/racing/card', { session: play });
-    const race = await request(machine, '/api/racing/bet', { session: play, data: { token, horseId: 1, bet: 1 } });
+    const { token } = await request(machine, '/api/racing/card', { session: access });
+    const race = await request(machine, '/api/racing/bet', { session: access, data: { token, horseId: 1, bet: 1 } });
     assert.equal(race.balance, Number((slot.balance - race.bet + race.win).toFixed(4)));
     const rounds = await request(cashier, '/admin/api/rounds?q=VLT-05');
     assert.equal(rounds.length, 2);
@@ -131,38 +144,101 @@ test('agencia y terminal aíslan el PIN, las apuestas y el pago por sesión', { 
 
     await screen.getByRole('link', { name: 'Volver al lobby' }).click();
     await screen.getByRole('button', { name: 'Retirar saldo' }).click();
-    await checkModalButton(screen.getByRole('button', { name: 'Cerrar sesión de juego' }));
-    await screen.getByRole('button', { name: 'Cerrar sesión de juego' }).click();
-    await screen.getByText('Para cobrar, indica en la agencia el nombre de la máquina: VLT-05.').waitFor();
-    assert.equal(await screen.locator('#terminalReceipt code').textContent(), play);
-    const retry = await request(machine, '/api/terminal/cashout', { data: { sessionId: play } });
+    await checkModalButton(screen.getByRole('button', { name: 'Confirmar retiro' }));
+    await screen.getByRole('button', { name: 'Confirmar retiro' }).click();
+    await screen.getByRole('heading', { name: 'Ticket de saldo' }).waitFor();
+    const ticket = {
+      reference: await screen.locator('#ticketReference').textContent(),
+      code: await screen.locator('#ticketCode').textContent(),
+    };
+    assert.match(ticket.reference, /^R-\d+$/);
+    assert.match(ticket.code, /^[0-9A-F]{4}(?:-[0-9A-F]{4}){4}$/);
+    await screen.emulateMedia({ media: 'print' });
+    assert.equal(await screen.locator('.top').isVisible(), false);
+    assert.equal(await screen.getByRole('button', { name: 'Imprimir ticket' }).isVisible(), false);
+    assert.equal(await screen.locator('#ticketCopy').isVisible(), true);
+    assert.ok(Math.abs((await screen.locator('#ticketCopy').boundingBox()).width - 54 * 96 / 25.4) < 1);
+    await screen.emulateMedia({ media: 'screen' });
+    await screen.evaluate(() => { window.print = () => { document.body.dataset.printed = 'yes'; }; });
+    await screen.getByRole('button', { name: 'Imprimir ticket' }).click();
+    assert.equal(await screen.locator('body').getAttribute('data-printed'), 'yes');
+    await screen.reload();
+    await screen.getByRole('heading', { name: 'Ticket de saldo' }).waitFor();
+    assert.equal(await screen.locator('#ticketCode').textContent(), ticket.code);
+    const { receipt: retry } = await request(machine, '/api/terminal/cashout', { data: { sessionId: access } });
     assert.equal(retry.payout, race.balance);
     assert.equal(retry.status, 'pending');
+    assert.equal(retry.reference, ticket.reference);
+    assert.equal((await request(secondMachine, '/api/terminal')).receipt, null);
+    const { pending: [pending] } = await request(cashier, '/admin/api/terminals');
+    assert.equal(pending.reference, ticket.reference);
+    assert.equal('code' in pending, false);
     assert.equal((await request(cashier, '/admin/api/dashboard')).liability, race.balance);
-    await request(cashier, `/admin/api/terminals/${terminal.id}/sessions`, { data: { amount: 100 }, status: 409 });
-    await row.getByRole('button', { name: 'Ver retiro' }).click();
-    assert.equal(await panel.getByRole('searchbox', { name: 'Buscar retiro' }).inputValue(), 'VLT-05');
-    await panel.getByRole('row', { name: /VLT-05.*Registrar pago/ }).getByRole('button', { name: 'Registrar pago' }).click();
-    await panel.getByRole('button', { name: 'Confirmar pago' }).click();
-    await panel.getByText('Pago registrado', { exact: true }).waitFor();
-
     const next = await request(cashier, `/admin/api/terminals/${terminal.id}/sessions`, { data: { amount: 100 } });
     assert.notEqual(next.pin, pin);
+    await screen.getByRole('button', { name: 'Listo', exact: true }).click();
+    await screen.getByLabel('PIN de juego').waitFor();
+    assert.equal(await screen.locator('#ticketCode').count(), 0);
+    const resume = '/api/terminal/resume';
+    await request(machine, resume, { data: ticket, status: 409 });
+    await request(otherMachine, resume, { data: ticket, status: 403 });
+    await request(secondMachine, resume, { data: { ...ticket, code: 'invalido' }, status: 403 });
+    await secondScreen.goto('/terminal');
+    await secondScreen.getByText('Usar ticket de saldo', { exact: true }).click();
+    await secondScreen.getByLabel('Referencia del ticket').fill(ticket.reference);
+    await secondScreen.getByLabel('Código del ticket').fill(ticket.code.toLowerCase().replace(/-/g, ' '));
+    await secondScreen.getByRole('button', { name: 'Reanudar con ticket' }).click();
+    await secondScreen.getByRole('link', { name: /Koi Dorado/ }).waitFor();
+    const resumed = await request(secondMachine, '/api/me');
+    assert.equal(resumed.id, play);
+    assert.equal(resumed.balance, race.balance);
+    assert.notEqual(resumed.sessionId, access);
+    assert.equal((await request(secondMachine, resume, { data: ticket })).player.sessionId, resumed.sessionId);
+    assert.equal((await request(secondMachine, '/api/history', { session: resumed.sessionId })).length, 2);
+    assert.deepEqual((await request(cashier, '/admin/api/terminals')).pending, []);
+    assert.equal((await request(cashier, '/admin/api/dashboard')).liability, race.balance + 100);
+    await request(cashier, pay, { data: ticket, status: 409 });
+    await request(cashier, `/admin/api/play-sessions/${play}/cashout`, { data: { activation: terminal.play.activation }, status: 409 });
+    await request(secondMachine, '/api/spin', { session: access, data: { gameId: 'koi-dorado', bet: 1 }, status: 423 });
+    await request(secondMachine, '/api/terminal/logout', { data: { password } });
+    assert.equal((await request(secondMachine, '/api/terminal/login', { data: secondCredentials })).status, 'ticket');
+    const { player: readmitted } = await request(secondMachine, resume, { data: ticket });
+    assert.notEqual(readmitted.sessionId, resumed.sessionId);
+    const newRound = await request(secondMachine, '/api/spin', { session: readmitted.sessionId, data: { gameId: 'koi-dorado', bet: 1 } });
+    await request(secondMachine, '/api/terminal/cashout', { data: { sessionId: resumed.sessionId }, status: 409 });
+    const { receipt: finalReceipt } = await request(secondMachine, '/api/terminal/cashout', { data: { sessionId: readmitted.sessionId } });
+    assert.equal(finalReceipt.payout, newRound.balance);
+    assert.notEqual(finalReceipt.reference, ticket.reference);
+    assert.notEqual(finalReceipt.code, ticket.code);
+    await request(secondMachine, resume, { data: ticket, status: 409 });
+    await request(cashier, pay, { data: ticket, status: 409 });
+    const finalTicket = { reference: finalReceipt.reference, code: finalReceipt.code };
+    await request(cashier, pay, { data: { ...finalTicket, code: ticket.code }, status: 403 });
+    await panel.getByRole('button', { name: 'Actualizar', exact: true }).click();
+    await panel.getByRole('searchbox', { name: 'Buscar retiro' }).fill(finalTicket.reference);
+    await panel.getByRole('row', { name: /VLT-06.*Registrar pago/ }).getByRole('button', { name: 'Registrar pago' }).click();
+    await panel.getByLabel('Código del ticket').fill(finalTicket.code);
+    await panel.getByRole('button', { name: 'Confirmar pago' }).click();
+    await panel.getByRole('heading', { name: 'Pago registrado' }).waitFor();
+
     await request(machine, '/api/terminal/unlock', { data: { sessionId: play, pin }, status: 409 });
-    await request(machine, '/api/terminal/unlock', { data: { sessionId: next.id, pin: next.pin } });
-    await request(machine, '/api/spin', { data: { gameId: 'koi-dorado', bet: 1 }, session: play, status: 423 });
-    assert.deepEqual(await request(machine, '/api/history', { session: next.id }), []);
+    const { player: nextPlayer } = await request(machine, '/api/terminal/unlock', { data: { sessionId: next.id, pin: next.pin } });
+    await request(machine, '/api/spin', { data: { gameId: 'koi-dorado', bet: 1 }, session: access, status: 423 });
+    assert.deepEqual(await request(machine, '/api/history', { session: nextPlayer.sessionId }), []);
     assert.equal((await request(machine, '/api/me')).balance, 100);
 
-    const paid = await request(cashier, `/admin/api/play-sessions/${play}/pay`, { data: {} });
+    const paid = await request(cashier, pay, { data: finalTicket });
     assert.equal(paid.status, 'paid');
+    assert.equal(paid.alreadyPaid, true);
+    await request(secondMachine, resume, { data: finalTicket, status: 409 });
+    assert.equal((await request(secondMachine, '/api/terminal')).receipt, null);
     assert.equal((await request(cashier, '/admin/api/dashboard')).liability, 100);
     const ledger = await request(cashier, '/admin/api/ledger?type=play_paid');
     assert.equal(ledger.length, 1);
     assert.equal(ledger[0].playerId, play);
     assert.deepEqual(errors, []);
     const audit = execFileSync(process.execPath, ['tools/verify-ledger.js', path.join(dir, 'ledger.jsonl'), path.join(dir, 'state.json')], { encoding: 'utf8' });
-    assert.match(audit, /Rondas reproducidas: 2, discrepancias: 0/);
+    assert.match(audit, /Rondas reproducidas: 3, discrepancias: 0/);
   } finally {
     await browser?.close();
     if (server.exitCode === null && server.signalCode === null) {

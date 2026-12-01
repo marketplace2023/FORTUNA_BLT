@@ -36,18 +36,34 @@ function migrateTerminalNames(store) {
 }
 
 const terminalCookieAge = 30 * 86400;
+const receiptDisplayMs = 3 * 60e3;
 const isOpen = (play) => play?.status === 'waiting' || play?.status === 'active';
+const reference = (seq) => `R-${seq}`;
+const activation = (p) => p.activation ?? p.seq;
 
 export function setupTerminals({ store, route, fail, cookies, setCookie, requireAdmin, loginLimit, ip, clearLogins }) {
   migrateTerminalNames(store);
   const devices = new Sessions(terminalCookieAge * 1000);
   const pinLimit = new RateLimit(5, 5 * 60e3);
+  const ticketLimit = new RateLimit(10, 5 * 60e3);
   const device = (req) => devices.get(cookies(req).tsid);
   const getTerminal = (id) => Object.hasOwn(store.state.terminals, id) ? store.state.terminals[id] : null;
   const currentPlay = (id) => store.playSessions.get(store.currentPlays.get(id));
   const grant = (d) => {
     const play = currentPlay(d.terminalId);
-    return play?.status === 'active' && play.playerId === d.playId ? play : null;
+    return play?.status === 'active' && play.playerId === d.playId && activation(play) === d.activation ? play : null;
+  };
+  const admit = (d, p) => {
+    d.playId = p.playerId;
+    d.activation = activation(p);
+    d.accessId = randomId();
+    delete d.receipt;
+  };
+  const ticketCode = (e) => crypto.createHmac('sha256', store.state.pinSecret)
+    .update(`ticket:${e.seq}:${e.playerId}`).digest('hex').slice(0, 20).toUpperCase();
+  const matchesCode = (e, value) => {
+    const code = typeof value === 'string' ? value.replace(/[\s-]/g, '').toUpperCase() : '';
+    return /^[0-9A-F]{20}$/.test(code) && crypto.timingSafeEqual(Buffer.from(code), Buffer.from(ticketCode(e)));
   };
   const playView = (p) => {
     const t = getTerminal(p.terminalId);
@@ -56,6 +72,8 @@ export function setupTerminals({ store, route, fail, cookies, setCookie, require
       status: p.status, initial: toCredits(p.amount), balance: toCredits(store.balance(p.playerId)),
       payout: p.payout === undefined ? undefined : toCredits(p.payout),
       openedAt: p.ts, closedAt: p.closedAt, paidAt: p.paidAt,
+      reference: p.cashoutSeq === undefined ? undefined : reference(p.cashoutSeq),
+      ticket: p.ticket === true, activation: activation(p),
     };
   };
   const terminalView = (t, payoutPending = false) => ({
@@ -65,21 +83,31 @@ export function setupTerminals({ store, route, fail, cookies, setCookie, require
   const player = (d) => {
     const p = grant(d);
     return p ? {
-      id: p.playerId, sessionId: p.playerId, username: getTerminal(p.terminalId).name,
+      id: p.playerId, sessionId: d.accessId, username: getTerminal(p.terminalId).name,
       terminalId: p.terminalId, agencyId: p.agencyId, demo: false, balance: toCredits(store.balance(p.playerId)),
     } : null;
+  };
+  const receiptFor = (d) => {
+    const last = d.receipt;
+    if (!last || last.expiresAt <= Date.now()) return null;
+    const p = store.playSessions.get(d.playId);
+    if (p?.cashoutSeq !== last.seq || p.status === 'paid') return null;
+    return {
+      ...playView(p), agency: getTerminal(p.terminalId).agency,
+      code: p.ticket ? ticketCode(store.ledger.entries[last.seq - 1]).match(/.{4}/g).join('-') : undefined,
+    };
   };
   const state = (d) => {
     if (!d) return null;
     const t = getTerminal(d.terminalId);
     const play = currentPlay(t.id);
-    const last = store.playSessions.get(store.lastPayouts.get(t.id));
+    const active = player(d);
     return {
       name: t.name,
-      status: grant(d) ? 'active' : play ? 'pin' : 'locked',
+      status: active ? 'active' : play?.resumedFrom ? 'ticket' : play ? 'pin' : 'locked',
       sessionId: play?.playerId,
-      receipt: !play && last ? playView(last) : null,
-      player: player(d),
+      receipt: receiptFor(d),
+      player: active,
     };
   };
   const requireDevice = (req) => {
@@ -114,11 +142,6 @@ export function setupTerminals({ store, route, fail, cookies, setCookie, require
     }
     fail(409, 'No hay otro PIN disponible en este momento');
   }
-  const closePlay = (p, by) => {
-    if (isOpen(p)) store.append({ type: 'play_cashout', ...eventsFor(p), by, amount: store.balance(p.playerId) });
-    return playView(p);
-  };
-
   route('GET', '/api/terminal', (req) => state(device(req)));
 
   route('POST', '/api/terminal/login', (req, _params, body, res) => {
@@ -148,21 +171,60 @@ export function setupTerminals({ store, route, fail, cookies, setCookie, require
     const p = currentPlay(d.terminalId);
     if (!p) fail(409, 'Pide a la agencia que abra una sesión en esta terminal');
     if (p.playerId !== body.sessionId) fail(409, 'La sesión cambió. Introduce el PIN de la sesión actual.');
+    if (p.resumedFrom) fail(409, 'Introduce el ticket con el que reanudaste esta sesión');
     if (grant(d)) return state(d);
     if (typeof body.pin !== 'string' || !/^\d{4}$/.test(body.pin)) fail(400, 'Escribe los cuatro dígitos del PIN');
     if (!pinLimit.allow(d.terminalId)) fail(429, 'Demasiados intentos. Espera cinco minutos o avisa a la agencia.');
     const digest = pinDigest(p.playerId, body.pin);
     if (!crypto.timingSafeEqual(Buffer.from(digest, 'hex'), Buffer.from(p.pinHash, 'hex'))) fail(403, 'PIN incorrecto');
     if (p.status === 'waiting') store.append({ type: 'play_activate', ...eventsFor(p) });
-    d.playId = p.playerId;
+    admit(d, p);
     return state(d);
   });
 
   route('POST', '/api/terminal/cashout', (req, _params, body) => {
     const d = requireDevice(req);
-    const p = store.playSessions.get(body.sessionId);
-    if (!p || p.terminalId !== d.terminalId || p.playerId !== d.playId) fail(409, 'La sesión de juego cambió');
-    return closePlay(p, getTerminal(d.terminalId).id);
+    if (!d.accessId || d.accessId !== body.sessionId) fail(409, 'La sesión de juego cambió');
+    const p = grant(d);
+    if (p) {
+      const amount = store.balance(p.playerId);
+      const e = store.append({ type: 'play_cashout', ...eventsFor(p), by: d.terminalId, amount, ticket: amount > 0 });
+      d.receipt = { seq: e.seq, expiresAt: Date.now() + receiptDisplayMs };
+    } else if (!receiptFor(d)) {
+      fail(409, 'La sesión de juego cambió');
+    }
+    return state(d);
+  });
+
+  route('POST', '/api/terminal/dismiss-receipt', (req, _params, body) => {
+    const d = requireDevice(req);
+    if (d.receipt && reference(d.receipt.seq) === body.reference) delete d.receipt;
+    return state(d);
+  });
+
+  route('POST', '/api/terminal/resume', (req, _params, body) => {
+    const d = requireDevice(req);
+    const t = getTerminal(d.terminalId);
+    const current = currentPlay(t.id);
+    const ref = typeof body.reference === 'string' ? body.reference.trim().toUpperCase() : '';
+    if (!/^R-[1-9]\d{0,15}$/.test(ref)) fail(400, 'Introduce la referencia del ticket, por ejemplo R-123');
+    if (!ticketLimit.allow(t.id)) fail(429, 'Demasiados intentos. Espera cinco minutos o avisa a la agencia.');
+    const seq = Number(ref.slice(2));
+    const e = store.ledger.entries[seq - 1];
+    if (!e?.ticket || e.type !== 'play_cashout' || e.agencyId !== t.agencyId || !matchesCode(e, body.code)) {
+      fail(403, 'Referencia o código de ticket incorrectos');
+    }
+    const p = store.playSessions.get(e.playerId);
+    if (current === p && p.resumedFrom === seq) {
+      if (!grant(d)) admit(d, p);
+    } else {
+      if (p.status !== 'pending' || p.cashoutSeq !== seq) fail(409, 'Este ticket ya fue utilizado');
+      if (current) fail(409, 'Esta terminal está ocupada. Usa una terminal libre de la agencia.');
+      store.append({ type: 'play_resume', ...eventsFor(p), terminalId: t.id, cashoutSeq: seq, amount: p.payout });
+      admit(d, p);
+    }
+    ticketLimit.reset(t.id);
+    return state(d);
   });
 
   route('GET', '/admin/api/terminals', (req) => {
@@ -201,9 +263,6 @@ export function setupTerminals({ store, route, fail, cookies, setCookie, require
     const a = requireAdmin(req);
     const t = ownedTerminal(a, id);
     if (currentPlay(id)) fail(409, 'La terminal ya tiene una sesión abierta');
-    if (Array.from(store.playSessions.values()).some((p) => p.terminalId === id && p.status === 'pending')) {
-      fail(409, 'Registra el pago pendiente de esta terminal antes de abrir otra sesión');
-    }
     const amount = typeof body.amount === 'number' ? toUnits(body.amount) : NaN;
     if (!Number.isSafeInteger(amount) || amount <= 0 || amount > toUnits(1_000_000) || amount % 100 !== 0 || toCredits(amount) !== body.amount) {
       fail(400, 'Introduce un importe mayor que cero y hasta Bs 1.000.000, con un máximo de dos decimales');
@@ -230,17 +289,24 @@ export function setupTerminals({ store, route, fail, cookies, setCookie, require
     return { ...playView(p), pin };
   });
 
-  route('POST', '/admin/api/play-sessions/:id/cashout', (req, { id }) => {
-    const a = requireAdmin(req);
-    return closePlay(ownedPlay(a, id), a.username);
-  });
-
-  route('POST', '/admin/api/play-sessions/:id/pay', (req, { id }) => {
+  route('POST', '/admin/api/play-sessions/:id/cashout', (req, { id }, body) => {
     const a = requireAdmin(req);
     const p = ownedPlay(a, id);
-    if (p.status === 'paid') return playView(p);
+    if (body.activation !== activation(p)) fail(409, 'La sesión cambió. Actualiza el panel de terminales.');
+    if (isOpen(p)) store.append({ type: 'play_cashout', ...eventsFor(p), by: a.username, amount: store.balance(p.playerId) });
+    return playView(p);
+  });
+
+  route('POST', '/admin/api/play-sessions/:id/pay', (req, { id }, body) => {
+    const a = requireAdmin(req);
+    const p = ownedPlay(a, id);
+    if (p.cashoutSeq === undefined || body.reference !== reference(p.cashoutSeq)) {
+      fail(409, 'El retiro cambió. Actualiza la lista de retiros pendientes.');
+    }
+    if (p.ticket && !matchesCode(store.ledger.entries[p.cashoutSeq - 1], body.code)) fail(403, 'Código de ticket incorrecto');
+    if (p.status === 'paid') return { ...playView(p), alreadyPaid: true };
     if (p.status !== 'pending') fail(409, 'Esta sesión no tiene un retiro pendiente');
-    store.append({ type: 'play_paid', ...eventsFor(p), by: a.username });
+    store.append({ type: 'play_paid', ...eventsFor(p), by: a.username, cashoutSeq: p.cashoutSeq });
     return playView(p);
   });
 

@@ -31,7 +31,23 @@
         <label>PIN de juego<input name="pin" type="password" inputmode="numeric" minlength="4" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required></label>
         <button class="btn btn-gold wide" type="submit">Desbloquear</button>
       </form>
-      <div id="terminalReceipt" class="terminal-receipt" hidden></div>
+      <details id="ticketAccess" hidden>
+        <summary>Usar ticket de saldo</summary>
+        <form id="ticketForm" class="auth-form" autocomplete="off">
+          <label>Referencia del ticket<input name="reference" type="text" maxlength="18" placeholder="R-123" autocapitalize="characters" spellcheck="false" required></label>
+          <label>Código del ticket<input name="code" type="password" maxlength="32" required></label>
+          <button class="btn btn-gold wide" type="submit">Reanudar con ticket</button>
+        </form>
+      </details>
+      <div id="terminalReceipt" hidden>
+        <article id="ticketCopy" class="terminal-receipt"></article>
+        <div class="ticket-actions">
+          <button id="printTicket" class="btn btn-ghost" type="button">Imprimir ticket</button>
+          <form id="dismissTicket">
+            <button class="btn btn-gold" type="submit">Listo</button>
+          </form>
+        </div>
+      </div>
       <p id="terminalError" class="form-err" role="alert"></p>
       <details id="terminalOperator" hidden>
         <summary>Configuración de la máquina</summary>
@@ -98,9 +114,9 @@
     <h2>Retirar saldo</h2>
     <p id="cashoutAmount"></p>
     <form id="cashoutForm" class="auth-form">
-      <p>Al confirmar se cerrará la sesión y se bloqueará la terminal.</p>
+      <p>La terminal quedará libre. Si tienes saldo, recibirás un ticket para seguir jugando más tarde o cobrarlo en la agencia.</p>
       <p id="cashoutError" class="form-err" role="alert"></p>
-      <button class="btn btn-gold" type="submit">Cerrar sesión de juego</button>
+      <button class="btn btn-gold" type="submit">Confirmar retiro</button>
     </form>
   </dialog>
 

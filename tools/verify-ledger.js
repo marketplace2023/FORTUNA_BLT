@@ -60,11 +60,26 @@ for (const e of ledger.entries) {
       badBalance(e, 'retiro inválido o distinto del saldo disponible');
     } else {
       play.status = e.amount > 0 ? 'pending' : 'closed';
+      play.cashoutSeq = e.seq;
+      play.payout = e.amount;
+      play.ticket = e.ticket === true;
       occupied.delete(e.terminalId);
       bal.set(e.playerId, 0);
     }
+  } else if (e.type === 'play_resume') {
+    if (!(play?.status === 'pending' && play.ticket && play.agencyId === e.agencyId
+      && state.terminals?.[e.terminalId]?.agencyId === e.agencyId && !occupied.has(e.terminalId)
+      && e.cashoutSeq === play.cashoutSeq && e.amount === play.payout && bal.get(e.playerId) === 0)) {
+      badBalance(e, 'reanudación sin un ticket pendiente por el mismo saldo');
+    } else {
+      Object.assign(play, { status: 'active', terminalId: e.terminalId });
+      occupied.set(e.terminalId, e.playerId);
+      bal.set(e.playerId, e.amount);
+    }
   } else if (e.type === 'play_paid') {
-    if (!(sameTerminal && play.status === 'pending')) badBalance(e, 'pago sin retiro pendiente');
+    if (!(sameTerminal && play.status === 'pending' && (e.cashoutSeq === play.cashoutSeq || (!play.ticket && e.cashoutSeq === undefined)))) {
+      badBalance(e, 'pago sin retiro pendiente');
+    }
     else play.status = 'paid';
   }
   if (e.type !== 'round') continue;
