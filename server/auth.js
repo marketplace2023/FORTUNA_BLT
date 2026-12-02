@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { sha256 } from './util.js';
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -13,23 +15,63 @@ export function checkPassword(password, rec) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-/** Sesiones en memoria. Un reinicio del servidor cierra todas las sesiones. */
+export const sessionAge = Object.freeze({ sid: 12 * 3600, asid: 4 * 3600, tsid: 30 * 86400 });
+const sessionKey = (kind, token) => sha256(`${kind}:${token}`);
+
+/** Guarda los accesos de una instancia sin almacenar los tokens de las cookies. */
 export class Sessions {
-  constructor(ttlMs) { this.ttl = ttlMs; this.map = new Map(); }
-  create(subject) {
+  #file;
+  #entries;
+
+  constructor(file) {
+    this.#file = file;
+    const entries = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+    const now = Date.now();
+    this.#entries = new Map(entries.filter(([, entry]) => entry.exp > now));
+  }
+
+  #save(next) {
+    const now = Date.now();
+    for (const [key, entry] of next) {
+      if (entry.exp <= now) next.delete(key);
+    }
+    const temp = this.#file + '.tmp';
+    fs.writeFileSync(temp, JSON.stringify([...next]), { mode: 0o600, flush: true });
+    fs.renameSync(temp, this.#file);
+    this.#entries = next;
+  }
+
+  create(kind, subject, { revoke = [], replaceSubject = false } = {}) {
+    const next = new Map(this.#entries);
+    for (const [name, token] of revoke) next.delete(sessionKey(name, token));
+    if (replaceSubject) {
+      for (const [key, entry] of next) {
+        if (entry.kind === kind && entry.subject === subject) next.delete(key);
+      }
+    }
     const token = crypto.randomBytes(32).toString('base64url');
-    this.map.set(token, { subject, exp: Date.now() + this.ttl });
+    next.set(sessionKey(kind, token), { kind, subject, exp: Date.now() + sessionAge[kind] * 1000 });
+    this.#save(next);
     return token;
   }
-  get(token) {
-    const s = token && this.map.get(token);
-    if (!s) return null;
-    if (s.exp < Date.now()) { this.map.delete(token); return null; }
-    s.exp = Date.now() + this.ttl;
-    return s.subject;
+
+  get(kind, token) {
+    if (!token) return null;
+    const key = sessionKey(kind, token);
+    const entry = this.#entries.get(key);
+    if (entry && entry.exp > Date.now()) return entry;
+    this.#entries.delete(key);
+    return null;
   }
-  destroy(token) { this.map.delete(token); }
-  destroyWhere(pred) { for (const [k, v] of this.map) if (pred(v.subject)) this.map.delete(k); }
+
+  destroy(kind, token) {
+    if (!token) return;
+    const key = sessionKey(kind, token);
+    if (!this.#entries.has(key)) return;
+    const next = new Map(this.#entries);
+    next.delete(key);
+    this.#save(next);
+  }
 }
 
 /** Limitador simple por clave (IP + ruta). */

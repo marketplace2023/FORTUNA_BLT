@@ -9,7 +9,9 @@ npm ci
 npm run dev          # http://localhost:3000 · panel en /admin
 ```
 
-Al guardar, Vite aplica los cambios de CSS sin recargar la página y recarga automáticamente los cambios de HTML y JavaScript. Los cambios del backend reinician Node y cierran las sesiones en memoria. Puedes usar `DATA_DIR` para trabajar con un directorio de datos local separado.
+Al guardar, Vite aplica los cambios de CSS sin recargar la página y recarga automáticamente los cambios de HTML y JavaScript. Los cambios del backend reinician Node. El panel, la demo y la vinculación de las terminales conservan el acceso si el servidor vuelve a usar el mismo `DATA_DIR`. Los accesos se guardan en `sessions.json` con hashes de los tokens y caducan a las 4 horas (panel), 12 horas (demo) o 30 días (terminal).
+
+Las sesiones creadas antes de incorporar este archivo requieren volver a entrar una vez. Usa un `DATA_DIR` persistente por instancia de Node, tanto en desarrollo como al desplegar.
 
 ```bash
 npm ci --include=dev
@@ -35,7 +37,7 @@ Variables de entorno: `PORT`, `DATA_DIR` (por defecto `./data`), `SITE_NAME`, `A
 
 **Finanzas** muestra los cobros de recargas por cuenta y su historial. Al editar o desactivar una cuenta se conservan los datos con los que se registraron sus cobros.
 
-Una terminal admite una sesión activa o en espera de PIN a la vez. Puede recibir una nueva sesión mientras hay tickets pendientes. Los retiros pendientes se conservan al reiniciar el servidor. Tras volver a vincular la máquina, el jugador puede desbloquear una sesión en curso con su PIN original o, si la reanudó, con el ticket que usó en esa terminal. La agencia puede renovar el PIN antes de que se use o cerrar una sesión desde el panel.
+Una terminal admite una sesión activa o en espera de PIN a la vez. Puede recibir una nueva sesión mientras hay tickets pendientes. Los retiros pendientes se conservan al reiniciar el servidor. La máquina sigue vinculada y el jugador vuelve a desbloquear la sesión con su PIN original o, si la reanudó, con el ticket que usó en esa terminal. La agencia puede renovar el PIN antes de que se use o cerrar una sesión desde el panel.
 
 Las terminales anteriores conservan su nombre. Si faltaba, se genera uno a partir de su número anterior, como **Terminal 5**. Si había nombres repetidos en la misma agencia, se distinguen con un sufijo que aparece en el panel.
 
