@@ -215,6 +215,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     const expansionArcadeIds = [
       'el-ultimo-atraco', 'cafe-de-altura',
       'gasolinera-66', 'jukebox-de-medianoche', 'forja-de-titanio', 'relojeria-secreta', 'arcade-de-bolsillo',
+      'estacion-aurora', 'expreso-polar', 'mision-titan', 'ciudad-de-vapor', 'el-palacio-de-cristal',
     ];
     for (const id of ['samurai-viento', 'faraon-dorado', 'fiesta-dulce', ...expansionArcadeIds]) {
       await screen.goto(`/play/${id}`);
@@ -239,6 +240,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await panel.getByRole('checkbox', { name: 'Frutas Neón' }).uncheck();
     await panel.getByRole('checkbox', { name: 'Club Frutal' }).uncheck();
     await panel.getByRole('checkbox', { name: 'Café de Altura' }).uncheck();
+    await panel.getByRole('checkbox', { name: 'Estación Aurora' }).uncheck();
     await panel.getByRole('searchbox', { name: 'Buscar juego' }).fill('hipodromo');
     assert.equal(await koiOption.count(), 0);
     await panel.getByRole('checkbox', { name: 'Hipódromo Royale' }).uncheck();
@@ -253,11 +255,13 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await request(machine, '/api/spin', { session: access, data: { gameId: 'koi-dorado', bet: 1 }, status: 403 });
     await request(machine, '/api/spin', { session: access, data: { gameId: 'club-frutal', bet: 1 }, status: 403 });
     await request(machine, '/api/spin', { session: access, data: { gameId: 'cafe-de-altura', bet: 1 }, status: 403 });
+    await request(machine, '/api/spin', { session: access, data: { gameId: 'estacion-aurora', bet: 1 }, status: 403 });
     await request(machine, '/api/racing/card', { session: access, status: 403 });
     await request(machine, '/api/racing/bet', { session: access, data: { token: unusedToken, horseId: 1, bet: 1 }, status: 403 });
     assert.equal((await request(machine, '/api/racing/bet', { session: access, data: { token, horseId: 1, bet: 1 } })).roundId, race.roundId);
     for (const url of ['/play/frutas-neon', '/neon.html', '/play/koi-dorado', '/play/club-frutal',
-      '/play/hipodromo-royale', '/racing.html', '/play/cafe-de-altura', '/cafe-de-altura.html']) {
+      '/play/hipodromo-royale', '/racing.html', '/play/cafe-de-altura', '/cafe-de-altura.html',
+      '/play/estacion-aurora', '/estacion-aurora.html']) {
       const response = await machine.request.get(url, { maxRedirects: 0 });
       assert.equal(response.status(), 302);
       assert.equal(response.headers().location, '/terminal');

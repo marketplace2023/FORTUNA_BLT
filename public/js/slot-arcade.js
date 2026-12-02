@@ -3,6 +3,7 @@ import { api, el, money } from './api.js';
 import { Sound } from './sound.js';
 import { arcadeSkins, multiplierValue, roundScenes } from './slot-arcade-round.js';
 import { createArcadeView } from './slot-arcade-view.js';
+import { pulseSlotEffect } from './slot-theme.js';
 
 const host = document.querySelector('#arcade');
 const loading = document.querySelector('#loading');
@@ -93,6 +94,18 @@ async function start() {
   const textures = await loadArt(info, artIds);
   app.canvas.setAttribute('aria-label', `Máquina de ${info.name}`);
   host.append(app.canvas);
+  const effect = skin?.themeEffect && el('div', { class: 'slot-effect', 'aria-hidden': 'true' });
+  if (effect) {
+    host.dataset.effect = info.theme.effect;
+    host.style.setProperty('--accent', info.theme.accent);
+    host.append(effect);
+  }
+  let pulse;
+  function showEffect(duration) {
+    if (!effect || motion.matches) return;
+    pulse?.cancel();
+    pulse = pulseSlotEffect(effect, state.fast ? duration * 0.45 : duration);
+  }
 
   const state = {
     player,
@@ -166,6 +179,9 @@ async function start() {
     if (state.ladder) {
       state.featureStatus = state.ladder.map((mult, i) => i === state.ladderStep ? `[×${mult}]` : `×${mult}`).join('   ');
     }
+    state.cue = skin?.themeEffect && state.ladder && state.spin
+      ? info.theme.cue + (info.theme.effect === 'launch' ? ` · T−${state.ladder.length - state.ladderStep - 1}` : '')
+      : '';
     if (featureSummary) featureSummary.textContent = state.featureStatus;
     view.update(state);
     view.draw(state, performance.now());
@@ -370,7 +386,7 @@ async function start() {
       }
     },
   };
-  const view = createArcadeView(app.stage, textures, actions, info, { koi, panda, skin });
+  const view = createArcadeView(app.stage, textures, actions, info, { koi, panda, skin, effect });
   const resize = () => {
     view.resize(app, host);
     update();
@@ -400,7 +416,10 @@ async function start() {
         Sound.catrinaRise(frame.mult);
         Sound.samuraiStep(state.ladderStep);
       }
-      if (frame.wins.length) Sound.win(frame.wins.length);
+      if (frame.wins.length) {
+        showEffect(790);
+        Sound.win(frame.wins.length);
+      }
     }
     if (scene.highlightScatters) {
       state.locked = state.grid.flatMap((column, col) =>
@@ -454,7 +473,10 @@ async function start() {
     const frame = round.frames[round.frameIndex];
     state.grid = frame.grid;
     state.locked = frame.locked ?? [];
-    if (round.frameIndex && frame.changed.some(([col, row]) => frame.grid[col][row] !== 'X')) Sound.lock();
+    if (round.frameIndex && frame.changed.some(([col, row]) => frame.grid[col][row] !== 'X')) {
+      showEffect(550);
+      Sound.lock();
+    }
 
     if (panda && round.feature) {
       state.target = round.feature.target;
@@ -499,6 +521,7 @@ async function start() {
     state.awardStart = now;
     state.balance = round.balance;
     state.lastWin = round.award;
+    if (expansionRespin && frame.wins.length) showEffect(790);
     if (state.full || ((panda || skin) && round.award / bets[state.betIndex] >= 15)) Sound.big();
     else if (round.award && themedReels) Sound.coins();
     else if (round.award) Sound.arp([523.25, 659.25, 783.99, 1046.5], 0.09);
@@ -564,7 +587,7 @@ async function start() {
     }
     if (event.code === 'Space' && event.target.closest?.('button, a')) return;
     const shortcut = {
-      Space: state.canSkip ? actions.skip : actions.spin,
+      Space: state.canSkip && !state.auto ? actions.skip : actions.spin,
       ArrowLeft: () => actions.step(-1),
       ArrowRight: () => actions.step(1),
       Escape: actions.settings,

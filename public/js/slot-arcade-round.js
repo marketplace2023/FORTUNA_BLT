@@ -14,6 +14,11 @@ export const arcadeSkins = {
   'forja-de-titanio': { squareCells: true, dismissible: true },
   'relojeria-secreta': { squareCells: true, dismissible: true },
   'arcade-de-bolsillo': { squareCells: true, wildCue: true },
+  'estacion-aurora': { squareCells: true, dismissible: true, themeEffect: true },
+  'expreso-polar': { squareCells: true, dismissible: true, themeEffect: true },
+  'mision-titan': { squareCells: true, dismissible: true, themeEffect: true },
+  'ciudad-de-vapor': { squareCells: true, dismissible: true, themeEffect: true },
+  'el-palacio-de-cristal': { squareCells: true, dismissible: true, themeEffect: true },
 };
 
 export function multiplierValue(symbol) {

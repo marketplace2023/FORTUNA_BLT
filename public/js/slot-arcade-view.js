@@ -436,7 +436,11 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
     icon.position.set(49, y);
     placeArt(icon, 38, 37);
     body.addChild(icon);
-    label(body, info.symbols[sym].n, 79, y, 17, { align: 0 });
+    const name = label(body, info.symbols[sym].n, 79, y, 17, { align: 0 });
+    if (skin) {
+      const nameWidth = columns[0] - 116;
+      if (name.width > nameWidth) name.scale.set(nameWidth / name.width);
+    }
     const amounts = columns.map((x, j) => label(body, pays[j].x + '×', x, y, skin ? 16 : 21, { color: gold }));
     return (bet) => amounts.forEach((amount, j) => { amount.text = credits.format(pays[j].x * bet); });
   });
@@ -460,7 +464,7 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
   };
 }
 
-export function createArcadeView(stage, textures, actions, info, { koi, panda, skin }) {
+export function createArcadeView(stage, textures, actions, info, { koi, panda, skin, effect }) {
   const hasAuto = koi || panda || Boolean(skin);
   const expansionRespin = skin && info.feature?.type === 'respinLock';
   const palette = skin && {
@@ -520,7 +524,7 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
       board.height = fittedHeight;
     }
     const height = portrait ? 920 + extraBetHeight - portraitOffset : 810;
-    layout = { portrait, width, height };
+    layout = { portrait, width, height, board };
     const title = label(cabinet, info.name.toUpperCase(), width / 2, 32, portrait ? 33 : 37, {
       color: palette?.accent ?? titleInk, spacing: 3, serif: true,
     });
@@ -621,13 +625,20 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
       const screenHeight = Math.max(1, host.clientHeight);
       const portrait = screenWidth / screenHeight < 1.32;
       if (layout?.portrait !== portrait) compose(portrait);
-      const { width, height } = layout;
+      const { width, height, board } = layout;
       const zoom = Math.min(screenWidth / width, screenHeight / height);
       app.renderer.resize(screenWidth, screenHeight);
       back.position.set(screenWidth / 2, screenHeight / 2);
       back.scale.set(Math.max(screenWidth / back.texture.width, screenHeight / back.texture.height));
       root.position.set((screenWidth - width * zoom) / 2, (screenHeight - height * zoom) / 2);
       root.scale.set(zoom);
+      if (effect) {
+        Object.assign(effect.style, {
+          inset: `${root.y + board.y * zoom}px auto auto ${root.x + board.x * zoom}px`,
+          width: `${board.width * zoom}px`,
+          height: `${board.height * zoom}px`,
+        });
+      }
       viewport = {
         x: -root.x / zoom,
         y: -root.y / zoom,
@@ -674,7 +685,11 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
         if (keys.status.width > maxWidth) keys.status.scale.set(maxWidth / keys.status.width);
       }
       if (keys.ladder) {
-        keys.ladder.text = state.featureStatus;
+        keys.ladder.text = state.cue ? `${state.featureStatus}  ·  ${state.cue}` : state.featureStatus;
+        if (effect) {
+          keys.ladder.scale.set(1);
+          if (keys.ladder.width > 450) keys.ladder.scale.set(450 / keys.ladder.width);
+        }
       }
       if (keys.multiplier) {
         keys.multiplier.text = state.featureStatus.toUpperCase();

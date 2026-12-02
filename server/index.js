@@ -629,6 +629,11 @@ const migratedSlotPages = new Map([
   ['forja-de-titanio', 'forja-de-titanio.html'],
   ['relojeria-secreta', 'relojeria-secreta.html'],
   ['arcade-de-bolsillo', 'arcade-de-bolsillo.html'],
+  ['estacion-aurora', 'estacion-aurora.html'],
+  ['expreso-polar', 'expreso-polar.html'],
+  ['mision-titan', 'mision-titan.html'],
+  ['ciudad-de-vapor', 'ciudad-de-vapor.html'],
+  ['el-palacio-de-cristal', 'el-palacio-de-cristal.html'],
 ]);
 const gamePages = new Map([
   ['club-frutal', 'club-frutal.html'],

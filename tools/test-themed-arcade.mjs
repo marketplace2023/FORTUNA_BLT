@@ -145,7 +145,8 @@ try {
       const spins = result.base ? [result.base, ...(result.free?.spins ?? [])] : [{ frames: result.frames }];
       const frames = spins.flatMap((entry) => entry.frames);
       const describe = (frame) => describeGrid(frame.grid, game.def.symbols);
-      assert.ok((await board.textContent()).startsWith(describe(frames.at(-1))), `${id} ${kind}: tablero final`);
+      const finalGrid = (await board.textContent()).split(' Casillas bloqueadas:')[0];
+      assert.equal(finalGrid, describe(frames.at(-1)), `${id} ${kind}: tablero final`);
       assert.equal(await credits.textContent(), await page.evaluate(({ balance, win }) => {
         const number = new Intl.NumberFormat('es', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         return `Saldo demo: ${number.format(balance)}. Último premio: ${number.format(win)}.`;
@@ -156,10 +157,11 @@ try {
         assert.deepEqual(cascadeStates.map(([, grid]) => grid), frames.map(describe));
         if (result.engine === 'ways') {
           assert.deepEqual(cascadeStates.map(([message]) => Number(message.match(/×(\d+)/)[1])), frames.map(({ mult }) => mult));
-          if (id === 'samurai-viento') {
+          if (id === 'samurai-viento' || arcadeSkins[id].themeEffect) {
             assert.deepEqual(cascadeStates.map(([, , ladder]) => Number(ladder.match(/\[×(\d+)\]/)[1])),
               frames.map(({ mult }) => mult));
-            assert.equal(await page.locator('#feature-summary').textContent(), '[×1]   ×2   ×3');
+            assert.equal(await page.locator('#feature-summary').textContent(),
+              game.def.ladder.base.map((mult, i) => i ? `×${mult}` : `[×${mult}]`).join('   '));
           }
         } else {
           const applied = states.filter(([message]) => message.startsWith('Multiplicador aplicado'));

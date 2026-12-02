@@ -36,14 +36,7 @@ export function setSlotTheme(theme, stage, machine, boardWrap) {
 export function playSlotEffect(duration) {
   if (!effectLayer || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   motion?.cancel();
-  motion = effectLayer.animate(
-    [
-      { opacity: 0, transform: 'var(--effect-start, scale(.92))' },
-      { opacity: 'var(--effect-opacity, .7)', offset: .34 },
-      { opacity: 0, transform: 'var(--effect-end, scale(1.06))' },
-    ],
-    { duration, easing: 'ease-out' },
-  );
+  motion = pulseSlotEffect(effectLayer, duration);
   if (activeTheme.art && !cabinet.classList.contains('free') &&
       ['train', 'dunes'].includes(activeTheme.effect)) {
     sceneMotion?.cancel();
@@ -58,6 +51,17 @@ export function playSlotEffect(duration) {
       { duration, easing: 'ease-out' },
     );
   }
+}
+
+export function pulseSlotEffect(layer, duration) {
+  return layer.animate(
+    [
+      { opacity: 0, transform: 'var(--effect-start, scale(.92))' },
+      { opacity: 'var(--effect-opacity, .7)', offset: .34 },
+      { opacity: 0, transform: 'var(--effect-end, scale(1.06))' },
+    ],
+    { duration, easing: 'ease-out' },
+  );
 }
 
 export function playSlotWin(wins, sound) {
