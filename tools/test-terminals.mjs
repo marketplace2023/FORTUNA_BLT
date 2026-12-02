@@ -190,6 +190,8 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     const koi = screen.getByRole('link', { name: /Koi Dorado/ });
     await koi.waitFor();
     const { catalogVersion } = await request(machine, '/api/terminal');
+    const terminalOptions = terminalCard.getByRole('button', { name: 'Opciones de VLT-05' });
+    await terminalOptions.click();
     await terminalCard.getByRole('button', { name: 'Configurar juegos' }).click();
     const koiOption = panel.getByRole('checkbox', { name: 'Koi Dorado' });
     assert.ok(await koiOption.isChecked());
@@ -213,6 +215,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
       assert.equal(response.status(), 302);
       assert.equal(response.headers().location, '/terminal');
     }
+    await terminalOptions.click();
     await terminalCard.getByRole('button', { name: 'Configurar juegos' }).click();
     assert.equal(await koiOption.isChecked(), false);
     await koiOption.check();

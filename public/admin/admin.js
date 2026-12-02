@@ -297,19 +297,28 @@ function framesOf(res, game) {
 
 // ───────────── Terminales ─────────────
 async function terminals() {
-  const machines = el('div');
-  const pending = el('div', { class: 'card-b flush' });
+  const machines = el('div', {}, el('p', { class: 'terminal-empty', role: 'status' }, 'Cargando terminales…'));
+  const pending = el('div', { class: 'card-b flush terminal-pending' });
   const recent = el('div', { class: 'card-b flush' });
-  const search = el('input', { type: 'search', placeholder: 'Referencia o terminal', 'aria-label': 'Buscar retiro' });
+  const search = el('input', {
+    class: 'terminal-search', type: 'search', placeholder: 'Referencia o terminal', 'aria-label': 'Buscar retiro',
+  });
   const post = (path, body = {}) => api(`/admin/api/${path}`, { method: 'POST', body });
   const action = (label, handler, classes = 'btn sm') => el('button', { type: 'button', class: classes, onclick: handler }, label);
   const sessionPath = (p, name) => `play-sessions/${p.id}/${name}`;
+  const sessionBalance = (t) => t.play ? bolivares(t.play.balance) : '—';
+  const machineState = (terminals) => JSON.stringify(terminals, (key, value) => key === 'balance' ? undefined : value);
   let data;
   let loading = false;
 
   function drawPayments() {
     const q = search.value.trim().toLowerCase();
     const matches = data.pending.filter((p) => [p.reference, p.id, p.name].some((value) => value.toLowerCase().includes(q)));
+    if (!matches.length) {
+      const message = data.pending.length ? 'No hay retiros que coincidan con la búsqueda.' : 'No hay retiros pendientes.';
+      pending.replaceChildren(el('p', { class: 'terminal-empty', role: 'status' }, message));
+      return;
+    }
     pending.replaceChildren(table(['Terminal', 'Importe', 'Cierre', 'Referencia', ''], matches
       .map((p) => ({ cells: [
         el('strong', {}, p.name), bolivares(p.payout), dt(p.closedAt), el('code', {}, p.reference),
@@ -338,55 +347,85 @@ async function terminals() {
       const p = t.play;
       const active = p?.status === 'active';
       const status = active ? 'En juego' : p ? 'Esperando PIN' : 'Disponible · bloqueada';
-      const actions = p ? [
-        p.status === 'waiting' ? action('Renovar PIN', () => formDialog('Renovar PIN', [
+      const mainActionClass = 'btn sm primary terminal-action';
+      let mainAction;
+      if (active) {
+        mainAction = el('a', { class: 'btn sm terminal-action', href: `#rounds/player:${p.id}` }, 'Rondas');
+      } else if (p) {
+        mainAction = action('Renovar PIN', () => formDialog('Renovar PIN', [
           el('p', {}, `El PIN anterior de ${t.name} dejará de funcionar.`),
-        ], 'Generar nuevo PIN', async () => showPin(await post(sessionPath(p, 'pin'))))) : null,
-        action('Cerrar sesión', () => formDialog('Cerrar sesión de juego', [
-          el('p', {}, `${t.name} quedará bloqueada. El saldo disponible al cerrar se enviará a retiros pendientes.`),
-        ], 'Cerrar y liquidar', async () => {
-          const result = await post(sessionPath(p, 'cashout'), { activation: p.activation });
-          openModal('Sesión cerrada', el('p', {}, `${result.reference} · ${bolivares(result.payout)}`));
-        })),
-        el('a', { class: 'btn sm', href: `#rounds/player:${p.id}` }, 'Rondas'),
-      ] : [action('Abrir sesión', ({ currentTarget }) => recharge(t, currentTarget), 'btn sm primary')];
-      actions.push(action('Configurar juegos', () => configureGames(t)));
-      if (t.payoutPending) actions.push(action('Ver retiros', () => {
+        ], 'Generar nuevo PIN', async () => showPin(await post(sessionPath(p, 'pin')))), mainActionClass);
+      } else {
+        mainAction = action('Abrir sesión', ({ currentTarget }) => recharge(t, currentTarget), mainActionClass);
+      }
+
+      const optionsId = `terminal-options-${t.id}`;
+      const options = el('button', {
+        type: 'button', class: 'btn sm terminal-quiet terminal-options', popovertarget: optionsId,
+        'aria-label': `Opciones de ${t.name}`,
+      }, 'Opciones');
+      const menu = el('div', { id: optionsId, class: 'terminal-menu', popover: 'auto' },
+        p && !active ? el('a', { class: 'terminal-menu-action', href: `#rounds/player:${p.id}` }, 'Rondas') : null);
+      const menuAction = (label, handler, classes = 'terminal-menu-action') => action(label, () => {
+        menu.hidePopover();
+        options.focus();
+        handler();
+      }, classes);
+      menu.append(menuAction('Configurar juegos', () => configureGames(t)));
+      if (t.payoutPending) menu.append(menuAction('Ver retiros', () => {
         search.value = t.name;
         drawPayments();
         search.focus();
       }));
+      if (p) {
+        menu.append(menuAction('Cerrar sesión', () => formDialog('Cerrar sesión de juego', [
+          el('p', {}, `${t.name} quedará bloqueada. El saldo disponible al cerrar se enviará a retiros pendientes.`),
+        ], 'Cerrar y liquidar', async () => {
+          const result = await post(sessionPath(p, 'cashout'), { activation: p.activation });
+          openModal('Sesión cerrada', el('p', {}, `${result.reference} · ${bolivares(result.payout)}`));
+        }), 'terminal-menu-action terminal-close'));
+      }
       return el('li', { class: 'terminal-card' },
         el('div', { class: 'terminal-card-header' },
           el('h3', {}, t.name),
           el('span', { class: `chip ${active ? 'good' : p ? 'warn' : 'neutral'}` }, status)),
         el('dl', { class: 'terminal-card-balance' },
           el('dt', {}, 'Saldo de sesión'),
-          el('dd', {}, p ? bolivares(p.balance) : '—')),
-        el('div', { class: 'terminal-card-actions' }, actions));
+          el('dd', { class: p ? '' : 'mute' }, sessionBalance(t))),
+        el('div', { class: 'terminal-card-actions' }, mainAction, options, menu));
     });
     machines.replaceChildren(el('ul', { class: 'terminal-grid', role: 'list' }, cards));
   }
 
-  function draw() {
-    drawMachines();
-    drawPayments();
-    recent.replaceChildren(table(['Referencia', 'Terminal', 'Recarga', 'Retiro', 'Estado', 'Cierre'], data.recent.map((p) => ({ cells: [
-      el('a', { class: 'mono', href: `#rounds/player:${p.id}` }, p.reference), p.name, bolivares(p.initial), bolivares(p.payout),
-      p.status === 'paid' ? 'Pagado' : 'Cerrado sin saldo', dt(p.closedAt),
-    ] }))));
-  }
-
-  async function load() {
+  async function load(button) {
     if (loading) return;
     loading = true;
+    if (button) button.disabled = true;
     try {
       const next = await api('/admin/api/terminals');
-      if (JSON.stringify(data) !== JSON.stringify(next)) {
-        data = next;
-        draw();
+      const previous = data;
+      data = next;
+      if (!previous || machineState(previous.terminals) !== machineState(data.terminals)) {
+        drawMachines();
+      } else {
+        machines.querySelectorAll('.terminal-card-balance dd').forEach((cell, i) => {
+          const balance = sessionBalance(data.terminals[i]);
+          if (cell.textContent !== balance) cell.textContent = balance;
+        });
       }
-    } finally { loading = false; }
+      if (!previous || JSON.stringify(previous.pending) !== JSON.stringify(data.pending)) drawPayments();
+      if (!previous || JSON.stringify(previous.recent) !== JSON.stringify(data.recent)) {
+        recent.replaceChildren(data.recent.length
+          ? table(['Referencia', 'Terminal', 'Recarga', 'Retiro', 'Estado', 'Cierre'], data.recent.map((p) => ({ cells: [
+            el('a', { class: 'mono', href: `#rounds/player:${p.id}` }, p.reference), p.name, bolivares(p.initial), bolivares(p.payout),
+            p.status === 'paid' ? 'Pagado' : 'Cerrado sin saldo', dt(p.closedAt),
+          ] })))
+          : el('p', { class: 'terminal-empty' }, 'Aún no hay sesiones liquidadas.'));
+      }
+    } finally {
+      loading = false;
+      if (button) button.disabled = false;
+    }
   }
 
   function formDialog(title, body, label, submit) {
@@ -498,16 +537,18 @@ async function terminals() {
   }
 
   search.oninput = () => { if (data) drawPayments(); };
-  view.replaceChildren(
-    el('h1', { class: 'vt' }, 'Terminales', action('+ Crear terminal', create, 'btn primary')),
+  view.replaceChildren(el('div', { class: 'terminals-view' },
+    el('header', { class: 'terminals-header' },
+      el('h1', {}, 'Terminales'),
+      action('+ Crear terminal', create)),
     el('section', { class: 'terminal-machines', 'aria-labelledby': 'terminal-machines-title' },
       el('div', { class: 'terminal-machines-header' },
         el('h2', { id: 'terminal-machines-title' }, 'Máquinas'),
-        action('Actualizar', () => load().catch((err) => toast(err.message, 'error')))),
+        action('Actualizar', ({ currentTarget }) => load(currentTarget).catch((err) => toast(err.message, 'error')), 'btn sm terminal-quiet')),
       machines),
     card('Retiros pendientes', 'Busca la referencia del ticket para verificar el saldo en caja.', pending, search),
     card('Sesiones liquidadas', 'Últimos 50 cierres', recent),
-  );
+  ));
   await load();
   const timer = setInterval(() => {
     if (!machines.isConnected) clearInterval(timer);
