@@ -268,8 +268,9 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
   overlay.addChild(body);
   panel(body, 0, 0, w, h, { weight: 3, radius: 22 });
   const titles = { settings: 'Ajustes', pay: 'Tabla de pagos', rules: 'Reglas', session: info.name, auto: 'Juego automático', history: 'Historial de rondas' };
-  label(body, titles[modal], 25, 40, 35, { align: 0, color: titleInk, serif: true });
+  const heading = label(body, titles[modal], 25, 40, 35, { align: 0, color: titleInk, serif: true });
   if (modal === 'session') {
+    if (heading.width > w - 50) heading.scale.set((w - 50) / heading.width);
     label(body, 'Prueba el juego con créditos demo', w / 2, 96, 20, { color: muted });
     const demo = key(body, 24, 126, w - 48, 63, 'Jugar demo', actions.demo, { size: 22 });
     key(body, 24, 200, w - 48, 60, 'Volver al lobby', actions.lobby, { size: 20 });
@@ -382,7 +383,10 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
         'Con premio, se suman los multiplicadores visibles al final.',
         'En giros gratis el total acumulado se aplica a cada giro con premio.',
         `Máximo de ${info.scatter.maxSpins} giros gratis por ronda.`,
-      ] : ['La descarga transforma de uno a tres rodillos enteros en WILD.']],
+      ] : [
+        ...(skin.wildCue ? [info.theme.cue] : []),
+        'De uno a tres rodillos enteros se convierten en comodines antes de pagar.',
+      ]],
       ['Datos del juego', [
         `RTP ${info.rtp.toFixed(2)} % · Premio máximo ×${info.maxWin}`,
         'Un mal funcionamiento anula todas las jugadas y pagos.',
@@ -517,9 +521,10 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
     }
     const height = portrait ? 920 + extraBetHeight - portraitOffset : 810;
     layout = { portrait, width, height };
-    label(cabinet, info.name.toUpperCase(), width / 2, 32, portrait ? 33 : 37, {
+    const title = label(cabinet, info.name.toUpperCase(), width / 2, 32, portrait ? 33 : 37, {
       color: palette?.accent ?? titleInk, spacing: 3, serif: true,
     });
+    if (title.width > width - 52) title.scale.set((width - 52) / title.width);
     machine = makeReels(cabinet, board, textures, Object.keys(symbols), info, { koi, panda, palette });
     const center = portrait ? width / 2 : board.x + board.width / 2;
     if (info.ladder || info.multValues) {
@@ -533,13 +538,15 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
     const target = koi || panda || expansionRespin ? new Sprite(textures.W) : null;
     if (target) {
       target.anchor.set(0.5);
-      target.position.set(portrait ? 476 : 1185, portrait ? 42 : 73);
+      const portraitTargetY = expansionRespin ? 61 : 42;
+      target.position.set(portrait ? 476 : 1185, portrait ? portraitTargetY : 73);
       cabinet.addChild(target);
     }
 
     const lockMap = panda || expansionRespin ? new Graphics() : null;
     if (lockMap) {
-      lockMap.position.set(portrait ? 225 : 1240, portrait ? 47 : 49);
+      const portraitMapX = expansionRespin ? 42 : 225;
+      lockMap.position.set(portrait ? portraitMapX : 1240, 49);
       cabinet.addChild(lockMap);
     }
 
@@ -659,8 +666,8 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
         button.enable(canBet);
       });
       keys.status.text = state.message;
-      if (keys.next) {
-        keys.next.show(state.canSkip);
+      if (skin) {
+        keys.next?.show(state.canSkip);
         const maxWidth = layout.portrait ? (state.canSkip ? 365 : 485) : 740;
         keys.status.x = state.canSkip && layout.portrait ? 209 : layout.width / 2;
         keys.status.scale.set(1);

@@ -208,7 +208,7 @@ async function start() {
       return;
     }
     const { result } = receipt;
-    const scenes = skin && !lockRespin ? roundScenes(result) : null;
+    const scenes = skin && !lockRespin ? roundScenes(result, skin.wildCue ? info.theme.cue : undefined) : null;
     const scene = scenes?.next().value;
     const { grid } = scene?.frame ?? result.frames[0];
     const fast = motion.matches || state.fast;

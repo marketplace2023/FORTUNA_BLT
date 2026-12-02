@@ -121,15 +121,18 @@ try {
       await page.evaluate(() => { window.roundStates.length = 0; });
       const balance = 2000 - 1 + result.win;
       let requests = 0;
+      const receiptReady = Promise.withResolvers();
       await page.route('**/api/spin', async (route) => {
         requests++;
         assert.deepEqual(route.request().postDataJSON(), { gameId: id, bet: 1 });
+        await receiptReady.promise;
         await route.fulfill({ json: { result, win: result.win, balance } });
       });
       const response = page.waitForResponse((res) => res.url().endsWith('/api/spin'));
       await spin.press('Enter');
-      await response;
       await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })));
+      receiptReady.resolve();
+      await response;
       await page.waitForFunction(() => /^(Premio:|Pantalla llena|Elige tu apuesta)/.test(document.querySelector('#announcement').textContent), null, { timeout: 30000 })
         .catch(async (error) => {
           const status = await page.locator('#announcement').textContent();
@@ -188,8 +191,16 @@ try {
           assert.match(await page.locator('#announcement').textContent(), new RegExp(`^Pantalla llena ×${game.def.fullScreenMult}`));
         }
       } else if (result.feature) {
-        const wilds = states.filter(([message]) => message.startsWith('Descarga WILD'));
+        const cue = arcadeSkins[id].wildCue ? game.def.theme.cue : 'Descarga WILD';
+        const wilds = states.filter(([message]) => message.startsWith(`${cue} · Rodillo `));
         assert.deepEqual(wilds.map(([message]) => Number(message.match(/Rodillo (\d+)/)[1]) - 1), result.feature.reels);
+        const grid = frames[0].grid.slice();
+        assert.ok(states.some(([message, summary]) => message === 'Giro base' && summary === describe(frames[0])));
+        for (const [index, col] of result.feature.reels.entries()) {
+          grid[col] = frames.at(-1).grid[col];
+          const locked = (index + 1) * game.def.rows;
+          assert.equal(wilds[index][1], `${describeGrid(grid, game.def.symbols)} Casillas bloqueadas: ${locked}.`);
+        }
       }
       await page.emulateMedia({ reducedMotion: 'reduce' });
     }

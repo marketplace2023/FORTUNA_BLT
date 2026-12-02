@@ -212,7 +212,11 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await screen.waitForURL('**/terminal');
     const desktop = screen.viewportSize();
     await screen.setViewportSize({ width: 640, height: 400 });
-    for (const id of ['samurai-viento', 'faraon-dorado', 'fiesta-dulce', 'el-ultimo-atraco', 'cafe-de-altura']) {
+    const expansionArcadeIds = [
+      'el-ultimo-atraco', 'cafe-de-altura',
+      'gasolinera-66', 'jukebox-de-medianoche', 'forja-de-titanio', 'relojeria-secreta', 'arcade-de-bolsillo',
+    ];
+    for (const id of ['samurai-viento', 'faraon-dorado', 'fiesta-dulce', ...expansionArcadeIds]) {
       await screen.goto(`/play/${id}`);
       await screen.getByRole('button', { name: 'GIRAR', exact: true }).waitFor({ timeout: 20000 });
       assert.equal(await screen.getByRole('button', { name: 'Jugar demo', exact: true }).count(), 0);
@@ -220,9 +224,11 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
       await screen.waitForURL('**/terminal');
     }
     await screen.setViewportSize(desktop);
-    const coffeeAlias = await machine.request.get('/cafe-de-altura.html', { maxRedirects: 0 });
-    assert.equal(coffeeAlias.status(), 302);
-    assert.equal(coffeeAlias.headers().location, '/play/cafe-de-altura');
+    for (const id of expansionArcadeIds) {
+      const alias = await machine.request.get(`/${id}.html`, { maxRedirects: 0 });
+      assert.equal(alias.status(), 302);
+      assert.equal(alias.headers().location, `/play/${id}`);
+    }
     const { catalogVersion } = await request(machine, '/api/terminal');
     const terminalOptions = terminalCard.getByRole('button', { name: 'Opciones de VLT-05' });
     await terminalOptions.click();

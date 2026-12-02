@@ -9,6 +9,11 @@ export const arcadeSkins = {
   'fiesta-dulce': { sound: 'sweet', atlas: 'symbols.png', scene: 'patisserie.png', squareCells: true, dismissible: true },
   'el-ultimo-atraco': { squareCells: true, dismissible: true },
   'cafe-de-altura': { squareCells: true, dismissible: true },
+  'gasolinera-66': { squareCells: true, wildCue: true },
+  'jukebox-de-medianoche': { squareCells: true, wildCue: true },
+  'forja-de-titanio': { squareCells: true, dismissible: true },
+  'relojeria-secreta': { squareCells: true, dismissible: true },
+  'arcade-de-bolsillo': { squareCells: true, wildCue: true },
 };
 
 export function multiplierValue(symbol) {
@@ -35,7 +40,7 @@ function* cascadeScenes(spin, message, anywhere, free = false) {
   }
 }
 
-export function* roundScenes(result) {
+export function* roundScenes(result, wildCue = 'Descarga WILD') {
   if (result.engine === 'lines') {
     yield { frame: result.frames[0], message: 'Giro base' };
     if (result.feature) {
@@ -49,7 +54,7 @@ export function* roundScenes(result) {
           frame: last ? final : { grid: grid.slice(), wins: [], win: 0 },
           wild: col,
           featureSound: col === columns[0],
-          message: `Descarga WILD · Rodillo ${col + 1}`,
+          message: `${wildCue} · Rodillo ${col + 1}`,
         };
       }
     }
