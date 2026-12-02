@@ -167,10 +167,9 @@ try {
   const failures = [];
   await mkdir(output, { recursive: true });
   for (const { id, theme } of games) {
-    const koi = id === 'koi-dorado';
     const selectors = {
-      machine: koi ? '.koi-game #machine' : '#machine.slot-machine',
-      service: koi ? '.koi-service' : '.slot-service',
+      machine: '#machine.slot-machine',
+      service: '.slot-service',
     };
     errors.length = 0;
     try {
@@ -178,7 +177,7 @@ try {
       await page.setViewportSize({ width: 1440, height: 900 });
       const response = await page.goto(`/play/${id}`, { waitUntil: 'domcontentloaded' });
       assert.equal(response.status(), 200);
-      if (id === 'club-frutal') {
+      if (id === 'club-frutal' || id === 'koi-dorado') {
         await page.locator('#loading').waitFor({ state: 'detached', timeout: 15000 });
         const demo = page.getByRole('button', { name: 'Jugar demo', exact: true });
         const spin = page.getByRole('button', { name: 'GIRAR', exact: true });
@@ -187,19 +186,15 @@ try {
         await spin.waitFor();
         for (const [width, height] of sizes) {
           await page.setViewportSize({ width, height });
-          await page.waitForFunction(([w, h]) => {
+          await page.waitForFunction(([w, h, count]) => {
             const canvas = document.querySelector('#arcade canvas');
-            return canvas.clientWidth === w && canvas.clientHeight === h;
-          }, [width, height]);
-          await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-          const bets = page.getByRole('button', { name: /^Apostar / });
-          assert.equal(await bets.count(), config.bets.length);
-          for (const button of await bets.all()) {
-            const bounds = await button.boundingBox();
-            assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0
-              && bounds.x + bounds.width <= width && bounds.y + bounds.height <= height,
-            `Club Frutal: apuesta fuera del canvas en ${width}×${height}`);
-          }
+            const bets = [...document.querySelectorAll('#arcade button[title^="Apostar "]')];
+            return canvas.clientWidth === w && canvas.clientHeight === h && bets.length === count
+              && bets.every((button) => {
+                const { left, top, right, bottom } = button.getBoundingClientRect();
+                return left >= 0 && top >= 0 && right <= w && bottom <= h;
+              });
+          }, [width, height, config.bets.length]);
         }
         assert.deepEqual(errors, []);
         continue;
@@ -235,9 +230,7 @@ try {
       }
     }
     try {
-      const footerArt = await checkArtwork(page, selectors, theme, id);
-      if (koi) assert.ok(footerArt.some((url) => url.endsWith('/assets/koi/marquee.webp')),
-        'Koi Dorado: el pie debe mostrar su marquesina');
+      await checkArtwork(page, selectors, theme, id);
     } catch (error) {
       failures.push(`${id}: ${error.message}`);
     }

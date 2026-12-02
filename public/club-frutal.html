@@ -6,21 +6,14 @@
   <meta name="theme-color" content="#081918">
   <link rel="icon" type="image/webp" href="/assets/club-frutal/cherry.webp">
   <title>Club Frutal · FORTUNA</title>
-  <style>
-    * { box-sizing: border-box; }
-    html, body { overflow: hidden; }
-    body { margin: 0; background: #061110; color: #f7ebd5; font: 16px system-ui, sans-serif; }
-    #arcade { position: fixed; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: clip; }
-    canvas { display: block; touch-action: manipulation; }
-    .sr-only { position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    a { color: #f5c980; }
-  </style>
+  <link rel="stylesheet" href="/css/slot-arcade.css">
 </head>
 <body>
-  <main id="arcade" aria-label="Club Frutal, tragamonedas de diez líneas">
+  <main id="arcade" data-game="club-frutal" aria-label="Club Frutal, tragamonedas de diez líneas">
     <p id="loading" role="status">Abriendo Club Frutal…</p>
+    <p id="reel-summary" class="sr-only"></p>
     <p id="announcement" class="sr-only" role="status" aria-live="polite"></p>
   </main>
-  <script type="module" src="/js/club-frutal.js"></script>
+  <script type="module" src="/js/slot-arcade.js"></script>
 </body>
 </html>

@@ -1,0 +1,386 @@
+import { Application, Assets, Rectangle, Texture } from 'pixi.js';
+import { api, money } from './api.js';
+import { Sound } from './sound.js';
+import { createArcadeView } from './slot-arcade-view.js';
+
+const host = document.querySelector('#arcade');
+const loading = document.querySelector('#loading');
+const announcement = document.querySelector('#announcement');
+const reelSummary = document.querySelector('#reel-summary');
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const gameId = host.dataset.game;
+const koi = gameId === 'koi-dorado';
+const betKey = `bet:${gameId}`;
+const soundKey = koi ? 'sound' : `${gameId}:sound`;
+const speedKey = koi ? 'turbo' : `${gameId}:fast`;
+
+const clubGrid = [
+  ['cherry', 'pineapple', 'orange'],
+  ['orange', 'grapes', 'seven'],
+  ['bell', 'cherry', 'pineapple'],
+  ['grapes', 'seven', 'bell'],
+  ['pineapple', 'orange', 'cherry'],
+];
+
+async function loadArt(info, symbolIds) {
+  if (koi) {
+    const atlas = await Assets.load('/assets/koi/reel-symbols.webp');
+    const size = atlas.width / 3;
+    const textures = Object.fromEntries(['W', 'H1', 'H2', 'H3', 'L1', 'L2', 'L3'].map((id, i) => [
+      id, new Texture({ source: atlas.source, frame: new Rectangle(i % 3 * size, Math.floor(i / 3) * size, size, size) }),
+    ]));
+    textures.back = await Assets.load('/assets/koi/scene-arcade.webp');
+    return textures;
+  }
+  const files = ['club', ...symbolIds];
+  const urls = files.map((id) => `${info.theme.symbolArt}/${id}.webp`);
+  const assets = await Assets.load(urls);
+  const textures = Object.fromEntries(symbolIds.map((id, i) => [id, assets[urls[i + 1]]]));
+  textures.back = assets[urls[0]];
+  return textures;
+}
+
+function preference(key, fallback) {
+  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+}
+
+function save(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* Available until the page closes. */ }
+}
+
+async function start() {
+  const player = await api('/api/me');
+  const info = await api(`/api/games/${gameId}`);
+  const { bets } = info;
+  const savedBet = Number(preference(betKey, info.defaultBet));
+  const lobby = player?.sessionId ? '/terminal' : '/';
+  const app = new Application();
+  await app.init({
+    background: '#061110',
+    antialias: true,
+    autoDensity: true,
+    resolution: Math.min(window.devicePixelRatio || 1, 2),
+    preference: 'webgl',
+    accessibilityOptions: { enabledByDefault: true, deactivateOnMouseMove: false },
+  });
+  const symbolIds = Object.keys(info.symbols).filter((id) => info.symbols[id].t !== 'blank');
+  const textures = await loadArt(info, symbolIds);
+  app.canvas.setAttribute('aria-label', `Máquina de ${info.name}`);
+  host.append(app.canvas);
+
+  const state = {
+    player,
+    balance: player?.balance ?? 0,
+    lastWin: 0,
+    betIndex: Math.max(0, bets.indexOf(bets.includes(savedBet) ? savedBet : info.defaultBet)),
+    grid: koi ? Array.from({ length: info.cols }, (_, col) => Array.from({ length: info.rows }, (_, row) => symbolIds[(col * 3 + row + 1) % symbolIds.length])) : clubGrid,
+    locked: [],
+    full: false,
+    target: null,
+    spin: null,
+    wins: [],
+    awardStart: 0,
+    modal: player ? null : 'session',
+    message: player ? 'Elige tu apuesta y gira' : '',
+    pending: false,
+    blocked: false,
+    sound: preference(soundKey, '1') === '1',
+    fast: preference(speedKey, '0') === '1',
+    auto: 0,
+    stopOnFeature: true,
+    history: [],
+    historyPage: 0,
+    historyMessage: '',
+  };
+  Sound.on = state.sound;
+  Sound.koi = koi;
+  let autoTimer;
+
+  function describeGrid() {
+    const rows = state.grid[0].map((_, row) => state.grid.map((col) => info.symbols[col[row]].n).join(', '));
+    reelSummary.textContent = rows.map((row, i) => `Fila ${i + 1}: ${row}.`).join(' ')
+      + (state.locked.length ? ` Casillas bloqueadas: ${state.locked.length}.` : '');
+  }
+
+  function stopAuto() {
+    clearTimeout(autoTimer);
+    state.auto = 0;
+  }
+
+  function click() {
+    Sound.init();
+    if (koi) Sound.click();
+    else Sound.tone(310, 0.08, { type: 'triangle', vol: 0.045, slide: -70 });
+  }
+
+  function update(message) {
+    if (message !== undefined) {
+      state.message = message;
+      announcement.textContent = message;
+    }
+    view.update(state);
+    view.draw(state, performance.now());
+  }
+
+  function choose(index) {
+    if (state.pending || state.spin || state.auto || state.modal || state.blocked || index === state.betIndex) return;
+    click();
+    state.betIndex = index;
+    save(betKey, String(bets[index]));
+    update(`Apuesta: ${bets[index]} ${bets[index] === 1 ? 'crédito' : 'créditos'}`);
+  }
+
+  async function spin() {
+    if (state.pending || state.spin || state.modal || state.blocked || !state.player) return;
+    const bet = bets[state.betIndex];
+    state.pending = true;
+    Sound.init();
+    update('Procesando giro…');
+    let receipt;
+    try {
+      receipt = await api('/api/spin', { method: 'POST', body: { gameId, bet } });
+    } catch (error) {
+      let message = error.message;
+      let current;
+      try { current = await api('/api/me'); } catch { /* No se pudo conciliar el saldo. */ }
+      state.player = current;
+      if (current) state.balance = current.balance;
+      state.blocked = !current || error.status === 403;
+      if (!current) message = 'No se pudo consultar el saldo. Vuelve al lobby.';
+      if (error.status === 400 && current) message = `${error.message}. Vuelve al lobby para actualizar.`;
+      state.pending = false;
+      stopAuto();
+      update(message);
+      return;
+    }
+    const { grid } = receipt.result.frames[0];
+    const fast = motion.matches || state.fast;
+    state.spin = {
+      start: performance.now(),
+      frames: receipt.result.frames,
+      frameIndex: 0,
+      feature: receipt.result.feature,
+      award: receipt.win,
+      balance: receipt.balance,
+      remaining: grid.length,
+      reels: grid.map((column, index) => {
+        const filler = Array.from({ length: fast ? 5 + index : 10 + index * 3 }, (_, i) =>
+          symbolIds[(i + index * 4 + state.betIndex) % symbolIds.length],
+        );
+        return {
+          steps: state.grid[index].length + filler.length,
+          strip: [...state.grid[index], ...filler, ...column],
+          duration: motion.matches ? 90 + index * 12 : fast ? 460 + index * 75 : 950 + index * 143,
+        };
+      }),
+    };
+    state.pending = false;
+    state.lastWin = 0;
+    state.wins = [];
+    state.locked = [];
+    state.full = false;
+    state.target = receipt.result.feature?.target ?? null;
+    if (state.target) Sound.feature();
+    else if (koi) Sound.spin();
+    else Sound.tone(108, 0.27, { type: 'triangle', vol: 0.064, slide: 110 });
+    update('Rodillos en marcha');
+  }
+
+  function open(modal) {
+    if (state.pending || state.spin || state.auto || state.modal === 'session') return;
+    click();
+    state.modal = modal;
+    update();
+    announcement.textContent = { settings: 'Menú de ajustes abierto', pay: 'Tabla de pagos abierta', auto: 'Juego automático', history: 'Historial de rondas' }[modal] ?? 'Menú cerrado';
+  }
+
+  const actions = {
+    bet: choose,
+    step: (direction) => choose(Math.min(bets.length - 1, Math.max(0, state.betIndex + direction))),
+    spin() {
+      if (state.auto) { stopAuto(); update(); }
+      else spin();
+    },
+    auto() {
+      if (state.auto) { stopAuto(); update(); }
+      else open('auto');
+    },
+    startAuto(count) {
+      if (state.modal !== 'auto' || state.blocked) return;
+      state.modal = null;
+      state.auto = count;
+      spin();
+    },
+    stopOnFeature() { state.stopOnFeature = !state.stopOnFeature; update(); },
+    settings: () => open('settings'),
+    pay: () => open('pay'),
+    async history() {
+      open('history');
+      if (state.modal !== 'history') return;
+      state.history = [];
+      state.historyPage = 0;
+      state.historyMessage = 'Cargando rondas…';
+      update();
+      try {
+        state.history = await api(`/api/history?game=${gameId}`);
+        state.historyMessage = state.history.length ? '' : 'Aún no hay rondas.';
+      } catch (error) { state.historyMessage = error.message; }
+      update();
+      announcement.textContent = state.historyMessage;
+    },
+    historyStep(direction) {
+      state.historyPage += direction;
+      state.historyMessage = '';
+      update();
+    },
+    async verify(roundId) {
+      state.historyMessage = 'Verificando ronda…';
+      update();
+      try {
+        const result = await api(`/api/rounds/${roundId}/verify`);
+        state.historyMessage = result.reason;
+      } catch (error) { state.historyMessage = error.message; }
+      update();
+      announcement.textContent = state.historyMessage;
+    },
+    close: () => open(null),
+    lobby: () => location.assign(lobby),
+    async demo() {
+      if (state.pending) return;
+      state.pending = true;
+      update('Abriendo sesión demo…');
+      try {
+        state.player = await api('/api/auth/demo', { method: 'POST', body: {} });
+        state.balance = state.player.balance;
+        state.modal = null;
+        update('Elige tu apuesta y gira');
+      } catch (error) {
+        update(error.message);
+      } finally {
+        state.pending = false;
+        update();
+      }
+    },
+    sound() {
+      state.sound = !state.sound;
+      Sound.on = state.sound;
+      save(soundKey, state.sound ? '1' : '0');
+      click();
+      update();
+      announcement.textContent = state.sound ? 'Sonido activado' : 'Sonido desactivado';
+    },
+    speed() {
+      state.fast = !state.fast;
+      save(speedKey, state.fast ? '1' : '0');
+      click();
+      update();
+      announcement.textContent = state.fast ? 'Velocidad rápida' : 'Velocidad normal';
+    },
+    async fullscreen() {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await host.requestFullscreen();
+      } catch {
+        state.modal = null;
+        update('Pantalla completa no disponible');
+      }
+    },
+  };
+  const view = createArcadeView(app.stage, textures, actions, info, koi);
+  const resize = () => {
+    view.resize(app, host);
+    update();
+  };
+  resize();
+  new ResizeObserver(resize).observe(host);
+  loading.remove();
+  describeGrid();
+
+  function showFrame(round, now) {
+    const frame = round.frames[round.frameIndex];
+    state.grid = frame.grid;
+    state.locked = frame.locked ?? [];
+    describeGrid();
+    if (round.frameIndex && frame.changed.some(([col, row]) => frame.grid[col][row] !== 'X')) Sound.lock();
+
+    if (round.frameIndex + 1 < round.frames.length) {
+      round.reels = [];
+      round.next = round.frames[round.frameIndex + 1];
+      round.changedRows = state.grid.map(() => []);
+      for (const [col, row] of round.next.changed) round.changedRows[col].push(row);
+      round.nextAt = now + (motion.matches ? 60 : state.fast ? 215 : 390);
+      round.nextDuration = motion.matches ? 55 : state.fast ? 180 : 330;
+      update(`Respin · ${info.symbols[state.target].n} · ${state.locked.length} bloqueadas`);
+      return;
+    }
+
+    state.spin = null;
+    state.target = null;
+    state.full = Boolean(frame.full);
+    state.wins = frame.wins;
+    state.awardStart = now;
+    state.balance = round.balance;
+    state.lastWin = round.award;
+    if (state.full) Sound.big();
+    else if (round.award && koi) Sound.coins();
+    else if (round.award) Sound.arp([523.25, 659.25, 783.99, 1046.5], 0.09);
+    if (state.auto) {
+      if (round.feature && state.stopOnFeature) stopAuto();
+      else if (--state.auto > 0) autoTimer = setTimeout(spin, motion.matches ? 250 : 600);
+    }
+    const prize = `Premio: ${money(round.award)} ${round.award === 1 ? 'crédito' : 'créditos'}`;
+    update(state.full ? `Pantalla llena ×${info.fullScreenMult} · ${prize}`
+      : round.award ? prize : state.balance ? 'Elige tu apuesta y gira' : 'Saldo insuficiente');
+  }
+
+  app.ticker.add(() => {
+    const now = performance.now();
+    const round = state.spin;
+    if (round?.next) {
+      if (now >= round.nextAt + round.nextDuration) {
+        round.frameIndex++;
+        showFrame(round, now);
+        return;
+      }
+    } else if (round) {
+      const remaining = round.reels.filter(({ duration }) => now - round.start < duration).length;
+      if (remaining !== round.remaining) {
+        round.remaining = remaining;
+        if (koi) Sound.stop();
+        else Sound.tone(215 + (round.reels.length - remaining) * 49, 0.14, { type: 'triangle', vol: 0.047, slide: -85 });
+      }
+      if (!remaining) {
+        showFrame(round, now);
+        return;
+      }
+    }
+    if (round || state.wins.length > 1) view.draw(state, now);
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+    if (state.modal) {
+      if (event.code === 'Escape') actions.close();
+      return;
+    }
+    if (event.code === 'Space' && event.target.closest?.('button, a')) return;
+    const shortcut = {
+      Space: actions.spin,
+      ArrowLeft: () => actions.step(-1),
+      ArrowRight: () => actions.step(1),
+      Escape: actions.settings,
+    }[event.code];
+    if (shortcut) {
+      event.preventDefault();
+      shortcut();
+    }
+  });
+}
+
+start().catch((error) => {
+  console.error(error);
+  const back = document.createElement('a');
+  back.href = '/';
+  back.textContent = 'Volver al lobby';
+  loading.replaceChildren(`${error.status ? error.message : 'No se pudo abrir el juego'}. `, back);
+});

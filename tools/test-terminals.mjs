@@ -183,9 +183,10 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await screen.waitForURL('**/play/koi-dorado');
     const { sessionId: access } = await request(machine, '/api/me');
 
-    await screen.waitForFunction(() => document.querySelector('#balVal').textContent !== '—');
+    const koiSpin = screen.getByRole('button', { name: 'GIRAR', exact: true });
+    await koiSpin.waitFor({ timeout: 20000 });
     const spin = screen.waitForResponse((response) => response.url().endsWith('/api/spin'));
-    await screen.getByRole('button', { name: 'Girar', exact: true }).click();
+    await koiSpin.press('Enter');
     const spinResponse = await spin;
     assert.equal(spinResponse.status(), 200);
     const slot = await spinResponse.json();
@@ -200,7 +201,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await request(other, `/admin/api/rounds/${race.roundId}`, { status: 404 });
     assert.equal((await request(other, '/admin/api/dashboard')).liability, 0);
 
-    await screen.getByRole('link', { name: 'Volver al lobby' }).click();
+    await screen.getByRole('button', { name: 'Volver al lobby' }).press('Enter');
     const koi = screen.getByRole('link', { name: /Koi Dorado/ });
     await koi.waitFor();
     const { catalogVersion } = await request(machine, '/api/terminal');

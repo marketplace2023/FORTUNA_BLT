@@ -14,6 +14,10 @@ import { sha256 } from '../server/util.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const gameId = process.argv[2] || 'koi-dorado';
+if (gameId === 'koi-dorado') {
+  await import('./test-koi-arcade.mjs');
+  process.exit(0);
+}
 const neon = gameId === 'frutas-neon';
 const dragon = gameId === 'dragon-jade';
 const pharaoh = gameId === 'faraon-dorado';
@@ -447,10 +451,10 @@ try {
   await page.unroute('**/api/spin');
 
   // Another illustrated client must remain functional.
-  const alternateId = panda ? 'koi-dorado' : 'panda-zen';
+  const alternateId = panda ? 'frutas-neon' : 'panda-zen';
   await page.goto(`${origin}/play/${alternateId}`);
   await page.waitForFunction(count => document.querySelectorAll('.cell').length === count, clients[alternateId].cells);
-  assert.equal(await page.locator(panda ? '.koi-game' : '.panda-game').count(), 1);
+  assert.equal(await page.locator(panda ? '.neon-game' : '.panda-game').count(), 1);
   assert.equal(await page.locator('.tile .g').count(), 0);
   assert.deepEqual(errors, []);
   console.log(`PASS ${gameId}: responsive layouts, art loading, rules, live wallet, single debit, replay, ${required.join('/')}, exact final grid, autoplay stop, reduced motion, sound persistence, error recovery, lost-response wallet reconciliation and alternate-client regression.`);
