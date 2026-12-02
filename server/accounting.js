@@ -7,7 +7,7 @@ const trim = (value) => typeof value === 'string' ? value.trim().normalize('NFC'
 const key = (value) => value.toLocaleLowerCase('es');
 const pageSize = 50;
 
-export function setupAccounting({ store, route, fail, requireAdmin }) {
+export function setupAccounting({ store, route, fail, requireAdmin, currency }) {
   const accounts = store.paymentAccounts;
   const accountsFor = (owner) => [...accounts.values()]
     .filter((account) => account.agencyId === owner && account.active)
@@ -72,6 +72,7 @@ export function setupAccounting({ store, route, fail, requireAdmin }) {
     }
     const nextBefore = payments.length > pageSize ? payments[pageSize - 1].seq : null;
     return {
+      primaryCurrency: currency.forAgency(agencyId(admin)).settings.primary,
       accounts: [...accounts.values()].filter((item) => visibleTo(admin, item))
         .sort((a, b) => a.name.localeCompare(b.name, 'es'))
         .map((item) => ({
@@ -90,9 +91,21 @@ export function setupAccounting({ store, route, fail, requireAdmin }) {
     if (!account.methods.includes(method)) fail(400, 'Selecciona un tipo de pago habilitado para esta cuenta.');
     const reference = trim(body.reference);
     if (reference.length > 80) fail(400, 'La referencia debe tener hasta 80 caracteres.');
+    let quote = null;
+    if (account.currency === 'USD') {
+      const { active, configured } = currency.forAgency(owner);
+      // Preserve per-payment rates for legacy callers until the agency saves its settings.
+      if (configured || !Object.hasOwn(body, 'rate')) {
+        if (!active) fail(409, 'No hay una tasa disponible. Revísala en Configuración → Moneda.');
+        if (body.expectedRateUnits !== undefined && body.expectedRateUnits !== active.units) {
+          fail(409, 'La tasa cambió. Vuelve a abrir la recarga para confirmar el nuevo importe.');
+        }
+        quote = active;
+      }
+    }
     let amounts;
     try {
-      amounts = paymentAmounts(account.currency, body.amount, body.rate);
+      amounts = paymentAmounts(account.currency, body.amount, quote ? quote.units / 10_000 : body.rate);
     } catch (error) {
       fail(400, error.message);
     }
@@ -101,6 +114,7 @@ export function setupAccounting({ store, route, fail, requireAdmin }) {
       payment: {
         accountId: account.id, accountName: account.name, currency: account.currency, method, reference,
         amountCents: amounts.amountCents, rateUnits: amounts.rateUnits,
+        ...(quote && { rateSource: quote.source, rateDate: quote.date }),
       },
     };
   }

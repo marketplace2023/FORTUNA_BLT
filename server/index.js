@@ -12,6 +12,7 @@ import { UNIT, toUnits, toCredits, canonical, sha256, randomId } from './util.js
 import { RACING_ID, RACING_PLACES, raceCard } from './games/racing.js';
 import { setupTerminals, agencyId, isOwner, visibleTo, catalogVersion } from './terminals.js';
 import { setupAccounting } from './accounting.js';
+import { setupCurrency } from './currency.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
@@ -163,7 +164,8 @@ function adminLog(admin, action, target, detail) {
   store.append({ type: 'admin', by: admin.username, agencyId: agencyId(admin), action, target, detail });
 }
 
-const accounting = setupAccounting({ store, route, fail, requireAdmin });
+const currency = setupCurrency({ store, route, fail, requireAdmin });
+const accounting = setupAccounting({ store, route, fail, requireAdmin, currency });
 const terminals = setupTerminals({
   accounting,
   store, catalog: CATALOG, route, fail, sessionCookies, requireAdmin, loginLimit, ip,
@@ -724,6 +726,8 @@ if (mode === '--dev') {
 }
 
 server.listen(PORT, () => {
+  const currencyTimer = currency.start();
+  server.once('close', () => clearInterval(currencyTimer));
   console.log(`${SITE_NAME} en http://localhost:${PORT}`);
   console.log(`  Panel:   http://localhost:${PORT}/admin`);
   console.log(`  Libro:   ${store.ledger.seq} asientos · cabeza ${store.ledger.lastHash.slice(0, 16)}…`);

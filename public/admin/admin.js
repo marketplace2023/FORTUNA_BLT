@@ -15,6 +15,16 @@ const dt = (s) => (s ? new Date(s).toLocaleString('es', { dateStyle: 'short', ti
 const gameName = (id) => GAMES.find((g) => g.id === id)?.name || id;
 const short = (h, n = 10) => (h ? `${h.slice(0, n)}…` : '');
 const currencyAmount = (currency, cents) => currency === 'USD' ? `USD ${money(cents / 100)}` : bolivares(cents / 100);
+const rateNames = { 'bcv-usd': 'BCV dólar', 'bcv-eur': 'BCV euro', manual: 'Manual' };
+const rateFormat = new Intl.NumberFormat('es-VE', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+const rateText = (units) => `Bs ${rateFormat.format(units / 10_000)}`;
+const caracasDateTime = new Intl.DateTimeFormat('es-VE', {
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  hourCycle: 'h23', timeZone: 'America/Caracas',
+});
+const rateDate = (date) => date.length === 10
+  ? date.split('-').reverse().join('/')
+  : caracasDateTime.format(new Date(date));
 
 // ───────────── Sesión ─────────────
 async function boot() {
@@ -474,8 +484,12 @@ async function terminals() {
   async function recharge(t, button) {
     button.disabled = true;
     const title = `Abrir sesión · ${t.name}`;
-    let accounts;
-    try { accounts = await api(`/admin/api/terminals/${t.id}/payment-accounts`); }
+    let accounts, currency;
+    try {
+      [accounts, currency] = await Promise.all([
+        api(`/admin/api/terminals/${t.id}/payment-accounts`), api('/admin/api/currency'),
+      ]);
+    }
     catch (error) { toast(error.message, 'error'); return; }
     finally { button.disabled = false; }
     if (!machines.isConnected) return;
@@ -491,16 +505,27 @@ async function terminals() {
     const method = el('select', { name: 'method', required: true });
     const amount = el('input', { name: 'amount', type: 'number', min: '0.01', step: '0.01', required: true });
     const amountText = el('span');
-    const rate = el('input', { name: 'rate', type: 'number', min: '0.0001', step: '0.0001' });
-    const rateLabel = el('label', {}, 'Tasa (Bs por USD)', rate);
+    const quote = currency.active;
+    const rate = quote ? quote.units / 10_000 : NaN;
+    const rateLabel = el('div', { class: 'recharge-rate' }, quote
+      ? el('span', {}, el('strong', {}, rateText(quote.units)),
+        ` por USD · ${rateNames[quote.source]}`, quote.source !== 'manual'
+          ? ` · ${rateDate(quote.date)}${currency.unavailable ? ' · Tasa guardada' : ''}` : null)
+      : el('span', {}, 'Tasa no disponible. ',
+        el('a', { href: '#settings/currency', onclick: () => modal.close() }, 'Revisar configuración de moneda')));
     const preview = el('p', { class: 'mute', role: 'status' });
     const selectedAccount = () => accounts.find((a) => a.id === account.value);
     function updatePreview() {
       const selected = selectedAccount();
       if (!selected) { preview.textContent = ''; return; }
       try {
-        const { creditCents } = paymentAmounts(selected.currency, amount.valueAsNumber, rate.valueAsNumber);
-        preview.textContent = `Recarga de la terminal: ${bolivares(creditCents / 100)}`;
+        const { creditCents } = paymentAmounts(selected.currency, amount.valueAsNumber, rate);
+        const bs = bolivares(creditCents / 100);
+        const usd = quote ? `USD ${money(selected.currency === 'USD' ? amount.valueAsNumber : creditCents / 100 / rate)}` : null;
+        const display = usd && currency.settings.primary === 'USD'
+          ? `${usd} · ${bs}`
+          : [bs, usd].filter(Boolean).join(' · ');
+        preview.textContent = `Recarga de la terminal: ${display}`;
       } catch { preview.textContent = 'Recarga de la terminal: —'; }
     }
     function updateAccount() {
@@ -511,14 +536,13 @@ async function terminals() {
         ...methods.map((name) => el('option', { value: name }, name)));
       method.disabled = amount.disabled = !currency;
       amountText.textContent = currency ? `Importe recibido en ${inDollars ? 'USD' : 'Bs'}` : 'Importe recibido';
-      rateLabel.hidden = rate.disabled = !inDollars;
-      rate.required = inDollars;
+      rateLabel.hidden = !inDollars;
       if (inDollars) amount.removeAttribute('max');
       else amount.max = MAX_RECHARGE;
       updatePreview();
     }
     account.onchange = updateAccount;
-    amount.oninput = rate.oninput = updatePreview;
+    amount.oninput = updatePreview;
     updateAccount();
     formDialog(title, [
       el('label', {}, 'Cuenta receptora', account),
@@ -527,9 +551,13 @@ async function terminals() {
       rateLabel,
       el('label', {}, 'Referencia del pago (opcional)', el('input', { name: 'reference', type: 'text', maxlength: 80 })),
       preview,
-    ], 'Confirmar cobro y generar PIN', async (fields) => showPin(await post(`terminals/${t.id}/sessions`, {
-      ...fields, amount: amount.valueAsNumber, rate: rate.disabled ? undefined : rate.valueAsNumber,
-    })));
+    ], 'Confirmar cobro y generar PIN', async (fields) => {
+      const { currency: paidIn } = selectedAccount();
+      if (paidIn === 'USD' && !quote) throw new Error('Configura una tasa antes de confirmar un cobro en dólares.');
+      showPin(await post(`terminals/${t.id}/sessions`, {
+        ...fields, amount: amount.valueAsNumber, expectedRateUnits: paidIn === 'USD' ? quote.units : undefined,
+      }));
+    });
   }
   function configureGames(t) {
     const searchText = (value) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es');
@@ -599,14 +627,16 @@ async function accounting() {
   const accountLabel = (a) => ME.role === 'owner' ? `${a.name} · ${a.agency}` : a.name;
   let payments = [];
   let nextBefore = null;
+  let primaryCurrency = 'VES';
 
   async function load(before) {
     const query = new URLSearchParams();
     const accountId = filter.value;
     if (accountId) query.set('account', accountId);
     if (before) query.set('before', before);
-    const { accounts, payments: page, nextBefore: next } = await api(`/admin/api/accounting?${query}`);
+    const { accounts, payments: page, nextBefore: next, primaryCurrency: primary } = await api(`/admin/api/accounting?${query}`);
     if (!accountBody.isConnected) return;
+    primaryCurrency = primary;
     payments = before ? payments.concat(page) : page;
     nextBefore = next;
     moreRow.hidden = more.hidden = nextBefore === null;
@@ -624,7 +654,8 @@ async function accounting() {
     paymentBody.replaceChildren(table(['Fecha', 'Cuenta', 'Tipo de pago', { label: 'Cobrado', num: true }, 'Tasa (Bs por USD)',
       { label: 'Recarga', num: true }, 'Referencia', 'Terminal / sesión', 'Registrado por'], payments.map((p) => ({ cells: [
       dt(p.ts), p.accountName, p.method, currencyAmount(p.currency, p.amountCents),
-      p.rateUnits === null ? '—' : (p.rateUnits / 10_000).toLocaleString('es', { maximumFractionDigits: 4 }),
+      p.rateUnits === null ? '—' : el('span', {},
+        rateFormat.format(p.rateUnits / 10_000), p.rateSource ? ` · ${rateNames[p.rateSource]}` : null),
       bolivares(p.credits), p.reference || '—', [p.terminal, ' · ', el('a', { class: 'mono', href: `#rounds/player:${p.sessionId}` }, p.sessionId)],
       p.by,
     ] }))));
@@ -641,8 +672,8 @@ async function accounting() {
       el('label', {}, 'Nombre de la cuenta', el('input', { name: 'name', maxlength: 60, required: true, value: account?.name })),
       el('label', {}, 'Banco o entidad (opcional)', el('input', { name: 'bank', maxlength: 60, value: account?.bank })),
       el('label', {}, 'Moneda', el('select', { name: 'currency', disabled: !!account },
-        el('option', { value: 'VES' }, 'Bolívares (VES)'),
-        el('option', { value: 'USD', selected: account?.currency === 'USD' }, 'Dólares (USD)'))),
+        el('option', { value: 'VES', selected: (account?.currency ?? primaryCurrency) === 'VES' }, 'Bolívares (VES)'),
+        el('option', { value: 'USD', selected: (account?.currency ?? primaryCurrency) === 'USD' }, 'Dólares (USD)'))),
       el('label', {}, 'Tipos de pago (separados por comas)', el('input', {
         name: 'methods', required: true, maxlength: 504, placeholder: 'Pago móvil, Transferencia, Punto de venta, Zelle',
         value: account?.methods.join(', '),
@@ -810,6 +841,7 @@ async function audit() {
     el('option', { value: 'play_open' }, 'Recargas'), el('option', { value: 'play_cashout' }, 'Retiros'), el('option', { value: 'play_paid' }, 'Pagos en la agencia'),
     el('option', { value: 'admin' }, 'Acciones de administración'), el('option', { value: 'round' }, 'Rondas'),
     ME.role === 'owner' ? [
+      el('option', { value: 'bcv_rates' }, 'Tasas del BCV'),
       el('option', { value: 'credit' }, 'Movimientos anteriores'),
       el('option', { value: 'player' }, 'Altas de jugadores'),
     ] : null);
@@ -822,6 +854,7 @@ async function audit() {
   await load();
 }
 function describe(e) {
+  if (e.type === 'bcv_rates') return `${rateDate(e.date)} · ${rateText(e.usd)} por USD · ${rateText(e.eur)} por EUR`;
   const session = `${e.username || ''} · ${e.playerId}`;
   if (e.type === 'play_open') {
     const p = e.payment;
@@ -840,7 +873,16 @@ function describe(e) {
 }
 
 // ───────────── Configuración ─────────────
-async function settings() {
+async function settings(section) {
+  const security = section === 'security';
+  const content = el('div', { class: 'settings-content' });
+  view.replaceChildren(viewHeader('Configuración'),
+    el('nav', { class: 'settings-nav', 'aria-label': 'Configuración' },
+      el('a', { href: '#settings/currency', 'aria-current': security ? null : 'page' }, 'Moneda'),
+      el('a', { href: '#settings/security', 'aria-current': security ? 'page' : null }, 'Seguridad')),
+    content);
+  if (!security) return currencySettings(content);
+
   const f = el('form', { class: 'form', style: { maxWidth: '380px' } },
     el('label', {}, 'Contraseña actual', el('input', { name: 'current', type: 'password', required: true, autocomplete: 'current-password' })),
     el('label', {}, 'Nueva contraseña (mín. 10)', el('input', { name: 'next', type: 'password', required: true, minlength: 10, autocomplete: 'new-password' })),
@@ -850,7 +892,137 @@ async function settings() {
     try { await api('/admin/api/password', { method: 'POST', body: { current: f.current.value, next: f.next.value } }); toast('Contraseña cambiada'); f.reset(); }
     catch (err) { toast(err.message, 'error'); }
   });
-  view.replaceChildren(viewHeader('Configuración'), card('Seguridad', `Sesión: ${ME.username} (${ME.role})`, el('div', { class: 'card-b' }, f)));
+  content.replaceChildren(card('Seguridad', `Sesión: ${ME.username} (${ME.role})`, el('div', { class: 'card-b' }, f)));
+}
+
+async function currencySettings(content) {
+  content.append(el('p', { class: 'empty', role: 'status' }, 'Cargando configuración de moneda…'));
+  let data;
+  try { data = await api('/admin/api/currency'); }
+  catch (error) {
+    if (content.isConnected) content.replaceChildren(el('p', { class: 'empty', role: 'alert' }, error.message));
+    return;
+  }
+  if (!content.isConnected) return;
+
+  const path = '/admin/api/currency';
+  const quote = el('div', { class: 'card-b currency-quote', 'aria-live': 'polite' });
+  const history = el('div', { class: 'card-b flush currency-history' });
+  const sync = el('button', { class: 'btn sm', type: 'button' }, 'Consultar BCV');
+  const save = el('button', { class: 'btn primary', type: 'submit' }, 'Guardar cambios');
+  const feedback = el('p', { class: 'err', role: 'alert' });
+  const describe = (source) => source === 'bcv-eur' ? 'por EUR' : 'por USD';
+
+  function drawRates() {
+    const { active, latest, syncedAt, unavailable } = data;
+    const status = unavailable ? (latest ? 'BCV no disponible · se conservan las tasas guardadas' : 'BCV no disponible')
+      : syncedAt ? `Consulta al BCV · ${rateDate(syncedAt)}` : 'Esperando la primera consulta al BCV';
+    quote.replaceChildren(
+      el('div', { class: 'currency-rate-main' },
+        el('div', {},
+          el('div', { class: 'currency-rate-value' }, active ? rateText(active.units) : 'Sin tasa disponible'),
+          el('div', { class: 'mute' }, active
+            ? `${describe(active.source)} · ${active.source === 'manual' ? 'Registrada' : 'Fecha de valor'} ${rateDate(active.date)}`
+            : 'La tasa se mostrará cuando haya una publicación para la fecha seleccionada.')),
+        el('span', { class: `chip ${active ? 'good' : 'neutral'}` }, rateNames[data.settings.source])),
+      el('dl', { class: 'currency-official' }, ['usd', 'eur'].map((code) =>
+        el('div', {}, el('dt', {}, rateNames[`bcv-${code}`]),
+          el('dd', {}, latest ? `${rateText(latest[code])} por ${code.toUpperCase()} · ${rateDate(latest.date)}` : '—')))),
+      el('p', { class: unavailable ? 'currency-sync warning' : 'currency-sync mute' }, status));
+    history.replaceChildren(data.history.length
+      ? table(['Fecha en Venezuela', 'Fuente', { label: 'Tasa', num: true }], data.history.map((entry) => ({ cells: [
+        rateDate(entry.date), el('span', { class: 'chip neutral' }, rateNames[entry.source]),
+        `${rateText(entry.units)} ${describe(entry.source)}`,
+      ] })))
+      : el('p', { class: 'empty' }, 'Las tasas aparecerán aquí a medida que se registren.'));
+  }
+
+  function choices(label, description, name, options) {
+    return el('fieldset', { class: 'currency-field' }, el('legend', {}, label), el('p', { class: 'mute' }, description),
+      el('div', { class: 'currency-options' }, options.map(([value, title, detail]) =>
+        el('label', { class: 'currency-option' },
+          el('input', { type: 'radio', name, value, checked: data.settings[name] === value }),
+          el('span', {}, el('strong', {}, title), el('small', {}, detail))))));
+  }
+
+  const manual = el('input', { type: 'number', name: 'manualRate', min: '0.0001', step: '0.0001',
+    value: data.settings.manualUnits ? data.settings.manualUnits / 10_000 : '' });
+  const manualRow = el('label', { class: 'currency-manual' }, 'Tasa manual (Bs por USD)', manual);
+  const effective = el('input', { type: 'checkbox', name: 'effectiveOnly', checked: data.settings.effectiveOnly });
+  const form = el('form', { class: 'currency-form' },
+    choices('Moneda de operación', 'Elige qué moneda se muestra primero al calcular una recarga.', 'primary', [
+      ['USD', 'Dólares (USD)', `USD ${money(12.5)}`], ['VES', 'Bolívares (VES)', bolivares(12.5)],
+    ]),
+    card('Tasa de cambio', 'Tasa guardada para las recargas en dólares.', quote, sync),
+    choices('Fuente de la tasa', 'Elige el valor en bolívares que se aplicará a cada dólar recibido.', 'source', [
+      ['bcv-usd', rateNames['bcv-usd'], 'Valor oficial de 1 USD.'],
+      ['bcv-eur', rateNames['bcv-eur'], 'Aplica el valor oficial de 1 EUR a cada USD.'],
+      ['manual', rateNames.manual, 'Introduce el valor en bolívares por USD.'],
+    ]),
+    manualRow,
+    el('label', { class: 'currency-preference' }, effective,
+      el('span', {}, el('strong', {}, 'Usar la última tasa vigente'),
+        el('small', {}, 'Aplica la última tasa vigente en Venezuela, aunque el BCV ya haya publicado una para el próximo día hábil.'))),
+    el('div', { class: 'currency-actions' }, feedback, save));
+
+  function updateForm() {
+    const isManual = form.elements.source.value === 'manual';
+    manualRow.hidden = manual.disabled = !isManual;
+    manual.required = isManual;
+    effective.disabled = isManual;
+  }
+  form.addEventListener('change', updateForm);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const { primary, source } = Object.fromEntries(new FormData(form));
+    save.disabled = sync.disabled = true;
+    feedback.textContent = '';
+    try {
+      data = await api(path, { method: 'POST', body: {
+        primary, source, effectiveOnly: effective.checked, manualRate: manual.disabled ? undefined : manual.valueAsNumber,
+      } });
+      drawRates();
+      toast('Configuración de moneda guardada');
+    } catch (error) { feedback.textContent = error.message; }
+    finally { save.disabled = sync.disabled = false; }
+  });
+
+  let loading = false;
+  async function refresh(manually) {
+    if (loading || save.disabled) return;
+    loading = true;
+    const previous = data;
+    if (manually) {
+      sync.disabled = save.disabled = true;
+      sync.textContent = 'Consultando…';
+    }
+    try {
+      const next = manually ? await api(`${path}/refresh`, { method: 'POST', body: {} }) : await api(path);
+      if (content.isConnected && (manually || !save.disabled) && data === previous
+        && JSON.stringify(next) !== JSON.stringify(previous)) {
+        data = next;
+        drawRates();
+      }
+    } catch (error) { if (manually) toast(error.message, 'error'); }
+    finally {
+      loading = false;
+      if (manually) {
+        sync.disabled = save.disabled = false;
+        sync.textContent = 'Consultar BCV';
+      }
+    }
+  }
+  sync.addEventListener('click', () => refresh(true));
+  const timer = setInterval(() => {
+    if (!content.isConnected) clearInterval(timer);
+    else if (!document.hidden) void refresh(false);
+  }, 15_000);
+  content.replaceChildren(
+    el('header', { class: 'currency-heading' }, el('h2', {}, 'Moneda'),
+      el('p', { class: 'mute' }, 'Configura la moneda y la tasa de cambio de tu operación.')),
+    form, card('Historial de tasas', 'Últimas publicaciones consultadas y tasas manuales registradas.', history));
+  updateForm();
+  drawRates();
 }
 
 boot();

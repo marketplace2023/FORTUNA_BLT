@@ -58,6 +58,9 @@ export class Store {
     this.paymentAccounts = new Map();
     this.rechargePayments = [];
     this.paymentTotals = new Map();
+    this.bcvRates = new Map();
+    this.currencySettings = new Map();
+    this.manualRates = new Map();
     for (const e of this.ledger.entries) this.apply(e);
   }
 
@@ -110,6 +113,20 @@ export class Store {
       this.terminalDisabledGames.set(e.target, e.detail.after);
     } else if (e.type === 'admin' && (e.action === 'payment_account_create' || e.action === 'payment_account_update')) {
       this.paymentAccounts.set(e.target, e.detail.account);
+    } else if (e.type === 'bcv_rates') {
+      this.bcvRates.set(e.date, { date: e.date, usd: e.usd, eur: e.eur });
+    } else if (e.type === 'admin' && e.action === 'currency_settings') {
+      const { settings } = e.detail;
+      const previous = this.currencySettings.get(e.agencyId);
+      let manualAt = previous?.manualAt ?? null;
+      if (settings.source === 'manual' && (previous?.settings.source !== 'manual'
+        || previous.settings.manualUnits !== settings.manualUnits)) {
+        manualAt = e.ts;
+        const history = this.manualRates.get(e.agencyId) ?? [];
+        history.push({ date: manualAt, units: settings.manualUnits, source: 'manual' });
+        this.manualRates.set(e.agencyId, history);
+      }
+      this.currencySettings.set(e.agencyId, { settings, manualAt });
     }
   }
 

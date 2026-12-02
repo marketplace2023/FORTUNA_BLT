@@ -84,6 +84,9 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     const usdAccount = await request(cashier, accountingPath + '/accounts', {
       data: { name: 'Cuenta en dólares', currency: 'USD', methods: ['Zelle'] },
     });
+    await request(cashier, '/admin/api/currency', {
+      data: { primary: 'VES', source: 'manual', effectiveOnly: false, manualRate: 249.9875 },
+    });
     await panel.getByRole('link', { name: 'Terminales' }).click();
 
     await screen.goto('/terminal');
@@ -106,10 +109,11 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await checkModalButton(panel.getByRole('button', { name: 'Confirmar cobro y generar PIN' }));
     await panel.getByLabel('Cuenta receptora').selectOption(usdAccount.id);
     await panel.getByLabel('Importe recibido en USD').fill('0.40');
-    await panel.getByLabel('Tasa (Bs por USD)').fill('249.9875');
+    const configuredRate = panel.getByText(/por USD · Manual/);
+    await configuredRate.waitFor();
     await panel.getByRole('status').filter({ hasText: /Recarga de la terminal: Bs 100/ }).waitFor();
     await panel.getByLabel('Cuenta receptora').selectOption(vesAccount.id);
-    assert.equal(await panel.getByLabel('Tasa (Bs por USD)').isVisible(), false);
+    assert.equal(await configuredRate.isVisible(), false);
     await panel.getByLabel('Tipo de pago').selectOption('Pago móvil');
     await panel.getByLabel('Importe recibido en Bs').fill('20000');
     await panel.getByLabel('Referencia del pago').fill('MOV-01');
@@ -253,10 +257,10 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     assert.equal('code' in pending, false);
     assert.equal((await request(cashier, '/admin/api/dashboard')).liability, race.balance);
     const openSession = `/admin/api/terminals/${terminal.id}/sessions`;
-    const usdPayment = { accountId: usdAccount.id, method: 'Zelle', amount: 0.40, rate: 249.9875, reference: 'ZL-01' };
+    const usdPayment = { accountId: usdAccount.id, method: 'Zelle', amount: 0.40, expectedRateUnits: 2_499_875, reference: 'ZL-01' };
     await request(cashier, openSession, { data: { amount: 100 }, status: 400 });
     await request(cashier, openSession, { data: { ...usdPayment, method: 'Pago móvil' }, status: 400 });
-    await request(cashier, openSession, { data: { ...usdPayment, rate: null }, status: 400 });
+    await request(cashier, openSession, { data: { ...usdPayment, expectedRateUnits: 1 }, status: 409 });
     await request(cashier, openSession, { data: { ...usdPayment, amount: 0.401 }, status: 400 });
     const responses = await Promise.all([1, 2].map(() => cashier.request.post(openSession, { data: usdPayment })));
     assert.deepEqual(responses.map((response) => response.status()).sort(), [200, 409]);
