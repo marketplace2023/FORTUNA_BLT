@@ -15,9 +15,16 @@ import { setupAccounting } from './accounting.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
-const PUBLIC_DIR = path.join(ROOT, 'public');
+const mode = process.argv[2];
+const production = mode === '--production';
+const PUBLIC_DIR = path.join(ROOT, production ? 'dist' : 'public');
 const SITE_NAME = process.env.SITE_NAME || 'VLT Royale';
 const DEMO_CREDITS = 2000;
+
+if (production && !fs.existsSync(path.join(PUBLIC_DIR, 'index.html'))) {
+  console.error('Falta la compilación del frontend. Ejecuta npm run build antes de npm start.');
+  process.exit(1);
+}
 
 const store = new Store(DATA_DIR);
 let games = loadGames();
@@ -619,8 +626,9 @@ const gamePages = new Map([
   [RACING_ID, 'racing.html'],
 ]);
 const gameIdsByFile = new Map(Array.from(gamePages, ([id, file]) => [file, id]));
+let vite;
 
-function serveStatic(req, res, pathname) {
+async function serveStatic(req, res, pathname) {
   pathname = decodeURIComponent(pathname);
   const d = terminals.device(req);
   const adminPage = /^\/admin(?:\/index\.html|\/)?$/.test(pathname);
@@ -645,11 +653,34 @@ function serveStatic(req, res, pathname) {
     res.writeHead(302, { Location: '/terminal', 'Cache-Control': 'no-store' }).end();
     return;
   }
-  fs.stat(full, (err, st) => {
-    if (err || !st.isFile()) return send(res, 404, 'No encontrado');
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream', 'Cache-Control': d && file.endsWith('.html') ? 'no-store' : 'no-cache', 'X-Content-Type-Options': 'nosniff' });
-    fs.createReadStream(full).pipe(res);
-  });
+  const extension = path.extname(full);
+  if (vite && (extension === '.js' || extension === '.css' || /^\/@(?:vite|fs|id)\//.test(pathname))) {
+    return vite.middlewares(req, res, (err) => {
+      if (err) return handleError(res, err);
+      send(res, 404, 'No encontrado');
+    });
+  }
+  const stats = await fs.promises.stat(full).catch(() => null);
+  if (!stats?.isFile()) return send(res, 404, 'No encontrado');
+  const headers = {
+    'Content-Type': MIME[extension] || 'application/octet-stream',
+    'Cache-Control': d && extension === '.html' ? 'no-store' : 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (vite && extension === '.html') {
+    const pageUrl = '/' + path.relative(PUBLIC_DIR, full).split(path.sep).join('/');
+    const html = await fs.promises.readFile(full, 'utf8');
+    return send(res, 200, await vite.transformIndexHtml(pageUrl, html, req.url), headers);
+  }
+  res.writeHead(200, headers);
+  fs.createReadStream(full).on('error', (err) => res.destroy(err)).pipe(res);
+}
+
+function handleError(res, err) {
+  if (err instanceof HttpError) return send(res, err.status, { error: err.message });
+  console.error(err);
+  if (res.headersSent) return res.destroy(err);
+  send(res, 500, { error: 'Error interno' });
 }
 
 const server = http.createServer(async (req, res) => {
@@ -671,13 +702,21 @@ const server = http.createServer(async (req, res) => {
       return send(res, 404, { error: 'Ruta no encontrada' });
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Método no permitido');
-    serveStatic(req, res, pathname);
+    await serveStatic(req, res, pathname);
   } catch (err) {
-    if (err instanceof HttpError) return send(res, err.status, { error: err.message });
-    console.error(err);
-    send(res, 500, { error: 'Error interno' });
+    handleError(res, err);
   }
 });
+
+if (mode === '--dev') {
+  const { createServer } = await import('vite');
+  vite = await createServer({
+    configFile: path.join(ROOT, 'vite.config.js'),
+    // Keep Node's watcher from restarting the server when Vite removes its temporary config bundle.
+    configLoader: 'native',
+    server: { middlewareMode: true, ws: { server } },
+  });
+}
 
 server.listen(PORT, () => {
   console.log(`${SITE_NAME} en http://localhost:${PORT}`);

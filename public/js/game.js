@@ -6,8 +6,19 @@ import { cardFace, showChanceBonus } from './slot-chance.js';
 
 const $ = (s) => document.querySelector(s);
 const gameId = location.pathname.split('/').filter(Boolean).pop();
-const skinModules = { 'koi-dorado': './koi.js', 'frutas-neon': './neon.js', 'dragon-jade': './dragon.js', 'faraon-dorado': './pharaoh.js', 'noche-catrinas': './catrina.js', 'oceano-perlas': './ocean.js', 'samurai-viento': './samurai.js', 'templo-jaguar': './jaguar.js', 'fiesta-dulce': './sweet.js', 'panda-zen': './panda.js' };
-const Skin = skinModules[gameId] ? await import(skinModules[gameId]) : null;
+const skinModules = new Map([
+  ['koi-dorado', () => import('./koi.js')],
+  ['frutas-neon', () => import('./neon.js')],
+  ['dragon-jade', () => import('./dragon.js')],
+  ['faraon-dorado', () => import('./pharaoh.js')],
+  ['noche-catrinas', () => import('./catrina.js')],
+  ['oceano-perlas', () => import('./ocean.js')],
+  ['samurai-viento', () => import('./samurai.js')],
+  ['templo-jaguar', () => import('./jaguar.js')],
+  ['fiesta-dulce', () => import('./sweet.js')],
+  ['panda-zen', () => import('./panda.js')],
+]);
+const Skin = await (skinModules.get(gameId)?.() ?? null);
 Sound.koi = gameId === 'koi-dorado';
 Sound.neon = gameId === 'frutas-neon';
 Sound.dragon = gameId === 'dragon-jade';

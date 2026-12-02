@@ -1,10 +1,23 @@
 # VLT Royale — sala de juegos VLT auditables
 
-Sitio con 50 tragamonedas originales, una ruleta europea, FortunaZoo y un hipódromo virtual de carreras individuales, servidor de resultados auditable y panel de administración. Node 20+, **sin dependencias de ejecución**.
+Sitio con 50 tragamonedas originales, una ruleta europea, FortunaZoo y un hipódromo virtual de carreras individuales, servidor de resultados auditable y panel de administración. Requiere Node 20.19+ (rama 20) o 22.12+.
+
+## Desarrollo y producción
 
 ```bash
-npm start            # http://localhost:3000  ·  panel en /admin
+npm ci
+npm run dev          # http://localhost:3000 · panel en /admin
 ```
+
+Al guardar, Vite aplica los cambios de CSS sin recargar la página y recarga automáticamente los cambios de HTML y JavaScript. Los cambios del backend reinician Node y cierran las sesiones en memoria. Puedes usar `DATA_DIR` para trabajar con un directorio de datos local separado.
+
+```bash
+npm ci --include=dev
+npm run build        # compila el frontend en dist/
+npm start            # sirve la compilación y las API en el mismo puerto
+```
+
+Con `dist/` compilado, el servidor de producción se ejecuta sin instalar dependencias de npm. Vuelve a compilar cuando cambie el frontend.
 
 En el primer arranque se crea el usuario `admin` con una contraseña aleatoria. Se muestra en consola y se guarda en `data/admin-credentials.txt`. Cámbiala desde **Configuración** y borra ese archivo. También puedes fijarla con `ADMIN_PASSWORD=...` antes del primer arranque.
 

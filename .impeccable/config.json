@@ -23,6 +23,42 @@
         ],
         "createdAt": "2026-12-02T14:26:09.731Z",
         "reason": "La seccion trust es abierta: su unica linea de borde es superior y el texto esta separado por 24 a 56 px de padding."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "georgia",
+        "files": [
+          "public/koi.html"
+        ],
+        "createdAt": "2026-12-02T14:55:28.099Z",
+        "reason": "Codex: DESIGN.md define la tipografia del panel administrativo. Koi Dorado es una superficie de juego con un gabinete vintage documentado."
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "public/koi.html"
+        ],
+        "createdAt": "2026-12-02T14:55:37.383Z",
+        "reason": "Codex: Pagos, Auto y Turbo se centran sobre la cara clara del boton con contraste minimo 6.14:1. El detector mide el bisel inferior que empieza al 83% de la altura."
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "public/koi.html"
+        ],
+        "createdAt": "2026-12-02T14:55:37.457Z",
+        "reason": "Codex: los halos de Koi reproducen medidores luminosos de siete segmentos y enfatizan el premio durante el giro, en el gabinete vintage documentado."
+      },
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "public/koi.html"
+        ],
+        "createdAt": "2026-12-02T14:55:37.534Z",
+        "reason": "Codex: los contenedores corresponden al gabinete, su ventana de rodillos y sus medidores integrados en el diseno vintage documentado."
       }
     ]
   }

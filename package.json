@@ -4,12 +4,18 @@
   "private": true,
   "description": "Sala de juegos VLT auditables: lobby, cliente de juego, servidor de resultados y panel de administración.",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
   "scripts": {
-    "start": "node server/index.js",
-    "dev": "node --watch server/index.js",
+    "start": "node server/index.js --production",
+    "dev": "node --watch server/index.js --dev",
+    "build": "vite build",
     "sim": "node tools/simulate.js",
     "calibrate": "node tools/simulate.js --calibrate",
     "verify": "node tools/verify-ledger.js"
+  },
+  "devDependencies": {
+    "vite": "^8.4.1"
   }
 }
