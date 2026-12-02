@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-02T14:06:18.614Z",
+        "reason": "Codex: se conserva la tipografia existente del panel operativo por legibilidad en tablas y formularios."
+      }
+    ]
+  }
+}

@@ -4,6 +4,9 @@ import { MAX_RECHARGE, paymentAmounts } from '/js/payment-amount.js';
 const $ = (s) => document.querySelector(s);
 const view = $('#view');
 const modal = $('#modal');
+const side = $('#side');
+const menuButton = $('#menuBtn');
+const mobileNav = window.matchMedia('(max-width: 900px)');
 let ME = null;
 let GAMES = [];
 let registering = new URLSearchParams(location.search).has('register');
@@ -58,7 +61,24 @@ $('#loginForm').addEventListener('submit', async (e) => {
   finally { button.disabled = false; }
 });
 $('#logout').addEventListener('click', async () => { await api('/admin/api/logout', { method: 'POST', body: {} }); location.hash = ''; boot(); });
-$('#menuBtn').addEventListener('click', () => $('#side').classList.toggle('open'));
+function setMenuOpen(open) {
+  if (open === side.classList.contains('open')) return;
+  side.classList.toggle('open', open);
+  menuButton.setAttribute('aria-expanded', String(open));
+  $('#main').inert = open;
+  if (open) ($('#nav [aria-current="page"]') || $('#nav a')).focus();
+  else if (mobileNav.matches) menuButton.focus();
+}
+menuButton.addEventListener('click', () => setMenuOpen(true));
+$('#menuClose').addEventListener('click', () => setMenuOpen(false));
+$('#sideBackdrop').addEventListener('click', () => setMenuOpen(false));
+$('#nav').addEventListener('click', (event) => {
+  if (event.target.closest('a')) setMenuOpen(false);
+});
+side.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') setMenuOpen(false);
+});
+mobileNav.addEventListener('change', () => setMenuOpen(false));
 window.addEventListener('hashchange', route);
 
 const VIEWS = { dashboard, terminals, accounting, rounds, games, par, audit, settings };
@@ -66,13 +86,19 @@ async function route() {
   if (!ME) return;
   if (location.hash === '#players') history.replaceState(null, '', '#terminals');
   const [v, arg] = (location.hash.slice(1) || 'terminals').split('/');
-  document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.v === v));
-  $('#side').classList.remove('open');
+  document.querySelectorAll('#nav a').forEach((a) => {
+    if (a.dataset.v === v) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+  setMenuOpen(false);
   view.replaceChildren(el('div', { class: 'empty' }, 'Cargando…'));
   try { await (VIEWS[v] || dashboard)(arg && decodeURIComponent(arg)); }
   catch (e) { if (e.status === 401) return boot(); view.replaceChildren(el('div', { class: 'empty' }, e.message)); }
 }
 
+function viewHeader(title, actions) {
+  return el('header', { class: 'view-header' }, el('h1', {}, title), actions);
+}
 function card(title, sub, body, actions) {
   return el('section', { class: 'card' },
     el('div', { class: 'card-h' }, el('div', {}, el('h2', {}, title), sub ? el('div', { class: 'sub' }, sub) : null), actions || null),
@@ -96,8 +122,10 @@ function rtpChip(actual, theo) {
 }
 
 function openModal(title, ...body) {
+  const closeIcon = $('#menuClose .icon').cloneNode(true);
   $('#modalBody').replaceChildren(
-    el('div', { class: 'modal-h' }, el('h3', {}, title), el('button', { class: 'x', type: 'button', onclick: () => modal.close(), 'aria-label': 'Cerrar' }, '✕')),
+    el('div', { class: 'modal-h' }, el('h2', { id: 'modalTitle' }, title),
+      el('button', { class: 'icon-button', type: 'button', onclick: () => modal.close(), 'aria-label': 'Cerrar' }, closeIcon)),
     el('div', { class: 'modal-b' }, ...body));
   if (!modal.open) modal.showModal();
 }
@@ -105,7 +133,9 @@ function openModal(title, ...body) {
 function openForm(title, body, label, submit) {
   const button = el('button', { class: 'btn primary', type: 'submit' }, label);
   const error = el('p', { class: 'err', role: 'alert' });
-  const form = el('form', { class: 'form' }, ...body, error, button);
+  const form = el('form', { class: 'form' }, ...body, error,
+    el('div', { class: 'form-actions' },
+      el('button', { class: 'btn', type: 'button', onclick: () => modal.close() }, 'Cancelar'), button));
   form.onsubmit = async (event) => {
     event.preventDefault();
     button.disabled = true;
@@ -127,7 +157,7 @@ async function dashboard() {
     d.ledger ? el('div', {}, 'Libro mayor', el('b', { class: 'mono' }, `#${d.ledger.entries} · ${short(d.ledger.head, 8)}`)) : null,
   );
   view.replaceChildren(
-    el('h1', { class: 'vt' }, 'Dashboard', el('button', { class: 'btn sm', type: 'button', onclick: route }, '↻ Recargar')),
+    viewHeader('Dashboard', el('button', { class: 'btn sm', type: 'button', onclick: route }, 'Recargar')),
     el('div', { class: 'kpis' },
       kpi('Rondas reales', d.real.rounds.toLocaleString('es'), d.today ? `Hoy: ${d.today.rounds.toLocaleString('es')}` : 'Hoy: 0'),
       kpi('Apostado (coin in)', money(d.real.coinIn), d.today ? `Hoy: ${money(d.today.coinIn)}` : null),
@@ -585,7 +615,8 @@ async function accounting() {
     filter.value = accountId;
     accountBody.replaceChildren(table(['Cuenta', 'Entidad', 'Moneda', 'Tipos de pago', 'Estado', { label: 'Cobrado', num: true }, ''],
       accounts.map((a) => ({ cells: [
-        el('strong', {}, accountLabel(a)), a.bank || '—', a.currency, a.methods.join(', '), a.active ? 'Activa' : 'Inactiva',
+        el('strong', {}, accountLabel(a)), a.bank || '—', a.currency, a.methods.join(', '),
+        el('span', { class: `chip ${a.active ? 'good' : 'neutral'}` }, a.active ? 'Activa' : 'Inactiva'),
         currencyAmount(a.currency, a.receivedCents), a.editable
           ? el('button', { class: 'btn sm', type: 'button', 'aria-label': `Editar ${a.name} (${a.currency})`, onclick: () => editAccount(a) }, 'Editar')
           : null,
@@ -625,7 +656,7 @@ async function accounting() {
         active: account ? active === 'on' : true,
       } });
       modal.close();
-      toast('Cuenta guardada');
+      toast('Cuenta guardada', 'info', { replaceDuplicate: true });
       await refresh();
     });
   }
@@ -633,7 +664,7 @@ async function accounting() {
   filter.onchange = () => refresh();
   more.onclick = () => refresh(nextBefore);
   view.replaceChildren(
-    el('h1', { class: 'vt' }, 'Contabilidad', newAccount),
+    viewHeader('Contabilidad', newAccount),
     card('Cuentas receptoras', 'Total de cobros de recargas por cuenta, en su moneda original.', accountBody),
     card('Cobros de recargas', null, el('div', {}, paymentBody, moreRow), filter),
   );
@@ -658,7 +689,7 @@ async function rounds(arg) {
     el('label', {}, 'Buscar', el('input', { type: 'text', placeholder: 'ID de ronda, sesión o terminal', onchange: (e) => { st.q = e.target.value; load(); } })),
     st.player ? el('button', { class: 'btn sm', type: 'button', onclick: () => { location.hash = 'rounds'; } }, `${st.player} ✕`) : null,
   );
-  view.replaceChildren(el('h1', { class: 'vt' }, 'Rondas'), card('Historial de jugadas', 'Haz clic en una ronda para reproducirla desde su semilla.', body, filters));
+  view.replaceChildren(viewHeader('Rondas'), card('Historial de jugadas', 'Haz clic en una ronda para reproducirla desde su semilla.', body, filters));
   await load();
 }
 
@@ -670,14 +701,26 @@ async function games() {
   const sel = (g, key) => el('select', { onchange: async (e) => { try { await api(`/admin/api/games/${g.id}`, { method: 'POST', body: { [key]: Number(e.target.value) } }); toast('Guardado'); } catch (err) { toast(err.message, 'error'); games(); } } },
     BET_OPTS.map((b) => el('option', { value: b, selected: g[key] === b }, money(b))));
   view.replaceChildren(
-    el('h1', { class: 'vt' }, 'Juegos'),
+    viewHeader('Juegos'),
     el('div', { class: 'note', style: { marginBottom: '18px' } }, 'El RTP de cada juego es fijo y está definido por su matemática (hoja PAR). Este panel no permite alterar resultados ni el RTP por jugador o por día: es lo que hace los juegos auditables. Para cambiar la matemática hay que recalibrar, lo que genera una nueva versión con otro hash.'),
     el('div', { class: 'games' }, GAMES.map((g) => {
-      const sw = el('button', { class: `switch ${g.enabled ? 'on' : ''}`, type: 'button', 'aria-label': 'Activar juego', onclick: async () => {
-        try { const s = await api(`/admin/api/games/${g.id}`, { method: 'POST', body: { enabled: !g.enabled } }); g.enabled = s.enabled; sw.classList.toggle('on', s.enabled); toast(s.enabled ? `${g.name} activado` : `${g.name} apagado`); } catch (err) { toast(err.message, 'error'); }
-      } });
+      const sw = el('button', {
+        class: `switch ${g.enabled ? 'on' : ''}`, type: 'button', role: 'switch',
+        'aria-label': g.name, 'aria-checked': String(g.enabled),
+        onclick: async () => {
+          sw.disabled = true;
+          try {
+            const result = await api(`/admin/api/games/${g.id}`, { method: 'POST', body: { enabled: !g.enabled } });
+            g.enabled = result.enabled;
+            sw.classList.toggle('on', g.enabled);
+            sw.setAttribute('aria-checked', String(g.enabled));
+            toast(g.enabled ? `${g.name} activado` : `${g.name} apagado`);
+          } catch (err) { toast(err.message, 'error'); }
+          finally { sw.disabled = false; }
+        },
+      });
       return el('div', { class: 'game' },
-        el('div', { class: 'game-top', style: { background: `linear-gradient(135deg, ${g.theme.bg2}, ${g.theme.bg1})` } }, el('span', { class: 'gl' }, g.cover[0]), el('div', {}, el('h3', {}, g.name), el('small', {}, g.tag)), owner ? sw : null),
+        el('div', { class: 'game-top' }, el('span', { class: 'gl', 'aria-hidden': 'true' }, g.cover[0]), el('div', {}, el('h3', {}, g.name), el('small', {}, g.tag)), owner ? sw : null),
         el('div', { class: 'game-b' },
           el('div', { class: 'kv' },
             g.par?.exact ? null : [el('span', {}, 'RTP objetivo'), el('span', {}, pct(g.targetRtp))],
@@ -702,7 +745,7 @@ async function games() {
 // ───────────── Hoja PAR ─────────────
 async function par(id) {
   if (!id) {
-    view.replaceChildren(el('h1', { class: 'vt' }, 'Matemática (PAR)'), card('Hojas PAR', 'Simulaciones de slots y cálculo exacto de ruletas', el('div', { class: 'card-b flush' }, table(
+    view.replaceChildren(viewHeader('Matemática (PAR)'), card('Hojas PAR', 'Simulaciones de slots y cálculo exacto de ruletas', el('div', { class: 'card-b flush' }, table(
       ['Juego', 'Motor', { label: 'Giros simulados', num: true }, { label: 'RTP', num: true }, { label: 'IC 95%', num: true }, { label: 'Frec. premio', num: true }, { label: 'Función cada', num: true }, 'Volatilidad', 'Versión'],
       GAMES.map((g) => ({ data: g, cells: [g.name, g.engine, g.par?.exact ? 'Exacta' : g.par?.spins.toLocaleString('es') ?? '—', g.par?.maxRtp > g.par?.rtp + 1e-9 ? `${pct(g.par.rtp, 3)}–${pct(g.par.maxRtp, 3)}` : pct(g.par?.rtp, 3), g.par?.ci95 == null ? '—' : `±${g.par.ci95.toFixed(2)}`, pct(g.par?.hitRate, 1), g.par?.featureEvery ? `1/${g.par.featureEvery}` : '—', g.par?.volatility || '—', g.par ? el('span', { class: `chip ${g.par.matches ? 'good' : 'bad'}` }, g.par.matches ? 'vigente' : 'desactualizada') : '—'] })),
       { onRow: (g) => { location.hash = `par/${g.id}`; } },
@@ -712,7 +755,7 @@ async function par(id) {
   const p = await api(`/admin/api/par/${id}`);
   if (p.exact) {
     view.replaceChildren(
-      el('h1', { class: 'vt' }, `Hoja PAR · ${p.name}`, el('a', { class: 'btn sm', href: '#par' }, '← Todas')),
+      viewHeader(`Hoja PAR · ${p.name}`, el('a', { class: 'btn sm', href: '#par' }, 'Todas las hojas')),
       card('RTP exacto por apuesta', 'Pagos brutos con devolución de la ficha incluida', el('div', { class: 'card-b flush' }, table(
         ['Apuesta', 'Pago base', 'Frecuencia de premio', 'RTP'],
         p.rows.map((row) => ({ cells: [row.label, `×${row.payout}`, pct(row.hitRate, 3), pct(row.rtp, 4)] })),
@@ -727,7 +770,7 @@ async function par(id) {
   }
   const maxPct = Math.max(...p.distribution.map((d) => d.pct));
   view.replaceChildren(
-    el('h1', { class: 'vt' }, `Hoja PAR · ${p.name}`, el('a', { class: 'btn sm', href: '#par' }, '← Todas')),
+    viewHeader(`Hoja PAR · ${p.name}`, el('a', { class: 'btn sm', href: '#par' }, 'Todas las hojas')),
     p.matches ? null : el('div', { class: 'note', style: { marginBottom: '18px' } }, 'Esta hoja corresponde a otra versión de la matemática. Regénerala con npm run sim.'),
     el('div', { class: 'kpis' },
       kpi('RTP total', pct(p.rtp, 3), `IC 95%: ±${p.ci95.toFixed(3)} pp`),
@@ -772,7 +815,7 @@ async function audit() {
     ] : null);
   const owner = ME.role === 'owner';
   view.replaceChildren(
-    el('h1', { class: 'vt' }, 'Auditoría', owner ? el('div', { class: 'row' }, el('button', { class: 'btn primary', type: 'button', onclick: verify }, 'Verificar ahora'), el('a', { class: 'btn', href: '/admin/api/ledger/export' }, 'Exportar libro (.jsonl)')) : null),
+    viewHeader('Auditoría', owner ? el('div', { class: 'row' }, el('button', { class: 'btn primary', type: 'button', onclick: verify }, 'Verificar ahora'), el('a', { class: 'btn', href: '/admin/api/ledger/export' }, 'Exportar libro (.jsonl)')) : null),
     owner ? card('Integridad del libro mayor', 'Cada asiento incluye el hash del anterior. Alterar uno rompe la cadena.', status) : null,
     card('Asientos', null, body, sel),
   );
@@ -807,7 +850,7 @@ async function settings() {
     try { await api('/admin/api/password', { method: 'POST', body: { current: f.current.value, next: f.next.value } }); toast('Contraseña cambiada'); f.reset(); }
     catch (err) { toast(err.message, 'error'); }
   });
-  view.replaceChildren(el('h1', { class: 'vt' }, 'Configuración'), card('Seguridad', `Sesión: ${ME.username} (${ME.role})`, el('div', { class: 'card-b' }, f)));
+  view.replaceChildren(viewHeader('Configuración'), card('Seguridad', `Sesión: ${ME.username} (${ME.role})`, el('div', { class: 'card-b' }, f)));
 }
 
 boot();

@@ -51,11 +51,14 @@ export function el(tag, attrs = {}, ...children) {
   return e;
 }
 
-export function toast(msg, kind = 'info') {
+export function toast(msg, kind = 'info', { replaceDuplicate = false } = {}) {
   let box = document.querySelector('.toasts');
   if (!box) { box = el('div', { class: 'toasts' }); document.body.append(box); }
   const t = el('div', { class: `toast toast-${kind}` }, msg);
-  box.append(t);
+  const duplicate = replaceDuplicate && Array.from(box.children)
+    .find((item) => item.classList.contains(`toast-${kind}`) && item.textContent === t.textContent);
+  if (duplicate) duplicate.replaceWith(t);
+  else box.append(t);
   setTimeout(() => t.classList.add('out'), 3200);
   setTimeout(() => t.remove(), 3700);
 }

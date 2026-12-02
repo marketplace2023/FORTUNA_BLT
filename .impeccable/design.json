@@ -1,0 +1,459 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T14:04:29.119Z",
+  "title": "Sistema de diseño · VLT Royale",
+  "extensions": {
+    "colorMeta": {
+      "brand": {
+        "role": "primary",
+        "displayName": "Verde de marca",
+        "tonalRamp": [
+          "oklch(15% 0.015 170.9)",
+          "oklch(26% 0.033 170.9)",
+          "oklch(37% 0.048 170.9)",
+          "oklch(49% 0.060 170.9)",
+          "oklch(61% 0.067 170.9)",
+          "oklch(73% 0.048 170.9)",
+          "oklch(85% 0.027 170.9)",
+          "oklch(95% 0.008 170.9)"
+        ]
+      },
+      "brand-hover": {
+        "role": "primary",
+        "displayName": "Verde de marca intenso",
+        "tonalRamp": [
+          "oklch(15% 0.015 170.9)",
+          "oklch(26% 0.033 170.9)",
+          "oklch(37% 0.048 170.9)",
+          "oklch(49% 0.060 170.9)",
+          "oklch(61% 0.067 170.9)",
+          "oklch(73% 0.048 170.9)",
+          "oklch(85% 0.027 170.9)",
+          "oklch(95% 0.008 170.9)"
+        ]
+      },
+      "brand-soft": {
+        "role": "primary",
+        "displayName": "Verde de marca suave",
+        "tonalRamp": [
+          "oklch(15% 0.015 170.9)",
+          "oklch(26% 0.033 170.9)",
+          "oklch(37% 0.048 170.9)",
+          "oklch(49% 0.060 170.9)",
+          "oklch(61% 0.067 170.9)",
+          "oklch(73% 0.048 170.9)",
+          "oklch(85% 0.027 170.9)",
+          "oklch(95% 0.008 170.9)"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Verde de interacción",
+        "tonalRamp": [
+          "oklch(15% 0.019 169.1)",
+          "oklch(26% 0.042 169.1)",
+          "oklch(37% 0.061 169.1)",
+          "oklch(49% 0.076 169.1)",
+          "oklch(61% 0.085 169.1)",
+          "oklch(73% 0.061 169.1)",
+          "oklch(85% 0.034 169.1)",
+          "oklch(95% 0.010 169.1)"
+        ]
+      },
+      "bar": {
+        "role": "primary",
+        "displayName": "Verde de gráfica",
+        "tonalRamp": [
+          "oklch(15% 0.022 168.5)",
+          "oklch(26% 0.047 168.5)",
+          "oklch(37% 0.068 168.5)",
+          "oklch(49% 0.085 168.5)",
+          "oklch(61% 0.095 168.5)",
+          "oklch(73% 0.068 168.5)",
+          "oklch(85% 0.038 168.5)",
+          "oklch(95% 0.011 168.5)"
+        ]
+      },
+      "good": {
+        "role": "success",
+        "displayName": "Verde de estado",
+        "tonalRamp": [
+          "oklch(15% 0.020 162.8)",
+          "oklch(26% 0.043 162.8)",
+          "oklch(37% 0.063 162.8)",
+          "oklch(49% 0.078 162.8)",
+          "oklch(61% 0.087 162.8)",
+          "oklch(73% 0.063 162.8)",
+          "oklch(85% 0.035 162.8)",
+          "oklch(95% 0.010 162.8)"
+        ]
+      },
+      "good-bg": {
+        "role": "success",
+        "displayName": "Fondo de estado positivo",
+        "tonalRamp": [
+          "oklch(15% 0.020 162.8)",
+          "oklch(26% 0.043 162.8)",
+          "oklch(37% 0.063 162.8)",
+          "oklch(49% 0.078 162.8)",
+          "oklch(61% 0.087 162.8)",
+          "oklch(73% 0.063 162.8)",
+          "oklch(85% 0.035 162.8)",
+          "oklch(95% 0.010 162.8)"
+        ]
+      },
+      "bad": {
+        "role": "error",
+        "displayName": "Rojo de error",
+        "tonalRamp": [
+          "oklch(15% 0.033 27.6)",
+          "oklch(26% 0.072 27.6)",
+          "oklch(37% 0.104 27.6)",
+          "oklch(49% 0.131 27.6)",
+          "oklch(61% 0.145 27.6)",
+          "oklch(73% 0.104 27.6)",
+          "oklch(85% 0.058 27.6)",
+          "oklch(95% 0.017 27.6)"
+        ]
+      },
+      "bad-bg": {
+        "role": "error",
+        "displayName": "Fondo de error",
+        "tonalRamp": [
+          "oklch(15% 0.033 27.6)",
+          "oklch(26% 0.072 27.6)",
+          "oklch(37% 0.104 27.6)",
+          "oklch(49% 0.131 27.6)",
+          "oklch(61% 0.145 27.6)",
+          "oklch(73% 0.104 27.6)",
+          "oklch(85% 0.058 27.6)",
+          "oklch(95% 0.017 27.6)"
+        ]
+      },
+      "warn": {
+        "role": "warning",
+        "displayName": "Ámbar de advertencia",
+        "tonalRamp": [
+          "oklch(15% 0.022 70.2)",
+          "oklch(26% 0.048 70.2)",
+          "oklch(37% 0.070 70.2)",
+          "oklch(49% 0.087 70.2)",
+          "oklch(61% 0.097 70.2)",
+          "oklch(73% 0.070 70.2)",
+          "oklch(85% 0.039 70.2)",
+          "oklch(95% 0.012 70.2)"
+        ]
+      },
+      "warn-bg": {
+        "role": "warning",
+        "displayName": "Fondo de advertencia",
+        "tonalRamp": [
+          "oklch(15% 0.022 70.2)",
+          "oklch(26% 0.048 70.2)",
+          "oklch(37% 0.070 70.2)",
+          "oklch(49% 0.087 70.2)",
+          "oklch(61% 0.097 70.2)",
+          "oklch(73% 0.070 70.2)",
+          "oklch(85% 0.039 70.2)",
+          "oklch(95% 0.012 70.2)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Blanco de trabajo",
+        "tonalRamp": [
+          "oklch(15% 0.000 0.0)",
+          "oklch(26% 0.000 0.0)",
+          "oklch(37% 0.000 0.0)",
+          "oklch(49% 0.000 0.0)",
+          "oklch(61% 0.000 0.0)",
+          "oklch(73% 0.000 0.0)",
+          "oklch(85% 0.000 0.0)",
+          "oklch(95% 0.000 0.0)"
+        ]
+      },
+      "bg": {
+        "role": "neutral",
+        "displayName": "Gris claro",
+        "tonalRamp": [
+          "oklch(15% 0.001 264.5)",
+          "oklch(26% 0.001 264.5)",
+          "oklch(37% 0.002 264.5)",
+          "oklch(49% 0.003 264.5)",
+          "oklch(61% 0.003 264.5)",
+          "oklch(73% 0.002 264.5)",
+          "oklch(85% 0.001 264.5)",
+          "oklch(95% 0.000 264.5)"
+        ]
+      },
+      "hover": {
+        "role": "neutral",
+        "displayName": "Gris de interacción",
+        "tonalRamp": [
+          "oklch(15% 0.001 247.9)",
+          "oklch(26% 0.003 247.9)",
+          "oklch(37% 0.004 247.9)",
+          "oklch(49% 0.005 247.9)",
+          "oklch(61% 0.005 247.9)",
+          "oklch(73% 0.004 247.9)",
+          "oklch(85% 0.002 247.9)",
+          "oklch(95% 0.001 247.9)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Tinta",
+        "tonalRamp": [
+          "oklch(15% 0.004 240.8)",
+          "oklch(26% 0.008 240.8)",
+          "oklch(37% 0.012 240.8)",
+          "oklch(49% 0.015 240.8)",
+          "oklch(61% 0.016 240.8)",
+          "oklch(73% 0.012 240.8)",
+          "oklch(85% 0.007 240.8)",
+          "oklch(95% 0.002 240.8)"
+        ]
+      },
+      "mute": {
+        "role": "neutral",
+        "displayName": "Gris de lectura",
+        "tonalRamp": [
+          "oklch(15% 0.005 246.0)",
+          "oklch(26% 0.012 246.0)",
+          "oklch(37% 0.017 246.0)",
+          "oklch(49% 0.021 246.0)",
+          "oklch(61% 0.023 246.0)",
+          "oklch(73% 0.017 246.0)",
+          "oklch(85% 0.009 246.0)",
+          "oklch(95% 0.003 246.0)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Línea de división",
+        "tonalRamp": [
+          "oklch(15% 0.002 247.9)",
+          "oklch(26% 0.004 247.9)",
+          "oklch(37% 0.006 247.9)",
+          "oklch(49% 0.008 247.9)",
+          "oklch(61% 0.009 247.9)",
+          "oklch(73% 0.006 247.9)",
+          "oklch(85% 0.003 247.9)",
+          "oklch(95% 0.001 247.9)"
+        ]
+      },
+      "field-border": {
+        "role": "neutral",
+        "displayName": "Borde de campo",
+        "tonalRamp": [
+          "oklch(15% 0.005 248.2)",
+          "oklch(26% 0.011 248.2)",
+          "oklch(37% 0.015 248.2)",
+          "oklch(49% 0.019 248.2)",
+          "oklch(61% 0.021 248.2)",
+          "oklch(73% 0.015 248.2)",
+          "oklch(85% 0.008 248.2)",
+          "oklch(95% 0.003 248.2)"
+        ]
+      },
+      "switch-off": {
+        "role": "neutral",
+        "displayName": "Conmutador apagado",
+        "tonalRamp": [
+          "oklch(15% 0.005 248.2)",
+          "oklch(26% 0.011 248.2)",
+          "oklch(37% 0.015 248.2)",
+          "oklch(49% 0.019 248.2)",
+          "oklch(61% 0.021 248.2)",
+          "oklch(73% 0.015 248.2)",
+          "oklch(85% 0.008 248.2)",
+          "oklch(95% 0.003 248.2)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Título de vista",
+        "purpose": "Identifica la sección de trabajo."
+      },
+      "title": {
+        "displayName": "Título de panel",
+        "purpose": "Identifica grupos dentro de la sección."
+      },
+      "body": {
+        "displayName": "Texto de interfaz",
+        "purpose": "Contenido de uso general y valores de formulario."
+      },
+      "action": {
+        "displayName": "Acción",
+        "purpose": "Da peso visual a la etiqueta de un botón."
+      },
+      "label": {
+        "displayName": "Etiqueta de campo",
+        "purpose": "Nombra el campo por encima de su valor."
+      },
+      "status": {
+        "displayName": "Estado",
+        "purpose": "Nombra estados y encabezados de tabla."
+      },
+      "metric": {
+        "displayName": "Indicador",
+        "purpose": "Destaca las cifras principales del dashboard."
+      },
+      "mono": {
+        "displayName": "Identificador",
+        "purpose": "Distingue semillas, hashes, referencias y PIN."
+      },
+      "game-symbol-cover": {
+        "displayName": "Símbolo de portada",
+        "purpose": "Representa el juego en su tarjeta."
+      },
+      "game-symbol-replay": {
+        "displayName": "Símbolo de reproducción",
+        "purpose": "Representa las figuras de una ronda en la cuadrícula."
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay",
+        "value": "0 16px 48px rgb(25 33 39 / 22%)",
+        "purpose": "Separa diálogos, notificaciones y menús de terminal del plano de trabajo."
+      }
+    ],
+    "motion": [
+      {
+        "name": "switch-fill",
+        "value": "background-color .15s ease-out",
+        "purpose": "Indica el cambio de color del conmutador."
+      },
+      {
+        "name": "switch-thumb",
+        "value": ".2s",
+        "purpose": "Desplaza el indicador del conmutador."
+      },
+      {
+        "name": "tooltip-opacity",
+        "value": "opacity .12s",
+        "purpose": "Muestra y oculta la ayuda flotante."
+      },
+      {
+        "name": "toast-opacity",
+        "value": "opacity .15s",
+        "purpose": "Desvanece la notificación al salir."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compacto",
+        "value": "560px"
+      },
+      {
+        "name": "terminales",
+        "value": "600px"
+      },
+      {
+        "name": "navegación",
+        "value": "900px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botón primario",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Acción principal de la vista o del formulario.",
+      "html": "<button class=\"ds-button-primary\" type=\"button\">Agregar cuenta</button>",
+      "css": ".ds-button-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 8px 14px; border-radius: var(--radius-control, 8px); border: 1px solid var(--brand, #0b4a3a); background: var(--brand, #0b4a3a); color: var(--brand-ink, var(--surface, #ffffff)); font: 600 14px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; text-align: center; text-decoration: none; cursor: pointer; }\n.ds-button-primary:hover { background: var(--brand-hover, #07392d); border-color: var(--brand-hover, #07392d); }\n.ds-button-primary:focus-visible { outline: 2px solid var(--accent, #13664f); outline-offset: 3px; }\n.ds-button-primary:disabled { background: var(--bg, #f5f6f8); border-color: var(--line, #dce1e6); color: var(--mute, #515d68); cursor: default; }"
+    },
+    {
+      "name": "Botón secundario",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Acción complementaria junto a la acción primaria.",
+      "html": "<button class=\"ds-button-secondary\" type=\"button\">Cancelar</button>",
+      "css": ".ds-button-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 8px 14px; border-radius: var(--radius-control, 8px); border: 1px solid var(--line, #dce1e6); background: var(--surface, #ffffff); color: var(--ink, #192127); font: 600 14px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; text-align: center; text-decoration: none; cursor: pointer; }\n.ds-button-secondary:hover { background: var(--bg, #f5f6f8); }\n.ds-button-secondary:focus-visible { outline: 2px solid var(--accent, #13664f); outline-offset: 3px; }\n.ds-button-secondary:disabled { background: var(--bg, #f5f6f8); border-color: var(--line, #dce1e6); color: var(--mute, #515d68); cursor: default; }"
+    },
+    {
+      "name": "Botón discreto",
+      "kind": "button",
+      "refersTo": "button-ghost-compact",
+      "description": "Acción secundaria en una barra o en un grupo de controles.",
+      "html": "<button class=\"ds-button-ghost\" type=\"button\">Salir</button>",
+      "css": ".ds-button-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 5px 10px; border-radius: var(--radius-control, 8px); border: 1px solid transparent; background: var(--surface, #ffffff); color: var(--ink, #192127); font: 600 13px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; text-align: center; text-decoration: none; cursor: pointer; }\n.ds-button-ghost:hover { background: var(--bg, #f5f6f8); }\n.ds-button-ghost:focus-visible { outline: 2px solid var(--accent, #13664f); outline-offset: 3px; }\n.ds-button-ghost:disabled { background: var(--bg, #f5f6f8); border-color: var(--line, #dce1e6); color: var(--mute, #515d68); cursor: default; }"
+    },
+    {
+      "name": "Conmutador de juegos",
+      "kind": "custom",
+      "refersTo": "switch",
+      "description": "La posición del indicador y el color distinguen los estados habilitado y apagado.",
+      "html": "<div class=\"ds-switches\"><button class=\"ds-switch\" type=\"button\" role=\"switch\" aria-label=\"Juego apagado\" aria-checked=\"false\"></button><button class=\"ds-switch\" type=\"button\" role=\"switch\" aria-label=\"Juego habilitado\" aria-checked=\"true\"></button></div>",
+      "css": ".ds-switches { display: flex; align-items: center; gap: 12px; }\n.ds-switch { position: relative; flex: none; width: 42px; height: 24px; border-radius: 999px; border: 0; padding: 0; background: var(--switch-off, #7b8691); transition: background-color .15s ease-out; cursor: pointer; }\n.ds-switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: .2s; }\n.ds-switch[aria-checked=\"true\"] { background: var(--accent, #13664f); }\n.ds-switch[aria-checked=\"true\"]::after { left: 21px; }\n.ds-switch:disabled { cursor: wait; opacity: .65; }\n.ds-switch:focus-visible { outline: 2px solid var(--accent, #13664f); outline-offset: 3px; }\n@media (prefers-reduced-motion: reduce) { .ds-switch, .ds-switch::after { transition: none; } }"
+    },
+    {
+      "name": "Campo de formulario",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Un campo editable y una lista deshabilitada con valores legibles.",
+      "html": "<div class=\"ds-fields\"><label class=\"ds-label\">Nombre de la cuenta<input class=\"ds-field\" placeholder=\"Nombre de la cuenta\" required></label><label class=\"ds-label\">Moneda<select class=\"ds-field\" disabled><option>Bolívares (VES)</option></select></label></div>",
+      "css": ".ds-fields { display: grid; gap: 16px; }\n.ds-label { display: grid; gap: 6px; min-width: 0; color: var(--ink, #192127); font: 600 13px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; }\n.ds-field { min-width: 0; min-height: 40px; max-width: 100%; padding: 8px 12px; border-radius: var(--radius-control, 8px); border: 1px solid var(--field-border, #b7c1cb); background: var(--surface, #ffffff); color: var(--ink, #192127); caret-color: var(--accent, #13664f); font: 400 14px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; }\n.ds-field::placeholder { color: var(--mute, #515d68); opacity: 1; }\n.ds-field:focus-visible { outline: 2px solid var(--accent, #13664f); outline-offset: 2px; }\n.ds-field:focus-visible { border-color: var(--accent, #13664f); }\n.ds-field:disabled { background: var(--bg, #f5f6f8); color: var(--mute, #515d68); opacity: 1; -webkit-text-fill-color: var(--mute, #515d68); }\n.ds-field:is(:user-invalid, [aria-invalid=\"true\"]) { border-color: var(--bad, #a92924); }\nselect.ds-field { padding-right: 24px; }\n@media (max-width: 560px) { .ds-field { font-size: 16px; } }"
+    },
+    {
+      "name": "Navegación lateral",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "La sección actual combina una etiqueta semántica con un fondo verde suave.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Panel de administración\"><a class=\"ds-nav-link\" href=\"#terminals\"><svg class=\"ds-icon\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"M8 21h8m-4-4v4\"/></svg>Terminales</a><a class=\"ds-nav-link\" href=\"#accounting\" aria-current=\"page\"><svg class=\"ds-icon\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><rect x=\"4\" y=\"3\" width=\"16\" height=\"18\" rx=\"2\"/><path d=\"M8 3v18m4-13h4m-4 4h4m-4 4h2\"/></svg>Contabilidad</a></nav>",
+      "css": ".ds-nav { display: grid; gap: 4px; padding: 16px; border-right: 1px solid var(--line, #dce1e6); background: var(--bg, #f5f6f8); }\n.ds-nav-link { display: flex; align-items: center; gap: 12px; box-sizing: border-box; min-height: 42px; padding: 8px 10px; border-radius: var(--radius-control, 8px); color: var(--mute, #515d68); font: 500 14px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; text-decoration: none; }\n.ds-nav-link:hover { background: var(--hover, #eceff2); color: var(--ink, #192127); }\n.ds-nav-link[aria-current=\"page\"] { background: var(--brand-soft, #e4f1eb); color: var(--brand, #0b4a3a); font-weight: 700; }\n.ds-nav-link:focus-visible { outline: 2px solid var(--accent, #13664f); outline-offset: 3px; }\n.ds-icon { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }"
+    },
+    {
+      "name": "Etiquetas de estado",
+      "kind": "chip",
+      "refersTo": "chip-neutral",
+      "description": "Etiquetas para estados neutros, positivos, de advertencia y de error.",
+      "html": "<div class=\"ds-statuses\"><span class=\"ds-chip ds-chip-neutral\">Disponible · bloqueada</span><span class=\"ds-chip ds-chip-good\">En juego</span><span class=\"ds-chip ds-chip-warn\">Esperando PIN</span><span class=\"ds-chip ds-chip-bad\">Error</span></div>",
+      "css": ".ds-statuses { display: flex; flex-wrap: wrap; gap: 8px; } \n.ds-chip { display: inline-block; padding: 3px 8px; border-radius: 999px; font: 600 12px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; }\n.ds-chip-good { color: var(--good, #176346); background: var(--good-bg, #e8f4ed); }\n.ds-chip-warn { color: var(--warn, #7b4e08); background: var(--warn-bg, #fff5df); }\n.ds-chip-bad { color: var(--bad, #a92924); background: var(--bad-bg, #fff0ee); }\n.ds-chip-neutral { color: var(--mute, #515d68); background: var(--bg, #f5f6f8); }"
+    },
+    {
+      "name": "Panel con tabla",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Un panel de datos con encabezado, divisiones horizontales e importes alineados.",
+      "html": "<section class=\"ds-card\"><header class=\"ds-card-head\"><h2>Retiros pendientes</h2></header><div class=\"ds-card-table\"><table><thead><tr><th scope=\"col\">Terminal</th><th scope=\"col\" class=\"ds-number\">Importe</th></tr></thead><tbody><tr><td>Terminal 01</td><td class=\"ds-number\">Bs. 120,00</td></tr></tbody></table></div></section>",
+      "css": ".ds-card { min-width: 0; background: var(--surface, #ffffff); color: var(--ink, #192127); border: 1px solid var(--line, #dce1e6); border-radius: var(--radius-panel, 12px); font: 400 14px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; }\n.ds-card-head { padding: 16px 20px; border-bottom: 1px solid var(--line, #dce1e6); }\n.ds-card-head h2 { margin: 0; font-size: 16px; font-weight: 650; }\n.ds-card-table { overflow-x: auto; border-radius: 0 0 calc(var(--radius-panel, 12px) - 1px) calc(var(--radius-panel, 12px) - 1px); }\n.ds-card-table table { width: 100%; border-collapse: collapse; }\n.ds-card-table th { padding: 10px 16px; background: var(--bg, #f5f6f8); color: var(--mute, #515d68); font-size: 12px; font-weight: 600; text-align: left; }\n.ds-card-table td { padding: 12px 16px; font-variant-numeric: tabular-nums; }\n.ds-card-table :is(th, td) { border-bottom: 1px solid var(--line, #dce1e6); white-space: nowrap; }\n.ds-card-table :is(th, td):first-child { padding-left: 20px; }\n.ds-card-table :is(th, td):last-child { padding-right: 20px; }\n.ds-card-table tr:last-child td { border-bottom: 0; }\n.ds-card-table .ds-number { text-align: right; }"
+    },
+    {
+      "name": "Tarjeta de terminal",
+      "kind": "card",
+      "refersTo": "terminal-card",
+      "description": "Resume el estado, el saldo y las opciones de una terminal.",
+      "html": "<article class=\"ds-terminal\"><header class=\"ds-terminal-head\"><h3>Terminal 01</h3><span class=\"ds-chip ds-chip-neutral\">Disponible · bloqueada</span></header><dl class=\"ds-terminal-balance\"><dt>Saldo de sesión</dt><dd>—</dd></dl><div class=\"ds-terminal-actions\"><button class=\"ds-terminal-primary\" type=\"button\">Abrir sesión</button><button class=\"ds-terminal-options\" type=\"button\" popovertarget=\"ds-terminal-menu\" aria-label=\"Opciones de Terminal 01\">Opciones</button><div class=\"ds-terminal-popover\" id=\"ds-terminal-menu\" popover><button type=\"button\" class=\"ds-terminal-menu-action\" popovertarget=\"ds-terminal-menu\" popovertargetaction=\"hide\">Configurar juegos</button></div></div></article>",
+      "css": ".ds-terminal { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--line, #dce1e6); border-radius: var(--radius-panel, 12px); background: var(--surface, #ffffff); color: var(--ink, #192127); font: 400 14px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; }\n.ds-terminal-head, .ds-terminal-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }\n.ds-terminal-head h3 { margin: 0; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }\n.ds-terminal-head .ds-chip { display: inline-flex; align-items: center; gap: 6px; }\n.ds-terminal-head .ds-chip::before { content: ''; flex: 0 0 6px; height: 6px; border-radius: 50%; background: currentColor; }\n.ds-terminal-balance { display: grid; gap: 2px; margin: auto 0 0; }\n.ds-terminal-balance dt { color: var(--mute, #515d68); font-size: 12px; }\n.ds-terminal-balance dd { margin: 0; color: var(--mute, #515d68); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }\n.ds-terminal-actions { gap: 4px 8px; padding-top: 8px; border-top: 1px solid var(--line, #dce1e6); }\n.ds-chip { display: inline-block; padding: 3px 8px; border-radius: 999px; font: 600 12px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; }\n.ds-chip-good { color: var(--good, #176346); background: var(--good-bg, #e8f4ed); }\n.ds-chip-warn { color: var(--warn, #7b4e08); background: var(--warn-bg, #fff5df); }\n.ds-chip-bad { color: var(--bad, #a92924); background: var(--bad-bg, #fff0ee); }\n.ds-chip-neutral { color: var(--mute, #515d68); background: var(--bg, #f5f6f8); }\n.ds-terminal-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 8px 14px; border-radius: var(--radius-control, 8px); border: 1px solid var(--brand, #0b4a3a); background: var(--brand, #0b4a3a); color: var(--brand-ink, var(--surface, #ffffff)); font: 600 14px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; text-align: center; text-decoration: none; cursor: pointer; }\n.ds-terminal-primary:hover { background: var(--brand-hover, #07392d); border-color: var(--brand-hover, #07392d); }\n.ds-terminal-primary:focus-visible { outline: 2px solid var(--accent, #13664f); outline-offset: 3px; }\n.ds-terminal-primary:disabled { background: var(--bg, #f5f6f8); border-color: var(--line, #dce1e6); color: var(--mute, #515d68); cursor: default; }\n.ds-terminal-options { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 8px 14px; border-radius: var(--radius-control, 8px); border: 1px solid transparent; background: var(--surface, #ffffff); color: var(--ink, #192127); font: 600 14px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; text-align: center; text-decoration: none; cursor: pointer; }\n.ds-terminal-options:hover { background: var(--bg, #f5f6f8); }\n.ds-terminal-options:focus-visible { outline: 2px solid var(--accent, #13664f); outline-offset: 3px; }\n.ds-terminal-options:disabled { background: var(--bg, #f5f6f8); border-color: var(--line, #dce1e6); color: var(--mute, #515d68); cursor: default; }\n.ds-terminal-primary, .ds-terminal-options { min-height: 36px; padding: 5px 10px; font-size: 13px; }\n.ds-terminal-options { background: transparent; color: var(--mute, #515d68); }\n.ds-terminal-options:hover, .ds-terminal-actions:has(.ds-terminal-popover:popover-open) .ds-terminal-options { background: var(--bg, #f5f6f8); color: var(--ink, #192127); }\n.ds-terminal-options::after { content: ''; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1px 1px 0; rotate: 45deg; margin: -3px 1px 0 2px; }\n.ds-terminal-popover { inset: auto 16px 16px auto; min-width: 176px; max-width: calc(100% - 32px); margin: 0; padding: 4px; border: 0; border-radius: var(--radius-panel, 12px); background: var(--surface, #ffffff); color: var(--ink, #192127); box-shadow: var(--shadow-overlay, 0 16px 48px rgb(25 33 39 / 22%)); }\n@supports (position-area: block-end span-inline-start) { .ds-terminal-popover { inset: auto; position-area: block-end span-inline-start; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; margin-block: 4px; justify-self: end; } }\n.ds-terminal-menu-action { display: flex; align-items: center; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: var(--radius-control, 8px); background: transparent; color: inherit; font: 400 13px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; text-align: start; cursor: pointer; }\n.ds-terminal-menu-action:hover { background: var(--bg, #f5f6f8); }\n.ds-terminal-menu-action:focus-visible { outline: 2px solid var(--accent, #13664f); outline-offset: -2px; }\n@media (pointer: coarse) { .ds-terminal-primary, .ds-terminal-options, .ds-terminal-menu-action { min-height: 44px; } }"
+    },
+    {
+      "name": "Diálogo de formulario",
+      "kind": "custom",
+      "refersTo": "dialog",
+      "description": "El formulario de cuenta usa un diálogo de ancho contenido con acciones al pie.",
+      "html": "<button class=\"ds-dialog-primary\" type=\"button\" commandfor=\"ds-account-dialog\" command=\"show-modal\">Agregar cuenta</button><dialog class=\"ds-dialog\" id=\"ds-account-dialog\" aria-labelledby=\"ds-account-title\"><header class=\"ds-dialog-head\"><h2 id=\"ds-account-title\">Agregar cuenta</h2><button class=\"ds-dialog-close\" type=\"button\" commandfor=\"ds-account-dialog\" command=\"close\" aria-label=\"Cerrar\"><svg class=\"ds-icon\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"m6 6 12 12M18 6 6 18\"/></svg></button></header><div class=\"ds-dialog-body\"><form class=\"ds-dialog-form\" method=\"dialog\"><label>Nombre de la cuenta<input class=\"ds-dialog-field\" name=\"name\" required></label><div class=\"ds-dialog-actions\"><button class=\"ds-dialog-secondary\" type=\"submit\" formnovalidate>Cancelar</button><button class=\"ds-dialog-primary\" type=\"submit\">Guardar cuenta</button></div></form></div></dialog>",
+      "css": ".ds-dialog { --modal-gutter: 24px; width: min(540px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 0; overflow: hidden; border: 0; border-radius: var(--radius-panel, 12px); background: var(--surface, #ffffff); color: var(--ink, #192127); box-shadow: var(--shadow-overlay, 0 16px 48px rgb(25 33 39 / 22%)); font: 400 14px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; }\n.ds-dialog[open] { display: flex; flex-direction: column; }\n.ds-dialog::backdrop { background: rgb(25 33 39 / 44%); }\n.ds-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px var(--modal-gutter); border-bottom: 1px solid var(--line, #dce1e6); }\n.ds-dialog-head h2 { margin: 0; font-size: 18px; line-height: 1.3; }\n.ds-dialog-close { flex: none; display: inline-grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid var(--line, #dce1e6); border-radius: var(--radius-control, 8px); background: var(--surface, #ffffff); color: var(--mute, #515d68); cursor: pointer; }\n.ds-dialog-close:hover { background: var(--hover, #eceff2); color: var(--ink, #192127); }\n.ds-dialog-close:focus-visible { outline: 2px solid var(--accent, #13664f); outline-offset: 3px; }\n.ds-icon { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }\n.ds-dialog-body { padding: 20px var(--modal-gutter); overflow: auto; }\n.ds-dialog-form { display: grid; gap: 16px; }\n.ds-dialog-form label { display: grid; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; }\n.ds-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 16px; margin-top: 4px; border-top: 1px solid var(--line, #dce1e6); }\n.ds-dialog-field { min-width: 0; min-height: 40px; max-width: 100%; padding: 8px 12px; border-radius: var(--radius-control, 8px); border: 1px solid var(--field-border, #b7c1cb); background: var(--surface, #ffffff); color: var(--ink, #192127); caret-color: var(--accent, #13664f); font: 400 14px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; }\n.ds-dialog-field::placeholder { color: var(--mute, #515d68); opacity: 1; }\n.ds-dialog-field:focus-visible { outline: 2px solid var(--accent, #13664f); outline-offset: 2px; }\n.ds-dialog-field:focus-visible { border-color: var(--accent, #13664f); }\n.ds-dialog-field:disabled { background: var(--bg, #f5f6f8); color: var(--mute, #515d68); opacity: 1; -webkit-text-fill-color: var(--mute, #515d68); }\n.ds-dialog-field:is(:user-invalid, [aria-invalid=\"true\"]) { border-color: var(--bad, #a92924); }\nselect.ds-dialog-field { padding-right: 24px; }\n@media (max-width: 560px) { .ds-dialog-field { font-size: 16px; } }\n.ds-dialog-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 8px 14px; border-radius: var(--radius-control, 8px); border: 1px solid var(--brand, #0b4a3a); background: var(--brand, #0b4a3a); color: var(--brand-ink, var(--surface, #ffffff)); font: 600 14px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; text-align: center; text-decoration: none; cursor: pointer; }\n.ds-dialog-primary:hover { background: var(--brand-hover, #07392d); border-color: var(--brand-hover, #07392d); }\n.ds-dialog-primary:focus-visible { outline: 2px solid var(--accent, #13664f); outline-offset: 3px; }\n.ds-dialog-primary:disabled { background: var(--bg, #f5f6f8); border-color: var(--line, #dce1e6); color: var(--mute, #515d68); cursor: default; }\n.ds-dialog-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 8px 14px; border-radius: var(--radius-control, 8px); border: 1px solid var(--line, #dce1e6); background: var(--surface, #ffffff); color: var(--ink, #192127); font: 600 14px/1.45 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; text-align: center; text-decoration: none; cursor: pointer; }\n.ds-dialog-secondary:hover { background: var(--bg, #f5f6f8); }\n.ds-dialog-secondary:focus-visible { outline: 2px solid var(--accent, #13664f); outline-offset: 3px; }\n.ds-dialog-secondary:disabled { background: var(--bg, #f5f6f8); border-color: var(--line, #dce1e6); color: var(--mute, #515d68); cursor: default; }\n@media (max-width: 560px) { .ds-dialog { --modal-gutter: 16px; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Mesa de trabajo",
+    "overview": "El panel de administración organiza terminales, cobros y datos de juego sobre una superficie blanca. La navegación gris, los títulos alineados y las divisiones finas ayudan a localizar una vista y comparar sus datos.\n\nEl verde identifica la marca, las acciones primarias y la sección activa. Los bordes de los campos y el contraste de sus valores permiten leer los formularios durante la edición y en estados deshabilitados.",
+    "keyCharacteristics": [
+      "Superficie de trabajo blanca y navegación en gris claro.",
+      "Controles con contorno visible y foco de teclado verde.",
+      "Cifras tabulares y estados con etiquetas de texto."
+    ],
+    "rules": [],
+    "dos": [
+      "Usa blanco como fondo de trabajo y reserva el verde para la marca, las acciones primarias, la selección y los estados pertinentes.",
+      "Usa el borde de campo y conserva visibles los valores al deshabilitar los campos.",
+      "Acompaña el color de estado con un texto y conserva el contorno de foco visible.",
+      "Alinea los importes a la derecha y usa cifras tabulares para facilitar su comparación."
+    ],
+    "donts": []
+  }
+}
