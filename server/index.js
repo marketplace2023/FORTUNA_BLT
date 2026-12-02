@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { Store, newMeters } from './store.js';
-import { Sessions, RateLimit, hashPassword, checkPassword } from './auth.js';
+import { Sessions, sessionAge, RateLimit, hashPassword, checkPassword } from './auth.js';
 import { loadGames, buildGame, publicInfo, readPar, settleRound, ROOT } from './games/index.js';
 import { CATALOG, BETS } from './games/catalog.js';
 import { normalizeRouletteBets } from './engine/roulette.js';
@@ -28,8 +28,7 @@ if (production && !fs.existsSync(path.join(PUBLIC_DIR, 'index.html'))) {
 
 const store = new Store(DATA_DIR);
 let games = loadGames();
-const sessions = new Sessions(12 * 3600e3);
-const adminSessions = new Sessions(4 * 3600e3);
+const sessions = new Sessions(path.join(DATA_DIR, 'sessions.json'));
 const loginLimit = new RateLimit(10, 10 * 60e3);
 const demoLimit = new RateLimit(20, 60 * 60e3);
 const raceCardLimit = new RateLimit(120, 60e3);
@@ -76,14 +75,30 @@ function send(res, status, body, headers = {}) {
 }
 
 function cookies(req) {
-  const out = {};
+  const out = Object.create(null);
   for (const part of (req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
   }
   return out;
 }
 const setCookie = (name, value, maxAge) => `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
+
+const sessionCookies = {
+  get(req, kind) {
+    return sessions.get(kind, cookies(req)[kind]);
+  },
+  start(req, res, kind, subject, { clear = [], replaceSubject = false } = {}) {
+    const current = cookies(req);
+    const revoke = [kind, ...clear].filter((name) => current[name]).map((name) => [name, current[name]]);
+    const token = sessions.create(kind, subject, { revoke, replaceSubject });
+    res.setHeader('Set-Cookie', [setCookie(kind, token, sessionAge[kind]), ...clear.map((name) => setCookie(name, '', 0))]);
+  },
+  end(req, res, kind) {
+    sessions.destroy(kind, cookies(req)[kind]);
+    res.setHeader('Set-Cookie', setCookie(kind, '', 0));
+  },
+};
 
 async function readJson(req) {
   if (req.method === 'GET' || req.method === 'HEAD') return {};
@@ -110,7 +125,7 @@ function route(method, pattern, handler) {
 
 // ───────────── Helpers de dominio ─────────────
 function currentPlayer(req) {
-  const id = sessions.get(cookies(req).sid);
+  const id = sessionCookies.get(req, 'sid')?.subject;
   const p = id && store.state.players[id];
   return p?.demo ? p : null;
 }
@@ -129,7 +144,7 @@ function requirePlayer(req) {
 }
 function currentAdmin(req) {
   if (terminals.device(req)) return null;
-  const username = adminSessions.get(cookies(req).asid);
+  const username = sessionCookies.get(req, 'asid')?.subject;
   return username && Object.hasOwn(store.state.admins, username) ? store.state.admins[username] : null;
 }
 function requireAdmin(req) {
@@ -151,13 +166,7 @@ function adminLog(admin, action, target, detail) {
 const accounting = setupAccounting({ store, route, fail, requireAdmin });
 const terminals = setupTerminals({
   accounting,
-  store, catalog: CATALOG, route, fail, cookies, setCookie, requireAdmin, loginLimit, ip,
-  clearLogins(req) {
-    const { sid, asid } = cookies(req);
-    sessions.destroy(sid);
-    adminSessions.destroy(asid);
-    return [setCookie('sid', '', 0), setCookie('asid', '', 0)];
-  },
+  store, catalog: CATALOG, route, fail, sessionCookies, requireAdmin, loginLimit, ip,
 });
 const roundAccount = (p) => ({ playerId: p.id, terminalId: p.terminalId, agencyId: p.agencyId, demo: p.demo || undefined });
 function roundName(e) {
@@ -248,8 +257,7 @@ function registerAgency(req, _p, body, res) {
   Object.defineProperty(store.state.admins, username, { value: a, enumerable: true, configurable: true, writable: true });
   try { store.save(); } catch (err) { delete store.state.admins[username]; throw err; }
   adminLog(a, 'agency_register', a.agencyId);
-  adminSessions.destroy(cookies(req).asid);
-  res.setHeader('Set-Cookie', setCookie('asid', adminSessions.create(username), 4 * 3600));
+  sessionCookies.start(req, res, 'asid', username);
   return { username, role: a.role, site: SITE_NAME };
 }
 route('POST', '/api/auth/register', registerAgency);
@@ -263,13 +271,12 @@ route('POST', '/api/auth/demo', async (req, _p, _b, res) => {
   store.save();
   store.append({ type: 'player', action: 'demo', playerId: id, username: store.state.players[id].username });
   store.append({ type: 'credit', playerId: id, amount: toUnits(DEMO_CREDITS), demo: true, by: 'system', note: 'Saldo demo inicial' });
-  res.setHeader('Set-Cookie', setCookie('sid', sessions.create(id), 12 * 3600));
+  sessionCookies.start(req, res, 'sid', id);
   return playerView(store.state.players[id]);
 });
 
 route('POST', '/api/auth/logout', (req, _p, _b, res) => {
-  sessions.destroy(cookies(req).sid);
-  res.setHeader('Set-Cookie', setCookie('sid', '', 0));
+  sessionCookies.end(req, res, 'sid');
   return { ok: true };
 });
 
@@ -422,8 +429,7 @@ function loginAdmin(req, _p, body, res) {
   const username = String(body.username || '').trim().toLowerCase();
   const a = Object.hasOwn(store.state.admins, username) && store.state.admins[username];
   if (!a || !checkPassword(String(body.password || ''), a)) fail(401, 'Credenciales incorrectas');
-  adminSessions.destroy(cookies(req).asid);
-  res.setHeader('Set-Cookie', setCookie('asid', adminSessions.create(a.username), 4 * 3600));
+  sessionCookies.start(req, res, 'asid', a.username);
   adminLog(a, 'login', ip(req));
   return { username: a.username, role: a.role };
 }
@@ -431,8 +437,7 @@ route('POST', '/admin/api/login', loginAdmin);
 route('POST', '/api/auth/login', loginAdmin);
 
 route('POST', '/admin/api/logout', (req, _p, _b, res) => {
-  adminSessions.destroy(cookies(req).asid);
-  res.setHeader('Set-Cookie', setCookie('asid', '', 0));
+  sessionCookies.end(req, res, 'asid');
   return { ok: true };
 });
 

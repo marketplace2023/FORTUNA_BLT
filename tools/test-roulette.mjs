@@ -85,8 +85,7 @@ test('la API registra y reproduce un giro, incluso después de reiniciar', async
   }
 
   const terminalCredentials = { agency: 'admin', name: 'VLT-05', password: 'roulette-terminal-test' };
-  async function activate() {
-    await request('/api/terminal/login', terminalCredentials);
+  async function unlock() {
     const { player } = await request('/api/terminal/unlock', { sessionId: play.id, pin: play.pin });
     access = player.sessionId;
   }
@@ -106,7 +105,8 @@ test('la API registra y reproduce un giro, incluso después de reiniciar', async
     assert.equal(terminal.name, 'VLT-05');
     const account = await request('/admin/api/accounting/accounts', { name: 'Caja', currency: 'VES', methods: ['Efectivo'] });
     play = await request(`/admin/api/terminals/${terminal.id}/sessions`, { accountId: account.id, method: 'Efectivo', amount: 2000 });
-    await activate();
+    await request('/api/terminal/login', terminalCredentials);
+    await unlock();
     await request('/api/spin', { ...requestBody, bets: [{ id: 'invalid', amount: 1 }] }, 400);
     await request('/api/spin', { ...requestBody, bets: [{ id: 'red', amount: 2001 }] }, 402);
     await request('/api/spin', { ...requestBody, bets: [{ id: 'red', amount: 0.19 }] }, 400);
@@ -140,10 +140,10 @@ test('la API registra y reproduce un giro, incluso después de reiniciar', async
     state.terminals[terminal.id].number = 5;
     delete state.terminals[terminal.id].name;
     await writeFile(stateFile, JSON.stringify(state));
-    terminalCredentials.name = 'Terminal 5';
     await start();
-    await activate();
-    assert.equal((await request('/admin/api/login', { username: 'admin', password: 'roulette-test-password' })).username, 'admin');
+    assert.equal((await request('/api/terminal')).name, 'Terminal 5');
+    await unlock();
+    assert.equal((await request('/admin/api/me')).username, 'admin');
     assert.deepEqual((await request('/admin/api/terminals')).terminals[0].disabledGameIds, [gameId]);
     assert.ok(!(await request('/api/games')).some(({ id }) => id === gameId));
     await request(`/api/games/${gameId}`, undefined, 403);
@@ -167,25 +167,22 @@ test('la API registra y reproduce un giro, incluso después de reiniciar', async
       .digest('hex').slice(0, 20).toUpperCase().match(/.{4}/g).join('-');
     const ticket = { reference: `R-${legacy.seq}`, code };
     await start();
-    await request('/admin/api/login', { username: 'admin', password: 'roulette-test-password' });
     const { pending: [pending] } = await request('/admin/api/terminals');
     assert.equal(pending.reference, ticket.reference);
     assert.equal(pending.payout, slot.balance);
     assert.equal('code' in pending, false);
-    await request('/api/terminal/login', terminalCredentials);
     const { player: resumed } = await request('/api/terminal/resume', ticket);
     assert.equal(resumed.id, play.id);
     assert.equal(resumed.balance, slot.balance);
     await stop();
     await start();
-    assert.equal((await request('/api/terminal/login', terminalCredentials)).status, 'ticket');
+    assert.equal((await request('/api/terminal')).status, 'ticket');
     const { player: restored } = await request('/api/terminal/resume', ticket);
     assert.equal(restored.balance, slot.balance);
     assert.notEqual(restored.sessionId, resumed.sessionId);
     access = restored.sessionId;
     assert.deepEqual(await request('/api/spin', requestBody), round);
     const { receipt: newReceipt } = await request('/api/terminal/cashout', { sessionId: access });
-    await request('/admin/api/login', { username: 'admin', password: 'roulette-test-password' });
     const paid = await request(`/admin/api/play-sessions/${play.id}/pay`, { reference: newReceipt.reference, code: newReceipt.code });
     assert.equal(paid.status, 'paid');
     const audit = execFileSync(process.execPath, ['tools/verify-ledger.js', path.join(dir, 'ledger.jsonl'), path.join(dir, 'state.json')], { encoding: 'utf8' });

@@ -48,13 +48,13 @@ try{
   const terminal=await adminPost('/admin/api/terminals',credentials);
   const account=await adminPost('/admin/api/accounting/accounts',{name:'Caja',currency:'VES',methods:['Efectivo']});
   play=await adminPost(`/admin/api/terminals/${terminal.id}/sessions`,{accountId:account.id,method:'Efectivo',amount:2000});
-  const activate=async()=>{
-    assert.equal((await post('/api/terminal/login',credentials)).status(),200);
+  const unlock=async()=>{
     const response = await post('/api/terminal/unlock', { sessionId: play.id, pin: play.pin });
     assert.equal(response.status(), 200);
     access = (await response.json()).player.sessionId;
   };
-  await activate();await cashier.close();
+  assert.equal((await post('/api/terminal/login',credentials)).status(),200);
+  await unlock();await cashier.close();
   await page.reload();await page.waitForFunction(()=>document.querySelector('#balance').textContent.includes('000'));await page.emulateMedia({reducedMotion:'reduce'});
   await page.getByRole('button',{name:'Apostar a León',exact:true}).click();await page.getByRole('button',{name:'Apostar a León',exact:true}).click();await page.getByRole('button',{name:'Apostar a Tigre',exact:true}).click();assert.equal(await page.locator('#total').textContent(),'3,00');assert((await page.locator('#basket').textContent()).includes('76,80'));
   await page.getByRole('button',{name:'Quitar ficha de León',exact:true}).click();assert.equal(await page.locator('#total').textContent(),'2,00');await page.getByRole('button',{name:'Apostar a León',exact:true}).click();
@@ -83,7 +83,7 @@ try{
   await page.goto(origin+'/play/ruleta-eclipse');await page.waitForSelector('canvas');
   await page.goto(origin+'/play/panda-zen');await page.waitForFunction(()=>document.querySelectorAll('#board .cell').length===15);
   const beforeRestart=(await get('/api/me')).balance;
-  await stop();await start();await activate();const duplicate=await (await post('/api/spin',firstPayload)).json();assert.deepEqual(duplicate,first);assert.equal((await get('/api/me')).balance,beforeRestart);
+  await stop();await start();await unlock();const duplicate=await (await post('/api/spin',firstPayload)).json();assert.deepEqual(duplicate,first);assert.equal((await get('/api/me')).balance,beforeRestart);
   assert.equal((await post('/api/spin',{...firstPayload,bets:[{id:'animal:1',amount:1}]})).status(),409);
   const audit=spawnSync(process.execPath,['tools/verify-ledger.js',path.join(dir,'ledger.jsonl'),path.join(dir,'state.json')],{cwd:root,encoding:'utf8',windowsHide:true});assert.equal(audit.status,0,audit.stdout+audit.stderr);console.log(audit.stdout.trim());assert.deepEqual(errors,[]);
   console.log('PASS FortunaZoo: 40 animal choices, responsive art, betting chips, exact pointer on all 40 pockets, replay without charge, wallet, double click, lost responses, reload/restart recovery, audit, alpha and existing-game regression.');

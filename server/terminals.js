@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { Sessions, RateLimit, hashPassword, checkPassword } from './auth.js';
+import { RateLimit, hashPassword, checkPassword } from './auth.js';
 import { randomId, sha256, toCredits } from './util.js';
 
 export const agencyId = (admin) => admin.agencyId || `owner:${admin.username}`;
@@ -36,21 +36,26 @@ function migrateTerminalNames(store) {
   if (changed) store.save();
 }
 
-const terminalCookieAge = 30 * 86400;
 const receiptDisplayMs = 3 * 60e3;
 const shortTicketAlphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const isOpen = (play) => play?.status === 'waiting' || play?.status === 'active';
 const reference = (seq) => `R-${seq}`;
 const activation = (p) => p.activation ?? p.seq;
 
-export function setupTerminals({ store, accounting, catalog, route, fail, cookies, setCookie, requireAdmin, loginLimit, ip, clearLogins }) {
+export function setupTerminals({ store, accounting, catalog, route, fail, sessionCookies, requireAdmin, loginLimit, ip }) {
   migrateTerminalNames(store);
   const gameIds = new Set(catalog.map((game) => game.id));
-  const devices = new Sessions(terminalCookieAge * 1000);
+  // La vinculación sobrevive al reinicio, pero el jugador vuelve a introducir su PIN o ticket.
+  const devices = new WeakMap();
   const pinLimit = new RateLimit(5, 5 * 60e3);
   const ticketLimit = new RateLimit(10, 5 * 60e3);
-  const device = (req) => devices.get(cookies(req).tsid);
   const getTerminal = (id) => Object.hasOwn(store.state.terminals, id) ? store.state.terminals[id] : null;
+  const device = (req) => {
+    const session = sessionCookies.get(req, 'tsid');
+    if (!session || !getTerminal(session.subject)) return null;
+    if (!devices.has(session)) devices.set(session, { terminalId: session.subject });
+    return devices.get(session);
+  };
   const disabledGames = (terminalId) => store.terminalDisabledGames.get(terminalId) ?? [];
   const allowsGame = (terminalId, gameId) => !store.terminalDisabledGames.get(terminalId)?.includes(gameId);
   const availableGameIds = (terminalId) => [...gameIds]
@@ -170,18 +175,15 @@ export function setupTerminals({ store, accounting, catalog, route, fail, cookie
     const name = typeof body.name === 'string' ? nameKey(body.name) : '';
     const t = Object.values(store.state.terminals).find((t) => t.agency === agency && nameKey(t.name) === name);
     if (!t || !checkPassword(String(body.password || ''), t)) fail(401, 'Credenciales de terminal incorrectas');
-    devices.destroyWhere((d) => d.terminalId === t.id);
-    const d = { terminalId: t.id };
-    res.setHeader('Set-Cookie', [setCookie('tsid', devices.create(d), terminalCookieAge), ...clearLogins(req)]);
-    return state(d);
+    sessionCookies.start(req, res, 'tsid', t.id, { clear: ['sid', 'asid'], replaceSubject: true });
+    return state({ terminalId: t.id });
   });
 
   route('POST', '/api/terminal/logout', (req, _params, body, res) => {
     const d = requireDevice(req);
     if (!loginLimit.allow(`terminal-logout|${d.terminalId}`)) fail(429, 'Demasiados intentos, espera unos minutos');
     if (!checkPassword(String(body.password || ''), getTerminal(d.terminalId))) fail(401, 'Contraseña de terminal incorrecta');
-    devices.destroy(cookies(req).tsid);
-    res.setHeader('Set-Cookie', setCookie('tsid', '', 0));
+    sessionCookies.end(req, res, 'tsid');
     return { ok: true };
   });
 
