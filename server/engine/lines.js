@@ -34,19 +34,20 @@ function evaluate(m, grid) {
   for (let li = 0; li < m.lines.length; li++) {
     const line = m.lines[li];
     let base = null;
-    let ok = true;
-    for (let c = 0; c < line.length; c++) {
-      const s = grid[c][line[c]];
-      if (s === 'X') { ok = false; break; }
+    const minMatch = m.minMatch ?? line.length;
+    let len = 0;
+    for (; len < line.length; len++) {
+      const s = grid[len][line[len]];
+      if (s === 'X') break;
       if (s === 'W') continue;
       if (base === null) base = s;
-      else if (s !== base) { ok = false; break; }
+      else if (s !== base) break;
     }
-    if (!ok) continue;
+    if (len < minMatch) continue;
     if (base === null) base = 'W';
-    const pay = (m.pay[base]?.[0] || 0) / m.payDiv;
+    const pay = (m.pay[base]?.[len - minMatch] || 0) / m.payDiv;
     if (!pay) continue;
-    wins.push({ line: li, sym: base, len: line.length, pay, pos: line.map((r, c) => [c, r]) });
+    wins.push({ line: li, sym: base, len, pay, pos: line.slice(0, len).map((r, c) => [c, r]) });
     sum += pay;
   }
   let mult = 1;

@@ -17,7 +17,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
   await new Promise((resolve) => probe.close(resolve));
   const origin = `http://127.0.0.1:${port}`;
   const dir = await mkdtemp(path.join(tmpdir(), 'vlt-terminals-'));
-  const server = spawn(process.execPath, ['server/index.js'], {
+  const server = spawn(process.execPath, ['server/index.js', '--dev'], {
     env: { ...process.env, PORT: String(port), DATA_DIR: dir, ADMIN_PASSWORD: 'terminal-test-admin' },
     stdio: 'ignore', windowsHide: true,
   });
@@ -27,7 +27,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
       if ((await fetch(origin + '/api/site').catch(() => null))?.ok) break;
       await delay(100);
     }
-    browser = await chromium.launch({ channel: 'msedge', headless: true });
+    browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--enable-unsafe-swiftshader'] });
     const cashier = await browser.newContext({ baseURL: origin });
     const machine = await browser.newContext({ baseURL: origin, reducedMotion: 'reduce' });
     const other = await browser.newContext({ baseURL: origin });
@@ -51,6 +51,16 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     const username = 'agencia_centro';
     const agencyPassword = 'agencia-caja-test';
     const password = 'terminal-cinco-test';
+    const owner = await browser.newContext({ baseURL: origin });
+    await request(owner, '/admin/api/login', { data: { username: 'admin', password: 'terminal-test-admin' } });
+    assert.ok((await request(owner, '/admin/api/games')).some(({ id }) => id === 'club-frutal'));
+    const clubSettings = '/admin/api/games/club-frutal';
+    await request(owner, clubSettings, { data: { enabled: false } });
+    assert.ok(!(await request(owner, '/api/games')).some(({ id }) => id === 'club-frutal'));
+    await request(owner, '/api/games/club-frutal', { status: 403 });
+    await request(owner, clubSettings, { data: { enabled: true, minBet: 1, maxBet: 20 } });
+    assert.deepEqual((await request(owner, '/api/games/club-frutal')).bets, [1, 2, 4, 10, 20]);
+    await owner.close();
     async function checkModalButton(button) {
       await button.waitFor();
       assert.ok(await button.evaluate((element) => {
@@ -200,21 +210,24 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     const koiOption = panel.getByRole('checkbox', { name: 'Koi Dorado' });
     assert.ok(await koiOption.isChecked());
     await koiOption.uncheck();
+    await panel.getByRole('checkbox', { name: 'Club Frutal' }).uncheck();
     await panel.getByRole('searchbox', { name: 'Buscar juego' }).fill('hipodromo');
     assert.equal(await koiOption.count(), 0);
     await panel.getByRole('checkbox', { name: 'Hipódromo Royale' }).uncheck();
     await panel.getByRole('button', { name: 'Guardar cambios' }).click();
     await panel.getByText('Juegos guardados · VLT-05').waitFor();
     await koi.waitFor({ state: 'detached' });
+    assert.equal(await screen.getByRole('link', { name: /Club Frutal/ }).count(), 0);
     await request(machine, `/api/games?version=${catalogVersion}`, { status: 409 });
     assert.equal(await screen.getByRole('link', { name: /Hipódromo Royale/ }).count(), 0);
     assert.ok((await request(other, '/api/games')).some(({ id }) => id === 'koi-dorado'));
     await request(machine, '/api/games/koi-dorado', { status: 403 });
     await request(machine, '/api/spin', { session: access, data: { gameId: 'koi-dorado', bet: 1 }, status: 403 });
+    await request(machine, '/api/spin', { session: access, data: { gameId: 'club-frutal', bet: 1 }, status: 403 });
     await request(machine, '/api/racing/card', { session: access, status: 403 });
     await request(machine, '/api/racing/bet', { session: access, data: { token: unusedToken, horseId: 1, bet: 1 }, status: 403 });
     assert.equal((await request(machine, '/api/racing/bet', { session: access, data: { token, horseId: 1, bet: 1 } })).roundId, race.roundId);
-    for (const url of ['/play/koi-dorado', '/play/hipodromo-royale', '/racing.html']) {
+    for (const url of ['/play/koi-dorado', '/play/club-frutal', '/play/hipodromo-royale', '/racing.html']) {
       const response = await machine.request.get(url, { maxRedirects: 0 });
       assert.equal(response.status(), 302);
       assert.equal(response.headers().location, '/terminal');
@@ -296,7 +309,19 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     assert.equal((await request(secondMachine, '/api/terminal/login', { data: secondCredentials })).status, 'ticket');
     const { player: readmitted } = await request(secondMachine, resume, { data: ticket });
     assert.notEqual(readmitted.sessionId, resumed.sessionId);
-    const newRound = await request(secondMachine, '/api/spin', { session: readmitted.sessionId, data: { gameId: 'koi-dorado', bet: 1 } });
+    await secondScreen.goto('/terminal');
+    await secondScreen.getByRole('link', { name: /Club Frutal/ }).click();
+    const clubSpin = secondScreen.waitForResponse((response) => response.url().endsWith('/api/spin'));
+    await secondScreen.getByRole('button', { name: 'GIRAR', exact: true }).press('Enter');
+    const newRoundResponse = await clubSpin;
+    assert.equal(newRoundResponse.status(), 200);
+    const newRound = await newRoundResponse.json();
+    assert.equal(newRound.balance, Number((readmitted.balance - newRound.bet + newRound.win).toFixed(4)));
+    const verify = await request(secondMachine, `/api/rounds/${newRound.roundId}/verify`, { session: readmitted.sessionId });
+    assert.equal(verify.round.gameId, 'club-frutal');
+    assert.equal(verify.ok, true);
+    await secondScreen.getByRole('button', { name: 'Volver al lobby' }).press('Enter');
+    await secondScreen.waitForURL('**/terminal');
     await request(secondMachine, '/api/terminal/cashout', { data: { sessionId: resumed.sessionId }, status: 409 });
     const { receipt: finalReceipt } = await request(secondMachine, '/api/terminal/cashout', { data: { sessionId: readmitted.sessionId } });
     assert.equal(finalReceipt.payout, newRound.balance);

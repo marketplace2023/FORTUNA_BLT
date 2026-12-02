@@ -6,6 +6,11 @@ let games = [];
 let filter = 'all';
 const terminalPage = /^\/terminal\/?$/.test(location.pathname);
 const illustratedCovers = {
+  'club-frutal': {
+    className: 'themed-card',
+    background: "#102723 url('/assets/club-frutal/cover.webp') center / cover",
+    showSymbols: false,
+  },
   'hipodromo-royale': { className: 'racing-card', background: "linear-gradient(0deg, #132d20, transparent 80%), url('/assets/racing/grounds.png') center / cover" },
   'panda-zen': { className: 'panda-card', background: "linear-gradient(0deg, #1c382b, transparent 75%), url('/assets/panda/garden.png') left top / cover" },
   'koi-dorado': { className: 'koi-card', background: "linear-gradient(0deg, #052a27 0%, transparent 60%), url('/assets/koi/scene.png') center 15% / cover" },
@@ -81,11 +86,11 @@ function renderGrid() {
   const grid = $('#grid');
   grid.replaceChildren();
   const visibleGames = games.filter((game) => filter === 'all' || game.engine === filter);
+  const count = visibleGames.length;
   if (!terminalPage) {
-    const count = visibleGames.length;
     $('#games-count').textContent = count === 1 ? '1 juego' : `${count} juegos`;
   }
-  if (!visibleGames.length) {
+  if (!count) {
     const message = terminalPage && !games.length
       ? 'Esta terminal no tiene juegos disponibles.'
       : 'No hay juegos disponibles en esta categoría.';
@@ -105,7 +110,7 @@ function renderGrid() {
       el('a', { class: `card${themeClass}${cover ? ` ${cover.className}` : ''}`, href: `/play/${g.id}`, onclick: terminalPage ? undefined : (e) => go(e, g) },
         el('div', { class: 'cover', style: { background: coverBackground } },
           el('span', { class: 'play-pill', 'aria-hidden': 'true' }, 'Jugar'),
-          art ? el('img', { class: 'slot-cover-art', src: art, alt: '', loading: 'lazy', decoding: 'async' }) : [
+          art ? el('img', { class: 'slot-cover-art', src: art, alt: '', loading: 'lazy', decoding: 'async' }) : cover?.showSymbols !== false && [
             el('span', { class: 'mini m1', 'aria-hidden': 'true' }, b),
             el('span', { class: 'mini m2', 'aria-hidden': 'true' }, c),
             d ? el('span', { class: 'mini m3', 'aria-hidden': 'true' }, d) : null,

@@ -619,6 +619,7 @@ route('GET', '/admin/api/ledger/export', (req, _p, _b, res) => {
 
 // ───────────── Estáticos ─────────────
 const gamePages = new Map([
+  ['club-frutal', 'club-frutal.html'],
   ['koi-dorado', 'koi.html'],
   ['frutas-neon', 'neon.html'],
   ['dragon-jade', 'dragon.html'],
@@ -637,6 +638,10 @@ let vite;
 
 async function serveStatic(req, res, pathname) {
   pathname = decodeURIComponent(pathname);
+  if (pathname === '/club-frutal.html') {
+    res.writeHead(302, { Location: '/play/club-frutal', 'Cache-Control': 'no-store' }).end();
+    return;
+  }
   const d = terminals.device(req);
   const adminPage = /^\/admin(?:\/index\.html|\/)?$/.test(pathname);
   const gameId = pathname.match(/^\/play\/([\w-]+)\/?$/)?.[1];

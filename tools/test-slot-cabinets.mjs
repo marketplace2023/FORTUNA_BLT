@@ -22,7 +22,7 @@ const origin = `http://127.0.0.1:${port}`;
 await new Promise((resolve) => probe.close(resolve));
 
 const dataDir = await mkdtemp(path.join(tmpdir(), 'fortuna-slot-cabinets-'));
-const server = spawn(process.execPath, ['server/index.js'], {
+const server = spawn(process.execPath, ['server/index.js', '--dev'], {
   cwd: path.resolve(import.meta.dirname, '..'),
   env: { ...process.env, PORT: String(port), DATA_DIR: dataDir },
   stdio: ['ignore', 'ignore', 'inherit'],
@@ -145,7 +145,7 @@ try {
     await delay(100);
   }
 
-  browser = await chromium.launch({ channel: 'msedge', headless: true });
+  browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--enable-unsafe-swiftshader'] });
   const context = await browser.newContext({ baseURL: origin, reducedMotion: 'reduce' });
   context.setDefaultTimeout(4000);
   await context.route(/^https:\/\/fonts\./, (route) => route.abort());
@@ -178,6 +178,32 @@ try {
       await page.setViewportSize({ width: 1440, height: 900 });
       const response = await page.goto(`/play/${id}`, { waitUntil: 'domcontentloaded' });
       assert.equal(response.status(), 200);
+      if (id === 'club-frutal') {
+        await page.locator('#loading').waitFor({ state: 'detached', timeout: 15000 });
+        const demo = page.getByRole('button', { name: 'Jugar demo', exact: true });
+        const spin = page.getByRole('button', { name: 'GIRAR', exact: true });
+        await demo.or(spin).waitFor();
+        if (await demo.isVisible()) await demo.press('Enter');
+        await spin.waitFor();
+        for (const [width, height] of sizes) {
+          await page.setViewportSize({ width, height });
+          await page.waitForFunction(([w, h]) => {
+            const canvas = document.querySelector('#arcade canvas');
+            return canvas.clientWidth === w && canvas.clientHeight === h;
+          }, [width, height]);
+          await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          const bets = page.getByRole('button', { name: /^Apostar / });
+          assert.equal(await bets.count(), config.bets.length);
+          for (const button of await bets.all()) {
+            const bounds = await button.boundingBox();
+            assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0
+              && bounds.x + bounds.width <= width && bounds.y + bounds.height <= height,
+            `Club Frutal: apuesta fuera del canvas en ${width}×${height}`);
+          }
+        }
+        assert.deepEqual(errors, []);
+        continue;
+      }
       await page.locator(selectors.machine).waitFor();
       await page.waitForFunction((count) => document.querySelectorAll('#board .cell').length === count,
         config.cols * config.rows);

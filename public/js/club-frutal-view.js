@@ -1,0 +1,451 @@
+import { Container, FillGradient, Graphics, Rectangle, Sprite, Text } from 'pixi.js';
+
+const cream = 0xffe9c7;
+const gold = 0xe8b469;
+const muted = 0xbac9b9;
+const brass = gradient([0x64402d, 0xe7a45e, 0xffe2a0, 0x7c4931]);
+const rail = gradient([0x233c36, 0x112622, 0x081413]);
+const wells = gradient([0x091b19, 0x264943, 0x162f2b, 0x091c1b], true);
+const ember = gradient([0xffac63, 0xeb6649, 0x9d3029]);
+const jade = gradient([0x48796a, 0x245347, 0x142d27]);
+const activeJade = gradient([0x8aca8c, 0x4b8b61, 0x27523c]);
+const charcoal = gradient([0x4d5350, 0x242927, 0x101413]);
+const deckInk = gradient([0x14211d, 0x080f0d, 0x080c0b]);
+const footerShade = gradient(['#080c0b00', '#080c0bcc', '#080c0b']);
+const titleInk = gradient([0xfff7d5, 0xffd089, 0xe99949]);
+const credits = new Intl.NumberFormat('es-419', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function gradient(colors, horizontal = false) {
+  return new FillGradient({
+    end: { x: horizontal ? 1 : 0, y: horizontal ? 0 : 1 },
+    colorStops: colors.map((color, i) => ({ color, offset: i / (colors.length - 1) })),
+  });
+}
+
+function label(parent, value, x, y, size, { color = cream, align = 0.5, spacing = 0, serif = false } = {}) {
+  const text = new Text({
+    text: value,
+    style: {
+      fontFamily: serif ? 'Georgia, serif' : 'Arial, sans-serif',
+      fontWeight: serif ? 'bold' : '700', fontSize: size, letterSpacing: spacing,
+      fill: color, align: align === 0 ? 'left' : 'center',
+      dropShadow: { alpha: 0.65, blur: 3, distance: 2, angle: Math.PI / 2 },
+    },
+  });
+  text.anchor.set(align, 0.5);
+  text.position.set(x, y);
+  parent.addChild(text);
+  return text;
+}
+
+function panel(parent, x, y, width, height, { fill = rail, border = brass, radius = 15, weight = 2 } = {}) {
+  const shape = new Graphics().roundRect(x, y, width, height, radius).fill(fill).stroke({ width: weight, ...(typeof border === 'number' ? { color: border } : { fill: border }) });
+  parent.addChild(shape);
+  return shape;
+}
+
+function drawKeyIcon(kind, x, y) {
+  const icon = new Graphics();
+  icon.position.set(x, y);
+  const stroke = { color: cream, width: 2.5, cap: 'round', join: 'round' };
+  if (kind === 'lobby') {
+    icon.moveTo(-14, -1).lineTo(0, -12).lineTo(14, -1)
+      .moveTo(-10, 0).lineTo(-10, 11).lineTo(-3, 11).lineTo(-3, 4)
+      .lineTo(3, 4).lineTo(3, 11).lineTo(10, 11).lineTo(10, 0);
+  } else {
+    icon.roundRect(-11, -12, 22, 24, 3)
+      .moveTo(-6, -5).lineTo(6, -5)
+      .moveTo(-6, 0).lineTo(6, 0)
+      .moveTo(-6, 5).lineTo(2, 5);
+  }
+  return icon.stroke(stroke);
+}
+
+function key(parent, x, y, width, height, name, action, { size = 19, tone = 'jade', title = name, icon } = {}) {
+  const button = new Container();
+  const face = new Graphics();
+  const paint = (selected, lift, pressed) => {
+    const y = pressed ? 3 : 0;
+    face.clear();
+    if (tone === 'round') {
+      const radius = width / 2 - 3;
+      face.circle(width / 2, height / 2 + 4, radius).fill(0x060b09)
+        .circle(width / 2, height / 2 + y, radius).fill(deckInk)
+        .stroke({ color: lift ? cream : gold, width: 3 })
+        .circle(width / 2, height / 2 + y, radius - 9).stroke({ color: 0x735338, width: 1 });
+      return;
+    }
+    const ticket = tone === 'ticket';
+    const radius = ticket ? 5 : 9;
+    const fill = tone === 'ember' ? ember : selected ? activeJade : ticket ? charcoal : jade;
+    face.roundRect(0, 4, width, height - 4, radius).fill(0x081010)
+      .roundRect(0, y, width, height - 5, radius).fill(fill)
+      .stroke({ color: lift ? 0xfff6bd : selected ? 0xbdedb0 : 0xb38755, width: lift ? 3 : 1.5 })
+      .moveTo(10, (ticket ? 4 : 9) + y).lineTo(width - 10, (ticket ? 4 : 9) + y)
+      .stroke({ color: 0xffffff, alpha: 0.18, width: 1 });
+  };
+  let selected = false;
+  let lift = false;
+  let pressed = false;
+  const refresh = () => paint(selected, lift, pressed);
+  button.position.set(x, y);
+  button.hitArea = new Rectangle(0, 0, width, height);
+  button.eventMode = 'static';
+  button.cursor = 'pointer';
+  button.accessible = true;
+  button.accessibleType = 'button';
+  button.accessibleTitle = title;
+  button.accessiblePointerEvents = 'none';
+  button.addChild(face);
+  if (tone === 'ticket') {
+    label(button, 'CRÉDITOS', width / 2, 12, 12, { color: muted });
+    label(button, 'APUESTA', width / 2, height - 13, 12, { color: gold });
+  }
+  if (tone === 'round') {
+    const icon = new Graphics();
+    const cx = width / 2;
+    const cy = height * 0.44;
+    const r = width * 0.23;
+    icon.arc(cx, cy, r, Math.PI * 0.95, Math.PI * 1.87).stroke({ width: 9, color: 0xb6dc9c })
+      .moveTo(cx + r, cy).arc(cx, cy, r, 0, Math.PI * 0.75).stroke({ width: 9, color: 0x76ab81 })
+      .poly([cx - r - 13, cy - 2, cx - r + 10, cy - 2, cx - r, cy + 12]).fill(0xb6dc9c)
+      .poly([cx + r - 10, cy + 1, cx + r + 13, cy + 1, cx + r, cy - 13]).fill(0x76ab81);
+    button.addChild(icon);
+  }
+  const captionY = tone === 'round' ? height * 0.78 : height / 2 - 2;
+  const caption = icon ? null : label(button, name, width / 2, captionY, size, { spacing: size >= 18 ? 0.7 : 0.25 });
+  if (icon) button.addChild(drawKeyIcon(icon, width / 2, captionY));
+  button.on('pointerover', () => { lift = true; refresh(); });
+  button.on('pointerout', () => { lift = false; pressed = false; refresh(); });
+  button.on('pointerdown', () => { pressed = true; refresh(); });
+  button.on('pointerup', () => { pressed = false; refresh(); });
+  button.on('pointerupoutside', () => { pressed = false; refresh(); });
+  button.on('pointertap', (event) => { if (!event.button) action(); });
+  refresh();
+  parent.addChild(button);
+  return {
+    select(value) {
+      if (value === selected) return;
+      selected = value;
+      refresh();
+    },
+    text(value) { if (caption) caption.text = value; },
+    enable(value) {
+      button.eventMode = value ? 'static' : 'none';
+      button.accessible = value;
+      button.alpha = value ? 1 : 0.6;
+    },
+  };
+}
+
+function meter(parent, title, x, y, w, h) {
+  label(parent, title, x + w / 2, y + h * 0.25, 14, { color: muted, spacing: 1.3 });
+  return label(parent, credits.format(0), x + w / 2, y + h * 0.69, 33);
+}
+
+function placeArt(sprite, width, height) {
+  const factor = Math.min(width / sprite.texture.orig.width, height / sprite.texture.orig.height);
+  sprite.scale.set(factor);
+}
+
+function makeReels(parent, board, textures, textureIds) {
+  const { x, y, width, height } = board;
+  panel(parent, x - 12, y - 12, width + 24, height + 24, { fill: 0x14110c, weight: 4, radius: 20 });
+  const step = width / 5;
+  const cell = height / 3;
+  const reels = [];
+  for (let col = 0; col < 5; col++) {
+    const left = x + step * col + 2;
+    const w = step - 4;
+    panel(parent, left, y, w, height, { fill: wells, border: 0x9b7048, radius: 8, weight: 1.5 });
+    const layer = new Container({ x: left, y });
+    const mask = new Graphics().roundRect(left + 1, y + 1, w - 2, height - 2, 7).fill(0xffffff);
+    const tiles = Array.from({ length: 4 }, () => {
+      const tile = new Sprite(textures[textureIds[0]]);
+      tile.anchor.set(0.5);
+      tile.x = w / 2;
+      layer.addChild(tile);
+      return tile;
+    });
+    parent.addChild(mask, layer);
+    layer.mask = mask;
+    reels.push({
+      paint(strip, travel) {
+        const index = Math.floor(travel);
+        const offset = travel - index;
+        for (let row = 0; row < tiles.length; row++) {
+          const tile = tiles[row];
+          const id = strip[index + row];
+          tile.visible = Boolean(id);
+          if (!id) continue;
+          tile.texture = textures[id];
+          tile.y = (row + 0.5 - offset) * cell;
+          placeArt(tile, w * 0.87, cell * 0.91);
+        }
+      },
+    });
+  }
+  const awards = new Graphics();
+  let highlighted;
+  parent.addChild(awards);
+  return {
+    reels,
+    award(wins, age) {
+      const line = wins.length ? wins[Math.floor(age / 850) % wins.length] : null;
+      if (highlighted === line) return;
+      highlighted = line;
+      awards.clear();
+      if (!line) return;
+      const { pos } = line;
+      pos.forEach(([col, row]) => {
+        const left = x + step * col;
+        const top = y + row * cell;
+        awards.roundRect(left + 6, top + 4, step - 12, cell - 8, 11)
+          .fill({ color: 0xffd38d, alpha: 0.1 }).stroke({ color: 0xffd790, width: 3 });
+      });
+      const route = awards.moveTo(x + 6, y + (pos[0][1] + 0.5) * cell);
+      pos.forEach(([col, row]) => route.lineTo(x + (col + 0.5) * step, y + (row + 0.5) * cell));
+      route.lineTo(x + pos.length * step - 6, y + (pos.at(-1)[1] + 0.5) * cell)
+        .stroke({ color: 0xffbd66, width: 3, alpha: 0.75 });
+    },
+  };
+}
+
+function mountDialog(root, width, height, portrait, textures, actions, modal, info) {
+  const overlay = new Container();
+  const veil = new Graphics().rect(0, 0, width, height).fill({ color: 0x020a09, alpha: 0.87 });
+  veil.eventMode = 'static';
+  overlay.addChild(veil);
+  root.addChild(overlay);
+  const w = portrait ? 494 : 640;
+  const h = modal === 'session' ? 320 : portrait ? 604 : 566;
+  const body = new Container({ x: (width - w) / 2, y: (height - h) / 2 });
+  overlay.addChild(body);
+  panel(body, 0, 0, w, h, { weight: 3, radius: 22 });
+  const titles = { settings: 'Ajustes', pay: 'Tabla de pagos', session: 'Club Frutal' };
+  label(body, titles[modal], 25, 40, 35, { align: 0, color: titleInk, serif: true });
+  if (modal === 'session') {
+    label(body, 'Prueba el juego con créditos demo', w / 2, 96, 20, { color: muted });
+    const demo = key(body, 24, 126, w - 48, 63, 'Jugar demo', actions.demo, { size: 22 });
+    key(body, 24, 200, w - 48, 60, 'Volver al lobby', actions.lobby, { size: 20 });
+    const status = label(body, '', w / 2, 289, 15);
+    return {
+      overlay,
+      veil,
+      update(state) {
+        demo.enable(!state.pending);
+        status.text = state.message;
+      },
+    };
+  }
+  key(body, w - 69, 14, 54, 53, '×', actions.close, { size: 31, title: 'Cerrar menú' });
+  if (modal === 'settings') {
+    const sound = key(body, 24, 101, w - 48, 66, 'Sonido', actions.sound, { size: 22, title: 'Cambiar sonido' });
+    const speed = key(body, 24, 181, w - 48, 66, 'Velocidad', actions.speed, { size: 22, title: 'Cambiar velocidad' });
+    const full = key(body, 24, 261, w - 48, 66, 'Pantalla completa', actions.fullscreen, { size: 22 });
+    key(body, 24, 341, w - 48, 66, 'Tabla de pagos', actions.pay, { size: 22 });
+    label(body, 'Espacio · girar     ←/→ · apuesta     Esc · cerrar', w / 2, h - 37, portrait ? 15 : 18, { color: muted });
+    return {
+      overlay,
+      veil,
+      update(state) {
+        sound.text(state.sound ? 'Sonido · activado' : 'Sonido · desactivado');
+        speed.text(state.fast ? 'Velocidad · rápida' : 'Velocidad · normal');
+        full.enable(Boolean(document.fullscreenEnabled || document.fullscreenElement));
+      },
+    };
+  }
+
+  label(body, '3 a 5 símbolos iguales desde el primer rodillo', 25, 91, portrait ? 17 : 20, { align: 0, color: muted });
+  label(body, 'Multiplicadores de la apuesta total', 25, 122, 17, { align: 0, color: muted });
+  const columns = [w * 0.56, w * 0.72, w * 0.87];
+  columns.forEach((x, i) => label(body, '×' + (i + 3) + ' símbolos', x, 164, 14, { color: muted }));
+  info.paytable.forEach(({ sym, pays }, i) => {
+    const y = 198 + i * 50;
+    panel(body, 22, y - 22, w - 44, 45, { border: 0x39564a, weight: 1, fill: 0x142d28, radius: 8 });
+    const icon = new Sprite(textures[sym]);
+    icon.anchor.set(0.5);
+    icon.position.set(49, y);
+    placeArt(icon, 38, 37);
+    body.addChild(icon);
+    label(body, info.symbols[sym].n, 79, y, 17, { align: 0 });
+    columns.forEach((x, j) => label(body, pays[j].x + '×', x, y, 21, { color: gold }));
+  });
+  label(body, '10 líneas fijas · Los premios de cada línea se suman.', w / 2, h - 36, portrait ? 17 : 19, { color: muted });
+  return { overlay, veil, update() {} };
+}
+
+export function createClubView(stage, textures, actions, info) {
+  const { bets, symbols } = info;
+  const back = new Sprite(textures.club);
+  back.anchor.set(0.5);
+  const root = new Container();
+  stage.addChild(back, root);
+  const cabinet = new Container();
+  root.addChild(cabinet);
+  let overlay;
+  let dialog;
+  let modal = null;
+  let layout;
+  let machine;
+  let meters;
+  let keys;
+  let shade;
+  let viewport;
+
+  function fitVeil() {
+    if (!dialog) return;
+    dialog.veil.position.set(viewport.x, viewport.y);
+    dialog.veil.width = viewport.width;
+    dialog.veil.height = viewport.height;
+  }
+
+  function compose(portrait) {
+    for (const node of cabinet.removeChildren()) node.destroy({ children: true });
+    if (overlay) {
+      overlay.destroy({ children: true });
+      overlay = null;
+      dialog = null;
+      modal = null;
+    }
+    const width = portrait ? 540 : 1440;
+    const secondBetRow = portrait && bets.length > 5;
+    const extraBetHeight = secondBetRow ? 73 : 0;
+    const height = portrait ? 920 + extraBetHeight : 810;
+    const board = portrait
+      ? { x: 26, y: 101, width: 488, height: 469 }
+      : { x: 168, y: 76, width: 917, height: 590 };
+    layout = { portrait, width, height };
+    label(cabinet, 'CLUB FRUTAL', width / 2, 32, portrait ? 33 : 37, {
+      color: titleInk, spacing: 3, serif: true,
+    });
+    machine = makeReels(cabinet, board, textures, Object.keys(symbols));
+
+    const shadeY = board.y + board.height + 14;
+    shade = new Graphics().rect(0, 0, width, height - shadeY).fill(footerShade);
+    shade.y = shadeY;
+    cabinet.addChild(shade);
+    const meterY = portrait ? 610 : 701;
+    meters = {
+      balance: meter(cabinet, 'SALDO', portrait ? 27 : 199, meterY, portrait ? 233 : 172, 69),
+      win: meter(cabinet, 'ÚLTIMO PREMIO', portrait ? 280 : 1069, meterY, portrait ? 233 : 172, 69),
+    };
+    const betWidth = portrait ? 90 : bets.length > 5 ? 69 : 105;
+    const betGap = portrait ? 9 : 7;
+    const perRow = portrait ? 5 : bets.length;
+    const betY = portrait ? 692 : 726;
+    label(cabinet, 'APUESTA POR GIRO', width / 2, betY - 14, 14, { color: muted, spacing: 1.25 });
+    const amounts = bets.map((bet, i) => {
+      const row = Math.floor(i / perRow);
+      const count = Math.min(perRow, bets.length - row * perRow);
+      const betX = (width - count * betWidth - (count - 1) * betGap) / 2;
+      return key(cabinet, betX + (betWidth + betGap) * (i % perRow), betY + row * 73, betWidth, 66,
+        credits.format(bet), () => actions.bet(i), {
+          size: betWidth < 90 ? 19 : 26, tone: 'ticket',
+          title: 'Apostar ' + bet + (bet === 1 ? ' crédito' : ' créditos'),
+        });
+    });
+    const status = label(cabinet, '', width / 2, shadeY + 12, portrait ? 18 : 17, { color: cream });
+    const rightX = portrait ? 27 : 1140;
+    const spinY = portrait ? 766 + extraBetHeight : 302;
+    const spinW = portrait ? 486 : 170;
+    const spinH = portrait ? 70 : 170;
+    const railX = 1168;
+    const railWidth = 112;
+    if (!portrait) panel(cabinet, railX, 214, railWidth, 381, { fill: rail, weight: 2, radius: 22 });
+    const spin = key(cabinet, rightX, spinY, spinW, spinH, 'GIRAR', actions.spin,
+      { size: portrait ? 27 : 20, tone: portrait ? 'ember' : 'round' });
+    const speed = portrait ? null : key(cabinet, 1177, 238, 94, 55, 'RÁPIDO', actions.speed,
+      { size: 14, title: 'Cambiar velocidad' });
+    const adjustY = portrait ? 849 + extraBetHeight : 531;
+    const adjustGap = portrait ? 9 : 8;
+    const railInset = 8;
+    const adjustW = portrait ? 69 : (railWidth - 2 * railInset - adjustGap) / 2;
+    const adjustX = portrait ? rightX : railX + railInset;
+    const down = key(cabinet, adjustX, adjustY, adjustW, 55, '−', () => actions.step(-1), { size: 30, title: 'Reducir apuesta' });
+    const up = key(cabinet, adjustX + adjustW + adjustGap, adjustY, adjustW, 55, '+', () => actions.step(1),
+      { size: 30, title: 'Aumentar apuesta' });
+    const settings = key(cabinet, portrait ? 183 : 1177, portrait ? adjustY : 473, portrait ? 157 : 94, 55, 'Ajustes', actions.settings,
+      { size: portrait ? 19 : 15 });
+    const utilityY = portrait ? adjustY : 733;
+    const utilityWidth = portrait ? 75 : 55;
+    key(cabinet, portrait ? 349 : 75, utilityY, utilityWidth, 55, 'Lobby', actions.lobby,
+      { title: 'Volver al lobby', icon: 'lobby' });
+    key(cabinet, portrait ? 438 : 1310, utilityY, utilityWidth, 55, 'Pagos', actions.pay,
+      { title: 'Tabla de pagos', icon: 'pay' });
+    keys = { amounts, status, spin, down, up, settings, speed };
+  }
+
+  return {
+    resize(app, host) {
+      const screenWidth = Math.max(1, host.clientWidth);
+      const screenHeight = Math.max(1, host.clientHeight);
+      const portrait = screenWidth / screenHeight < 1.32;
+      if (layout?.portrait !== portrait) compose(portrait);
+      const { width, height } = layout;
+      const zoom = Math.min(screenWidth / width, screenHeight / height);
+      app.renderer.resize(screenWidth, screenHeight);
+      back.position.set(screenWidth / 2, screenHeight / 2);
+      back.scale.set(Math.max(screenWidth / back.texture.width, screenHeight / back.texture.height));
+      root.position.set((screenWidth - width * zoom) / 2, (screenHeight - height * zoom) / 2);
+      root.scale.set(zoom);
+      viewport = {
+        x: -root.x / zoom,
+        y: -root.y / zoom,
+        width: screenWidth / zoom,
+        height: screenHeight / zoom,
+      };
+      shade.x = viewport.x;
+      shade.width = viewport.width;
+      shade.height = viewport.y + viewport.height - shade.y;
+      fitVeil();
+    },
+    update(state) {
+      const nextModal = state.modal;
+      if (modal !== nextModal) {
+        if (overlay) overlay.destroy({ children: true });
+        overlay = null;
+        dialog = null;
+        modal = nextModal;
+        cabinet.eventMode = modal ? 'none' : 'auto';
+        cabinet.accessibleChildren = !modal;
+        if (modal) {
+          const { width, height, portrait } = layout;
+          dialog = mountDialog(root, width, height, portrait, textures, actions, modal, info);
+          overlay = dialog.overlay;
+          fitVeil();
+        }
+      }
+      dialog?.update(state);
+      const busy = state.pending || Boolean(state.spin);
+      const canBet = !busy && !state.blocked;
+      meters.balance.text = credits.format(state.balance);
+      meters.win.text = credits.format(state.lastWin);
+      keys.amounts.forEach((button, i) => {
+        button.select(i === state.betIndex);
+        button.enable(canBet);
+      });
+      keys.status.text = state.message;
+      keys.spin.enable(canBet);
+      keys.spin.text(busy ? 'GIRANDO' : 'GIRAR');
+      keys.settings.enable(!busy);
+      keys.speed?.select(state.fast);
+      keys.speed?.enable(!busy);
+      keys.down.enable(canBet && state.betIndex > 0);
+      keys.up.enable(canBet && state.betIndex < bets.length - 1);
+    },
+    draw(state, now) {
+      machine.reels.forEach((reel, i) => {
+        const animation = state.spin?.reels[i];
+        if (!animation) {
+          reel.paint(state.grid[i], 0);
+          return;
+        }
+        const progress = Math.min(1, (now - state.spin.start) / animation.duration);
+        const travel = animation.steps * (1 - (1 - progress) ** 2.6);
+        reel.paint(animation.strip, travel);
+      });
+      machine.award(state.wins, now - state.awardStart);
+    },
+  };
+}

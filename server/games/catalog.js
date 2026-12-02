@@ -17,6 +17,7 @@ import { RACING_DEF } from './racing.js';
 import { ZOO_DEF } from './fortunazoo.js';
 import { EXPANSION_SLOTS } from './expansion/index.js';
 import { CHANCE_SLOTS } from './chance-slots.js';
+import { CLUB_FRUTAL_DEF } from './club-frutal.js';
 export const BETS = [0.2, 0.4, 1, 2, 4, 10, 20, 40, 100];
 
 const same = (n, w) => Array.from({ length: n }, () => ({ ...w }));
@@ -24,6 +25,7 @@ const same = (n, w) => Array.from({ length: n }, () => ({ ...w }));
 const waysReels = (n, w) => Array.from({ length: n }, (_, i) => (i === 0 ? { ...w, W: 0 } : { ...w }));
 
 export const CATALOG = [
+  CLUB_FRUTAL_DEF,
   ZOO_DEF,
   {
     id: 'ruleta-eclipse',

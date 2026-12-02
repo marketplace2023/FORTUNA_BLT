@@ -1,0 +1,113 @@
+{
+  "id": "club-frutal",
+  "name": "Club Frutal",
+  "engine": "lines",
+  "configHash": "de5b0f1b5691bfc7f2bd86da2462fa668219000851f58c1adb1d96eff9d110d5",
+  "scale": 1,
+  "targetRtp": 96.2,
+  "spins": 1000000,
+  "rtp": 96.22608499981484,
+  "ci95": 0.521351234234396,
+  "sd": 2.6599552767061025,
+  "volatility": "Baja",
+  "hitRate": 31.738699999999998,
+  "featureEvery": null,
+  "featureRtp": 0,
+  "baseRtp": 96.22608499981484,
+  "avgFeatureWin": 0,
+  "avgCascades": 0,
+  "maxWinX": 100.1,
+  "maxWinCap": 858,
+  "cappedRounds": 0,
+  "distribution": [
+    {
+      "label": "0x",
+      "count": 682613,
+      "pct": 68.2613
+    },
+    {
+      "label": "0–1x",
+      "count": 115232,
+      "pct": 11.5232
+    },
+    {
+      "label": "1–2x",
+      "count": 62355,
+      "pct": 6.2355
+    },
+    {
+      "label": "2–5x",
+      "count": 89161,
+      "pct": 8.9161
+    },
+    {
+      "label": "5–10x",
+      "count": 31751,
+      "pct": 3.1751
+    },
+    {
+      "label": "10–20x",
+      "count": 16034,
+      "pct": 1.6034
+    },
+    {
+      "label": "20–50x",
+      "count": 2826,
+      "pct": 0.2826
+    },
+    {
+      "label": "50–100x",
+      "count": 27,
+      "pct": 0.0026999999999999997
+    },
+    {
+      "label": "100–500x",
+      "count": 1,
+      "pct": 0.00009999999999999999
+    },
+    {
+      "label": "500–1000x",
+      "count": 0,
+      "pct": 0
+    },
+    {
+      "label": "1000x+",
+      "count": 0,
+      "pct": 0
+    }
+  ],
+  "paytable": {
+    "cherry": [
+      0.7,
+      2.85,
+      8.6
+    ],
+    "orange": [
+      0.7,
+      3.55,
+      11.5
+    ],
+    "grapes": [
+      1.45,
+      5.7,
+      17.2
+    ],
+    "pineapple": [
+      2.15,
+      8.6,
+      25.8
+    ],
+    "bell": [
+      3.55,
+      14.3,
+      42.9
+    ],
+    "seven": [
+      7.15,
+      28.6,
+      85.8
+    ]
+  },
+  "generatedAt": "2026-12-02T18:51:32.241Z",
+  "elapsedMs": 5443
+}
