@@ -72,7 +72,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
       .filter({ has: panel.getByRole('heading', { name: 'VLT-05', exact: true }) });
     await terminalCard.getByText('Disponible · bloqueada').waitFor();
     await terminalCard.getByRole('button', { name: 'Abrir sesión' }).click();
-    await panel.getByRole('link', { name: 'Ir a Contabilidad' }).click();
+    await panel.getByRole('link', { name: 'Ir a Finanzas' }).click();
     await panel.getByRole('button', { name: 'Agregar cuenta' }).click();
     await panel.getByLabel('Nombre de la cuenta').fill('Cuenta principal');
     await panel.getByLabel('Banco o entidad').fill('Banco de prueba');
@@ -326,7 +326,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     assert.equal(ledger.length, 1);
     assert.equal(ledger[0].playerId, play);
     await panel.getByRole('button', { name: 'Cerrar', exact: true }).click();
-    await panel.getByRole('link', { name: 'Contabilidad' }).click();
+    await panel.getByRole('link', { name: 'Finanzas' }).click();
     await panel.getByRole('row', { name: /Cuenta en dólares.*Zelle.*ZL-01/ }).waitFor();
     await panel.getByLabel('Filtrar cobros por cuenta').selectOption(usdAccount.id);
     await panel.getByRole('row', { name: /MOV-01/ }).waitFor({ state: 'detached' });

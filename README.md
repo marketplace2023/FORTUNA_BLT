@@ -14,13 +14,13 @@ Variables de entorno: `PORT`, `DATA_DIR` (por defecto `./data`), `SITE_NAME`, `A
 
 1. Registra una **agencia** en `/admin`. En **Terminales**, crea una máquina con un nombre único en la agencia, como **VLT-01**, y una contraseña propia.
 2. En la máquina, entra en `/terminal` con el usuario de la agencia, el nombre y la contraseña de esa terminal. Usa un navegador o perfil distinto al de la agencia.
-3. En **Contabilidad**, agrega una cuenta receptora por moneda y define los tipos de pago que acepta, como Pago móvil, Transferencia, Punto de venta o Zelle.
+3. En **Finanzas**, agrega una cuenta receptora por moneda y define los tipos de pago que acepta, como Pago móvil, Transferencia, Punto de venta o Zelle.
 4. Cuando recibas el pago, abre una sesión en la terminal elegida y selecciona la cuenta, el tipo de pago y el importe recibido. Puedes anotar una referencia. Para pagos en dólares, introduce la tasa en bolívares por dólar. El importe convertido se redondea al céntimo y cada bolívar equivale a un crédito. Confirma el cobro y entrega al jugador el PIN de cuatro dígitos.
 5. El jugador desbloquea la máquina con el PIN y elige un juego. Al terminar, vuelve al catálogo y pulsa **Retirar saldo**, incluso si se quedó sin créditos.
 6. Si queda saldo, la terminal muestra un **ticket de saldo** con el importe, la agencia, la referencia y un código de seis caracteres. El jugador puede tomarle una foto o pulsar **Imprimir ticket** y seleccionar la impresora configurada en el navegador. El ticket se oculta al pulsar **Listo** o al pasar tres minutos. El formato está diseñado para papel de 58 mm. Los tickets anteriores siguen aceptando su código original.
 7. Para seguir jugando, el jugador elige **Usar ticket de saldo** en una terminal libre de la misma agencia e introduce la referencia y el código. Se restaura el saldo y se conserva el historial de la sesión. Para cobrar, presenta el ticket en la agencia. En **Retiros pendientes**, el cajero busca por referencia, valida el código y entrega el efectivo cuando el sistema confirma el retiro. Cada ticket solo se puede liquidar o convertir en saldo una vez.
 
-**Contabilidad** muestra los cobros de recargas por cuenta y su historial. Al editar o desactivar una cuenta se conservan los datos con los que se registraron sus cobros.
+**Finanzas** muestra los cobros de recargas por cuenta y su historial. Al editar o desactivar una cuenta se conservan los datos con los que se registraron sus cobros.
 
 Una terminal admite una sesión activa o en espera de PIN a la vez. Puede recibir una nueva sesión mientras hay tickets pendientes. Los retiros pendientes se conservan al reiniciar el servidor. Tras volver a vincular la máquina, el jugador puede desbloquear una sesión en curso con su PIN original o, si la reanudó, con el ticket que usó en esa terminal. La agencia puede renovar el PIN antes de que se use o cerrar una sesión desde el panel.
 

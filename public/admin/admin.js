@@ -481,7 +481,7 @@ async function terminals() {
     if (!machines.isConnected) return;
     if (!accounts.length) {
       openModal(title, el('p', {}, 'Agrega una cuenta activa para registrar el cobro de la recarga.'),
-        el('div', { class: 'row' }, el('a', { class: 'btn primary', href: '#accounting', onclick: () => modal.close() }, 'Ir a Contabilidad')));
+        el('div', { class: 'row' }, el('a', { class: 'btn primary', href: '#accounting', onclick: () => modal.close() }, 'Ir a Finanzas')));
       return;
     }
 
@@ -588,7 +588,7 @@ async function terminals() {
   }, 3500);
 }
 
-// ───────────── Contabilidad ─────────────
+// ───────────── Finanzas ─────────────
 async function accounting() {
   const accountBody = el('div', { class: 'card-b flush' });
   const paymentBody = el('div', { class: 'card-b flush' });
@@ -664,7 +664,7 @@ async function accounting() {
   filter.onchange = () => refresh();
   more.onclick = () => refresh(nextBefore);
   view.replaceChildren(
-    viewHeader('Contabilidad', newAccount),
+    viewHeader('Finanzas', newAccount),
     card('Cuentas receptoras', 'Total de cobros de recargas por cuenta, en su moneda original.', accountBody),
     card('Cobros de recargas', null, el('div', {}, paymentBody, moreRow), filter),
   );
