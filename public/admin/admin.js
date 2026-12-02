@@ -164,7 +164,7 @@ async function dashboard() {
     el('div', {}, 'GGR (real)', el('b', {}, money(d.real.ggr))),
     el('div', {}, 'RTP real', el('b', {}, pct(d.real.rtp))),
     el('div', {}, 'Saldo por liquidar', el('b', {}, bolivares(d.liability))),
-    d.ledger ? el('div', {}, 'Libro mayor', el('b', { class: 'mono' }, `#${d.ledger.entries} · ${short(d.ledger.head, 8)}`)) : null,
+    d.ledger ? el('div', {}, 'Último evento registrado', el('b', { class: 'mono' }, `#${d.ledger.entries} · ${short(d.ledger.head, 8)}`)) : null,
   );
   view.replaceChildren(
     viewHeader('Dashboard', el('button', { class: 'btn sm', type: 'button', onclick: route }, 'Recargar')),
@@ -256,7 +256,7 @@ function barChart(days) {
 
 function roundsTable(list) {
   return table(
-    ['Ronda', 'Fecha', 'Terminal o cuenta', 'Juego', { label: 'Apuesta', num: true }, { label: 'Ganancia', num: true }, { label: 'Saldo', num: true }, 'Función', 'Asiento'],
+    ['Ronda', 'Fecha', 'Terminal o cuenta', 'Juego', { label: 'Apuesta', num: true }, { label: 'Ganancia', num: true }, { label: 'Saldo', num: true }, 'Función', 'Evento'],
     list.map((r) => ({ data: r, cells: [el('span', { class: 'mono' }, r.roundId), dt(r.ts), [r.username || r.playerId, r.demo ? ' ' : '', r.demo ? el('span', { class: 'chip neutral' }, 'demo') : ''], gameName(r.gameId), money(r.bet), r.win > 0 ? el('strong', {}, money(r.win)) : money(r.win), money(r.balance), r.feat ? el('span', { class: 'chip warn' }, featName(r.feat)) : '', el('span', { class: 'mono mute' }, `#${r.seq}`)] })),
     { onRow: (r) => roundDetail(r.roundId) },
   );
@@ -275,7 +275,7 @@ async function roundDetail(id) {
       el('span', {}, 'Fecha'), el('span', {}, dt(r.ts)),
       el('span', {}, 'Apuesta / Ganancia'), el('span', {}, `${money(r.bet)} / ${money(r.win)} (${(r.win / r.bet).toFixed(2)}x)`),
       el('span', {}, 'Saldo tras la ronda'), el('span', {}, money(r.balance)),
-      el('span', {}, 'Asiento del libro'), el('span', {}, `#${r.seq}`),
+      el('span', {}, 'Evento de auditoría'), el('span', {}, `#${r.seq}`),
     ),
   ];
   if (rp.result && d.game) body.push(el('div', {}, el('strong', {}, 'Reproducción'), el('div', { class: 'frames', style: { marginTop: '8px' } }, framesOf(rp.result, d.game))));
@@ -284,8 +284,8 @@ async function roundDetail(id) {
     el('span', {}, 'Versión matemática'), el('span', { class: 'mono' }, r.cfg),
     el('span', {}, 'Hash del resultado'), el('span', { class: 'mono' }, r.rh),
     el('span', {}, 'Hash recalculado'), el('span', { class: 'mono' }, rp.resultHash || '—'),
-    el('span', {}, 'Hash del asiento'), el('span', { class: 'mono' }, r.hash),
-    el('span', {}, 'Asiento anterior'), el('span', { class: 'mono' }, r.prev),
+    el('span', {}, 'Hash del evento'), el('span', { class: 'mono' }, r.hash),
+    el('span', {}, 'Hash del evento anterior'), el('span', { class: 'mono' }, r.prev),
   ));
   openModal(`Ronda ${r.roundId}`, ...body);
 }
@@ -370,7 +370,7 @@ async function terminals() {
         ], 'Confirmar pago', async ({ code }) => {
           const result = await post(sessionPath(p, 'pay'), { reference: p.reference, code });
           if (result.alreadyPaid) {
-            openModal('Retiro ya registrado', el('p', {}, `El pago de ${p.reference} ya figura en el libro mayor.`));
+            openModal('Retiro ya registrado', el('p', {}, `El pago de ${p.reference} ya figura en el registro de auditoría.`));
           } else {
             openModal('Pago registrado', el('p', {}, `Entrega ${bolivares(result.payout)} al jugador. Referencia ${result.reference}.`));
           }
@@ -832,9 +832,9 @@ async function audit() {
     status.replaceChildren(el('span', { class: 'mute' }, 'Verificando…'));
     const r = await api('/admin/api/ledger/verify');
     status.replaceChildren(el('div', { class: `verify ${r.ok && !r.mismatches.length ? 'ok' : 'bad'}` },
-      r.ok ? `✓ Cadena íntegra: ${r.count.toLocaleString('es')} asientos. ` : `✗ Cadena rota en el asiento #${r.badSeq}: ${r.reason}. `,
+      r.ok ? `✓ Cadena íntegra con ${r.count.toLocaleString('es')} eventos. ` : `✗ La cadena se interrumpe en el evento #${r.badSeq} (${r.reason}). `,
       `Rondas reproducidas: ${r.replayed}, discrepancias: ${r.mismatches.length}.`),
-      r.head ? el('div', { class: 'mono mute', style: { marginTop: '8px' } }, `Cabeza: ${r.head}`) : null);
+      r.head ? el('div', { class: 'mono mute', style: { marginTop: '8px' } }, `Hash del último evento: ${r.head}`) : null);
   };
   const sel = el('select', { onchange: (e) => { type = e.target.value; load(); } },
     el('option', { value: '' }, 'Todo salvo rondas'),
@@ -847,9 +847,9 @@ async function audit() {
     ] : null);
   const owner = ME.role === 'owner';
   view.replaceChildren(
-    viewHeader('Auditoría', owner ? el('div', { class: 'row' }, el('button', { class: 'btn primary', type: 'button', onclick: verify }, 'Verificar ahora'), el('a', { class: 'btn', href: '/admin/api/ledger/export' }, 'Exportar libro (.jsonl)')) : null),
-    owner ? card('Integridad del libro mayor', 'Cada asiento incluye el hash del anterior. Alterar uno rompe la cadena.', status) : null,
-    card('Asientos', null, body, sel),
+    viewHeader('Auditoría', owner ? el('div', { class: 'row' }, el('button', { class: 'btn primary', type: 'button', onclick: verify }, 'Verificar ahora'), el('a', { class: 'btn', href: '/admin/api/ledger/export' }, 'Exportar registro (.jsonl)')) : null),
+    owner ? card('Integridad del registro', 'Cada evento incluye el hash del anterior. Si se altera un evento, la verificación detecta que la cadena ya no coincide.', status) : null,
+    card('Eventos registrados', null, body, sel),
   );
   await load();
 }

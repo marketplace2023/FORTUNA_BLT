@@ -48,7 +48,7 @@ export class Ledger {
       try { e = JSON.parse(lines[i]); } catch { return { ok: false, count: lines.length, badSeq: i + 1, reason: 'JSON inválido' }; }
       if (e.seq !== i + 1) return { ok: false, count: lines.length, badSeq: i + 1, reason: 'secuencia rota' };
       if (e.prev !== prev) return { ok: false, count: lines.length, badSeq: e.seq, reason: 'prev no coincide' };
-      if (entryHash(e) !== e.hash) return { ok: false, count: lines.length, badSeq: e.seq, reason: 'hash no coincide (asiento alterado)' };
+      if (entryHash(e) !== e.hash) return { ok: false, count: lines.length, badSeq: e.seq, reason: 'el hash guardado difiere del calculado' };
       prev = e.hash;
     }
     return { ok: true, count: lines.length, head: prev };
