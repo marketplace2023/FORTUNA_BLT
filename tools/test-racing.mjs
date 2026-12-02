@@ -253,7 +253,10 @@ try {
     await page.locator('#loading').waitFor({ state: 'detached' });
   }
   await page.goto(`${origin}/play/fiesta-dulce`);
-  await page.waitForFunction(() => document.querySelectorAll('#board .cell').length === 30);
+  await page.locator('#arcade canvas').waitFor();
+  await page.locator('#loading').waitFor({ state: 'detached' });
+  const sweetGrid = await page.locator('#reel-summary').textContent();
+  assert.deepEqual(sweetGrid.split(/Fila \d+: /).slice(1).map((row) => row.split(', ').length), [6, 6, 6, 6, 6]);
   assert.deepEqual(errors,[]);
   console.log('PASS racing UI/API: responsive, selection, gross/net quote, single debit, duplicate token, invalid wager, player isolation, lost response, reload recovery, skip, exact arrival, audit, rebuilt store, lobby filters and slot regression.');
 } finally {await browser?.close();server.kill();await delay(300);await rm(dir,{recursive:true,force:true});}

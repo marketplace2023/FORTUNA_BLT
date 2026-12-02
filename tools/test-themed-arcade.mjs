@@ -7,39 +7,72 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
-import { arcadeSkins } from '../public/js/slot-arcade-round.js';
+import { arcadeSkins, multiplierValue } from '../public/js/slot-arcade-round.js';
 import { loadGames } from '../server/games/index.js';
 import { Drbg } from '../server/rng.js';
 import { sha256 } from '../server/util.js';
 
 function findFixtures(game) {
-  const ways = game.def.engine === 'ways';
-  const required = ways ? ['loss', 'win', 'chain', 'free', 'retrigger'] : ['loss', 'win', 'wild1', 'wild2', 'wild3'];
+  const { id, engine, feature } = game.def;
+  const anywhere = engine === 'anywhere';
+  const cascade = engine !== 'lines';
+  const respin = feature?.type === 'respinLock';
+  const required = cascade ? ['loss', 'win', 'chain', 'free', 'retrigger']
+    : respin ? ['loss', 'win', 'respin', 'full'] : ['loss', 'win', 'wild1', 'wild2', 'wild3'];
+  if (id === 'samurai-viento') required.push('power12');
+  if (anywhere) required.push('carry', 'mult-no-win');
+  if (id === 'faraon-dorado') required.push('base-mult');
   const fixtures = new Map();
+  const keep = (kind, result) => {
+    if (required.includes(kind) && !fixtures.has(kind)) fixtures.set(kind, result);
+  };
   for (let index = 0; index < 100000 && fixtures.size < required.length; index++) {
-    const result = game.play(new Drbg(sha256(`${game.def.id}-arcade-${index}`)));
-    const kind = ways
-      ? result.free ? result.free.retriggers ? 'retrigger' : 'free'
-        : result.base.cascades >= 3 ? 'chain' : result.win ? 'win' : 'loss'
-      : result.feature ? `wild${result.feature.reels.length}` : result.win ? 'win' : 'loss';
-    if (kind === 'chain') {
-      const minimum = { 'templo-jaguar': 6, 'oceano-perlas': 8, 'noche-catrinas': 16 }[game.def.id] ?? 4;
-      if (!result.base.frames.some(({ win, mult }) => win && mult >= minimum)) continue;
+    const result = game.play(new Drbg(sha256(`${id}-arcade-${index}`)));
+    if (!cascade) {
+      if (respin) {
+        if (result.frames.at(-1).full) keep('full', result);
+        else if (result.feature) {
+          if (result.frames.length > 1) keep('respin', result);
+        } else keep(result.win ? 'win' : 'loss', result);
+      } else keep(result.feature ? `wild${result.feature.reels.length}` : result.win ? 'win' : 'loss', result);
+      continue;
     }
-    if (kind === 'win' && ways && result.base.cascades !== 1) continue;
-    if (kind === 'retrigger' && result.free.spins.length > 24) continue;
-    if (!fixtures.has(kind)) fixtures.set(kind, result);
+    if (result.free) {
+      const { spins, retriggers } = result.free;
+      if (spins.length > 24) continue;
+      keep(retriggers ? 'retrigger' : 'free', result);
+      if (spins.some((spin) => spin.frames.some(({ win, mult }) => win && mult === 12))) keep('power12', result);
+      if (spins.some(({ raw, mSum, applied }) => raw > 0 && !mSum && applied > 1)) keep('carry', result);
+      if (spins.some(({ raw, mSum }) => !raw && mSum > 0)) keep('mult-no-win', result);
+      continue;
+    }
+    const { base } = result;
+    if (base.applied > 1 && base.mPos.length > 1) keep('base-mult', result);
+    if (!base.raw && base.mSum > 0) keep('mult-no-win', result);
+    if (!result.win && !base.mSum) keep('loss', result);
+    if (base.cascades === 1 && !(base.applied > 1)) keep('win', result);
+    const minimum = { 'samurai-viento': 3, 'templo-jaguar': 6, 'oceano-perlas': 8, 'noche-catrinas': 16 }[id] ?? 4;
+    if (base.cascades >= 3 && (anywhere || base.frames.some(({ win, mult }) => win && mult >= minimum))) {
+      keep('chain', result);
+    }
   }
   assert.deepEqual([...fixtures.keys()].sort(), required.sort(), game.def.id);
   return fixtures;
 }
 
 function describeGrid(grid, symbols) {
-  return grid[0].map((_, row) => `Fila ${row + 1}: ${grid.map((col) => symbols[col[row]].n).join(', ')}.`).join(' ');
+  return grid[0].map((_, row) => {
+    const names = grid.map((col) => {
+      const id = col[row];
+      const value = multiplierValue(id);
+      return value ? `${symbols.M.n} ×${value}` : symbols[id].n;
+    });
+    return `Fila ${row + 1}: ${names.join(', ')}.`;
+  }).join(' ');
 }
 
-const onlyGame = process.argv[2];
-if (onlyGame) assert.ok(arcadeSkins[onlyGame], onlyGame);
+const requestedGames = process.argv.slice(2);
+for (const id of requestedGames) assert.ok(arcadeSkins[id], id);
 const probe = createServer().listen(0, '127.0.0.1');
 await once(probe, 'listening');
 const { port } = probe.address();
@@ -59,10 +92,11 @@ try {
   }
   browser = await chromium.launch({ channel: 'msedge', args: ['--enable-unsafe-swiftshader'] });
   const games = loadGames();
-  for (const id of onlyGame ? [onlyGame] : Object.keys(arcadeSkins)) {
+  for (const id of requestedGames.length ? requestedGames : Object.keys(arcadeSkins)) {
     const game = games.get(id);
     const fixtures = findFixtures(game);
-    const page = await browser.newPage({ reducedMotion: 'reduce' });
+    const page = await browser.newPage({ viewport: { width: 640, height: 400 }, reducedMotion: 'reduce' });
+    await page.addInitScript(() => localStorage.setItem('turbo', '1'));
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const spin = page.getByRole('button', { name: 'GIRAR', exact: true });
@@ -73,15 +107,16 @@ try {
     await spin.waitFor();
     await page.locator('#announcement').evaluate((node) => {
       const board = document.querySelector('#reel-summary');
+      const feature = document.querySelector('#feature-summary');
       window.roundStates = [];
-      new MutationObserver(() => window.roundStates.push([node.textContent, board.textContent]))
+      new MutationObserver(() => window.roundStates.push([node.textContent, board.textContent, feature?.textContent]))
         .observe(node, { childList: true });
     });
 
     for (const [kind, result] of fixtures) {
-      if (kind === 'chain' || kind === 'wild3') {
+      const animated = ['chain', 'wild3', 'base-mult', 'respin'].includes(kind);
+      if (animated) {
         await page.emulateMedia({ reducedMotion: 'no-preference' });
-        await page.getByRole('button', { name: 'Cambiar velocidad', exact: true }).press('Enter');
       }
       await page.evaluate(() => { window.roundStates.length = 0; });
       const balance = 2000 - 1 + result.win;
@@ -94,7 +129,12 @@ try {
       const response = page.waitForResponse((res) => res.url().endsWith('/api/spin'));
       await spin.press('Enter');
       await response;
-      await page.waitForFunction(() => /^(Premio:|Pantalla llena|Elige tu apuesta)/.test(document.querySelector('#announcement').textContent), null, { timeout: 30000 });
+      await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })));
+      await page.waitForFunction(() => /^(Premio:|Pantalla llena|Elige tu apuesta)/.test(document.querySelector('#announcement').textContent), null, { timeout: 30000 })
+        .catch(async (error) => {
+          const status = await page.locator('#announcement').textContent();
+          throw new Error(`${id} · ${kind} · ${status} · ${errors.join(' · ')}`, { cause: error });
+        });
       await spin.waitFor();
       assert.equal(requests, 1, `${id} ${kind}`);
       await page.unroute('**/api/spin');
@@ -111,11 +151,41 @@ try {
       if (result.base) {
         const cascadeStates = states.filter(([message]) => message.includes(' · Cascada '));
         assert.deepEqual(cascadeStates.map(([, grid]) => grid), frames.map(describe));
-        assert.deepEqual(cascadeStates.map(([message]) => Number(message.match(/×(\d+)/)[1])), frames.map(({ mult }) => mult));
+        if (result.engine === 'ways') {
+          assert.deepEqual(cascadeStates.map(([message]) => Number(message.match(/×(\d+)/)[1])), frames.map(({ mult }) => mult));
+          if (id === 'samurai-viento') {
+            assert.deepEqual(cascadeStates.map(([, , ladder]) => Number(ladder.match(/\[×(\d+)\]/)[1])),
+              frames.map(({ mult }) => mult));
+            assert.equal(await page.locator('#feature-summary').textContent(), '[×1]   ×2   ×3');
+          }
+        } else {
+          const applied = states.filter(([message]) => message.startsWith('Multiplicador aplicado'));
+          assert.deepEqual(applied.map(([message]) => Number(message.match(/×(\d+)/)[1])), spins.filter(({ applied }) => applied > 1).map(({ applied }) => applied));
+          const collected = states.filter(([message]) => message.startsWith('Recogiendo multiplicadores'));
+          assert.deepEqual(collected.map(([message]) => Number(message.match(/\+(\d+)/)[1])), spins.filter(({ applied, mSum }) => applied > 1 && mSum > 0).map(({ mSum }) => mSum));
+          let bank = 0;
+          for (const [index, freeSpin] of (result.free?.spins ?? []).entries()) {
+            const prefix = `Giro gratis ${index + 1} de `;
+            const ending = cascadeStates.filter(([message]) => message.startsWith(prefix)).at(-1);
+            assert.equal(ending[2], `Multiplicador acumulado · ${bank ? `×${bank}` : '—'}`);
+            bank = freeSpin.globalMult;
+          }
+          const expectedBank = !result.free && result.base.applied > 1 ? `×${result.base.applied}` : '—';
+          assert.equal(await page.locator('#feature-summary').textContent(), id === 'fiesta-dulce'
+            ? 'Multiplicadores en giros gratis' : `Multiplicador del giro · ${expectedBank}`);
+        }
         assert.equal(states.filter(([message]) => message.startsWith('¡Más giros!')).length, result.free?.retriggers ?? 0);
         if (result.free) {
           assert.ok(states.some(([message]) => message === `Giros gratis · ${result.free.awarded} concedidos`));
           assert.ok(states.some(([message]) => message.startsWith(`Fin de giros gratis · ${result.free.spins.length} jugados`)));
+        }
+      } else if (result.feature?.type === 'respinLock') {
+        const respins = states.filter(([message]) => message.includes(' bloqueadas'));
+        assert.deepEqual(respins.map(([, grid]) => grid), frames.map((frame) =>
+          describe(frame) + (frame.locked.length ? ` Casillas bloqueadas: ${frame.locked.length}.` : '')));
+        assert.ok((await board.textContent()).endsWith(describe(frames.at(-1))));
+        if (frames.at(-1).full) {
+          assert.match(await page.locator('#announcement').textContent(), new RegExp(`^Pantalla llena ×${game.def.fullScreenMult}`));
         }
       } else if (result.feature) {
         const wilds = states.filter(([message]) => message.startsWith('Descarga WILD'));
@@ -152,6 +222,8 @@ try {
     const current = await page.request.get(`${origin}/api/me`);
     assert.equal((await current.json()).balance, receipt.balance);
     assert.equal(receipt.balance, Number((2000 - 1 + receipt.win).toFixed(4)));
+    const audit = await page.request.get(`${origin}/api/rounds/${receipt.roundId}/verify`);
+    assert.ok((await audit.json()).ok);
 
     let lostReceipt;
     await page.route('**/api/spin', async (route) => {
@@ -166,6 +238,10 @@ try {
     assert.ok((await credits.textContent()).startsWith(`Saldo demo: ${reconciled}.`));
     const history = await page.request.get(`${origin}/api/history?game=${id}`);
     assert.equal((await history.json()).length, 2);
+    await page.getByRole('button', { name: 'Ajustes', exact: true }).press('Enter');
+    await page.getByRole('button', { name: 'Cambiar sonido', exact: true }).press('Enter');
+    await page.waitForFunction(() => localStorage.getItem('sound') === '0');
+    await page.getByRole('button', { name: 'Cerrar menú', exact: true }).press('Enter');
     await page.getByRole('button', { name: 'Volver al lobby', exact: true }).press('Enter');
     await page.waitForURL(`${origin}/`);
     assert.deepEqual(errors, [], id);

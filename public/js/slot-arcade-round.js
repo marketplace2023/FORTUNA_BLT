@@ -4,7 +4,36 @@ export const arcadeSkins = {
   'templo-jaguar': { sound: 'jaguar', atlas: 'symbols.png', scene: 'temple.png' },
   'oceano-perlas': { sound: 'ocean', atlas: 'symbols.png', scene: 'kingdom.png' },
   'noche-catrinas': { sound: 'catrina', atlas: 'symbols.png', scene: 'plaza.png' },
+  'samurai-viento': { sound: 'samurai', atlas: 'symbols.png', scene: 'pass.png', squareCells: true, dismissible: true },
+  'faraon-dorado': { sound: 'pharaoh', atlas: 'symbols.png', scene: 'temple.png', squareCells: true, dismissible: true },
+  'fiesta-dulce': { sound: 'sweet', atlas: 'symbols.png', scene: 'patisserie.png', squareCells: true, dismissible: true },
+  'el-ultimo-atraco': { squareCells: true, dismissible: true },
+  'cafe-de-altura': { squareCells: true, dismissible: true },
 };
+
+export function multiplierValue(symbol) {
+  return symbol?.startsWith('M') ? Number(symbol.slice(1)) : 0;
+}
+
+function* cascadeScenes(spin, message, anywhere, free = false) {
+  for (const frame of spin.frames) {
+    yield {
+      frame, free, fresh: free && frame.step === 0,
+      message: `${message} · Cascada ${frame.step}${anywhere ? '' : ` · ×${frame.mult}`}`,
+    };
+  }
+  if (anywhere && spin.applied > 1) {
+    if (spin.mPos.length) {
+      yield { message: `Recogiendo multiplicadores · +${spin.mSum}`, collect: spin.mPos, free };
+    }
+    yield {
+      message: `Multiplicador aplicado · ×${spin.applied}`,
+      multiplier: free ? spin.globalMult : spin.applied,
+      extraWin: spin.win - spin.raw,
+      free,
+    };
+  }
+}
 
 export function* roundScenes(result) {
   if (result.engine === 'lines') {
@@ -27,21 +56,15 @@ export function* roundScenes(result) {
     return;
   }
 
-  for (const frame of result.base.frames) {
-    yield { frame, message: `Giro base · Cascada ${frame.step} · ×${frame.mult}` };
-  }
+  const anywhere = result.engine === 'anywhere';
+  yield* cascadeScenes(result.base, 'Giro base', anywhere);
   if (!result.free) return;
 
   let total = result.free.awarded;
-  yield { message: `Giros gratis · ${total} concedidos`, highlightScatters: true, free: true };
+  yield { message: `Giros gratis · ${total} concedidos`, highlightScatters: true, free: true, multiplier: 0 };
   for (const [index, spin] of result.free.spins.entries()) {
     const position = `Giro gratis ${index + 1} de ${total}`;
-    for (const frame of spin.frames) {
-      yield {
-        frame, free: true, fresh: frame.step === 0,
-        message: `${position} · Cascada ${frame.step} · ×${frame.mult}`,
-      };
-    }
+    yield* cascadeScenes(spin, position, anywhere, true);
     if (spin.retrigger) {
       total += spin.retrigger;
       yield { message: `¡Más giros! +${spin.retrigger} · ${total} en total`, highlightScatters: true, free: true };

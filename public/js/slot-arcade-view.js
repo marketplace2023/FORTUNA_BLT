@@ -1,4 +1,5 @@
 import { Container, FillGradient, Graphics, Rectangle, Sprite, Text } from 'pixi.js';
+import { multiplierValue } from './slot-arcade-round.js';
 
 const cream = 0xffe9c7;
 const gold = 0xe8b469;
@@ -132,6 +133,10 @@ function key(parent, x, y, width, height, name, action, { size = 19, tone = 'jad
       refresh();
     },
     text(value) { if (caption) caption.text = value; },
+    show(value) {
+      button.visible = value;
+      button.accessible = value;
+    },
     enable(value) {
       button.eventMode = value ? 'static' : 'none';
       button.accessible = value;
@@ -180,18 +185,21 @@ function makeReels(parent, board, textures, textureIds, { cols, rows, engine }, 
         for (let row = 0; row < tiles.length; row++) {
           const tile = tiles[row];
           const id = strip[index + row];
+          const mult = multiplierValue(id);
           const badge = badges?.[row];
-          if (badge) badge.visible = id === 'W' || id === 'S';
-          tile.visible = Boolean(textures[id]);
+          if (badge) badge.visible = id === 'W' || id === 'S' || mult > 0;
+          const texture = textures[mult ? 'M' : id];
+          tile.visible = Boolean(texture);
           if (!tile.visible) continue;
-          tile.texture = textures[id];
+          tile.texture = texture;
           const reveal = changes?.includes(row) ? progress : 1;
           tile.alpha = reveal;
           const displacement = origins ? (origins[row] - row) * (1 - progress) ** 2 : 0;
           tile.y = (row + 0.5 - offset - (1 - reveal) * 0.12 + displacement) * cell;
           placeArt(tile, w * 0.87, cell * (badge?.visible ? 0.77 : 0.91));
           if (badge?.visible) {
-            badge.text = id === 'W' ? 'WILD' : 'SCATTER';
+            badge.text = mult ? `×${mult}` : id === 'W' ? 'WILD' : 'SCATTER';
+            badge.style.fill = mult ? 0x39281d : cream;
             badge.y = tile.y + cell * 0.36;
             badge.alpha = reveal;
           }
@@ -235,7 +243,7 @@ function makeReels(parent, board, textures, textureIds, { cols, rows, engine }, 
         awards.roundRect(left + 6, top + 4, step - 12, cell - 8, 11)
           .fill({ color: 0xffd38d, alpha: 0.1 }).stroke({ color: 0xffd790, width: 3 });
       });
-      if (engine === 'ways') return;
+      if (engine !== 'lines') return;
       const route = awards.moveTo(x + 6, y + (pos[0][1] + 0.5) * cell);
       pos.forEach(([col, row]) => route.lineTo(x + (col + 0.5) * step, y + (row + 0.5) * cell));
       route.lineTo(x + pos.length * step - 6, y + (pos.at(-1)[1] + 0.5) * cell)
@@ -247,7 +255,8 @@ function makeReels(parent, board, textures, textureIds, { cols, rows, engine }, 
 const historyPageSize = 5;
 
 function mountDialog(root, width, height, portrait, textures, actions, modal, info, { koi, panda, skin }) {
-  const respin = koi || panda;
+  const respin = info.feature?.type === 'respinLock';
+  const anywhere = info.engine === 'anywhere';
   const overlay = new Container();
   const veil = new Graphics().rect(0, 0, width, height).fill({ color: 0x020a09, alpha: 0.87 });
   veil.eventMode = 'static';
@@ -303,7 +312,7 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
       key(body, 24 + i % 3 * (buttonWidth + 8), 144 + Math.floor(i / 3) * 77, buttonWidth, 62,
         String(count), () => actions.startAuto(count), { title: `Iniciar ${count} giros automáticos` });
     });
-    const stopLabel = skin ? 'Parar al activar una función' : 'Parar al activar el respin';
+    const stopLabel = respin ? 'Parar al activar el respin' : 'Parar al activar una función';
     const stop = key(body, 24, 313, w - 48, 64, '', actions.stopOnFeature, { title: stopLabel });
     label(body, 'Pulsa Parar en el gabinete para cancelar los siguientes giros.', w / 2, 412, portrait ? 14 : 17, { color: muted });
     return {
@@ -345,12 +354,15 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
   }
 
   if (modal === 'rules') {
-    const sections = skin ? [
+    const sections = skin && !respin ? [
       ['Cómo se gana', info.ladder ? [
         `${info.cols}×${info.rows} · ${info.ways.toLocaleString('es-419')} combinaciones.`,
         'Pagan símbolos iguales en al menos tres rodillos desde la izquierda.',
         'Los ganadores salen y caen nuevos símbolos.',
         'WILD sustituye salvo SCATTER y no aparece en el primer rodillo.',
+      ] : anywhere ? [
+        `${info.cols}×${info.rows} · Pagan ${info.tiers[0]} o más iguales en cualquier lugar.`,
+        'Los símbolos ganadores salen y caen otros desde arriba.',
       ] : [
         `${info.lines.length} líneas fijas · Cuatro símbolos desde la izquierda.`,
         `Los comodines sustituyen. Pantalla llena ×${info.fullScreenMult}.`,
@@ -362,6 +374,14 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
         `Escalera base: ${info.ladder.base.join(' → ')}`,
         `Escalera gratis: ${info.ladder.free.join(' → ')}`,
         `Máximo de ${info.scatter.maxSpins} giros gratis por ronda.`,
+      ] : anywhere ? [
+        `${info.scatter.min} SCATTER al final conceden ${info.scatter.spins} giros gratis.`,
+        `${info.scatter.reMin} SCATTER en el bonus añaden ${info.scatter.reSpins} giros.`,
+        info.multValues.baseEnabled ? 'Los multiplicadores pueden caer en giros base y gratis.'
+          : 'Los multiplicadores aparecen en giros gratis.',
+        'Con premio, se suman los multiplicadores visibles al final.',
+        'En giros gratis el total acumulado se aplica a cada giro con premio.',
+        `Máximo de ${info.scatter.maxSpins} giros gratis por ronda.`,
       ] : ['La descarga transforma de uno a tres rodillos enteros en WILD.']],
       ['Datos del juego', [
         `RTP ${info.rtp.toFixed(2)} % · Premio máximo ×${info.maxWin}`,
@@ -371,11 +391,12 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
     ] : [
       ['Cómo se gana', [
         `${info.cols}×${info.rows} con ${info.lines.length} líneas fijas de izquierda a derecha.`,
-        'El panda sustituye símbolos. Cinco pandas pagan el máximo de la tabla.',
+        panda ? 'El panda sustituye símbolos. Cinco pandas pagan el máximo de la tabla.'
+          : 'El comodín sustituye símbolos en las líneas de pago.',
         `Un símbolo y comodines en toda la pantalla multiplican el premio ×${info.fullScreenMult}.`,
       ]],
       ['Respin con bloqueo', [
-        'Puede activarse al azar. Solo caen el símbolo elegido, pandas o vacíos.',
+        `Puede activarse al azar. Solo caen el símbolo elegido, ${panda ? 'pandas' : 'comodines'} o vacíos.`,
         'Los símbolos quedan fijos. Solo vuelven a girar las casillas vacías.',
         `Termina sin símbolos nuevos, al llenar el tablero o tras ${info.feature.maxRespins} respins.`,
         'Se paga el tablero final.',
@@ -389,7 +410,7 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
     ];
     actions.describeRules(sections);
     sections.forEach(([heading, lines], i) => {
-      const y = skin && i === 2 ? 411 : 100 + i * 143;
+      const y = skin && !respin && i === 2 ? 411 : 100 + i * 143;
       label(body, heading, 25, y, 22, { align: 0, color: gold });
       lines.forEach((line, j) => label(body, line, 25, y + 30 + j * 22, portrait ? 12 : 15, { align: 0 }));
     });
@@ -416,11 +437,13 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
     return (bet) => amounts.forEach((amount, j) => { amount.text = credits.format(pays[j].x * bet); });
   });
   if (respin) {
-    label(body, `${panda ? 'El panda' : 'El koi'} actúa como comodín. Pantalla llena ×${info.fullScreenMult}.`, w / 2, 500, 17, { color: muted });
+    const wild = panda ? 'El panda' : koi ? 'El koi' : 'El comodín';
+    label(body, skin ? `Pantalla llena ×${info.fullScreenMult}.` : `${wild} actúa como comodín. Pantalla llena ×${info.fullScreenMult}.`, w / 2, 500, 17, { color: muted });
     label(body, 'En el respin se bloquean los símbolos que caen.', w / 2, 525, 16, { color: muted });
   }
   const payNote = info.ladder ? 'Los pagos se multiplican por las combinaciones y la cascada.'
-    : `${info.lines.length} líneas fijas · Los premios de cada línea se suman.`;
+    : anywhere ? 'Se cuentan los símbolos iguales en todo el tablero.'
+      : `${info.lines.length} líneas fijas · Los premios de cada línea se suman.`;
   label(body, payNote, w / 2, respin ? 547 : h - 36, portrait ? 17 : 19, { color: muted });
   return {
     overlay, veil,
@@ -435,6 +458,7 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
 
 export function createArcadeView(stage, textures, actions, info, { koi, panda, skin }) {
   const hasAuto = koi || panda || Boolean(skin);
+  const expansionRespin = skin && info.feature?.type === 'respinLock';
   const palette = skin && {
     frame: parseInt(info.theme.bg1.slice(1), 16),
     accent: parseInt(info.theme.accent.slice(1), 16),
@@ -457,6 +481,7 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
   let keys;
   let shade;
   let viewport;
+  let flights;
 
   function fitVeil() {
     if (!dialog) return;
@@ -476,30 +501,43 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
     const width = portrait ? 540 : 1440;
     const secondBetRow = portrait && bets.length > 5;
     const extraBetHeight = secondBetRow ? 73 : 0;
-    const height = portrait ? 920 + extraBetHeight : 810;
     const board = portrait
       ? { x: 26, y: 101, width: 488, height: 469 }
       : { x: 168, y: 76, width: 917, height: 590 };
+    let portraitOffset = 0;
+    if (skin?.squareCells) {
+      const cell = Math.min(board.width / info.cols, board.height / info.rows);
+      const fittedWidth = cell * info.cols;
+      const fittedHeight = cell * info.rows;
+      board.x += (board.width - fittedWidth) / 2;
+      if (portrait) portraitOffset = board.height - fittedHeight;
+      else board.y += board.height - fittedHeight;
+      board.width = fittedWidth;
+      board.height = fittedHeight;
+    }
+    const height = portrait ? 920 + extraBetHeight - portraitOffset : 810;
     layout = { portrait, width, height };
     label(cabinet, info.name.toUpperCase(), width / 2, 32, portrait ? 33 : 37, {
       color: palette?.accent ?? titleInk, spacing: 3, serif: true,
     });
     machine = makeReels(cabinet, board, textures, Object.keys(symbols), info, { koi, panda, palette });
-    if (info.ladder) {
-      const center = portrait ? width / 2 : board.x + board.width / 2;
+    const center = portrait ? width / 2 : board.x + board.width / 2;
+    if (info.ladder || info.multValues) {
       panel(cabinet, center - 236, portrait ? 55 : 45, 472, 26,
         { fill: palette.frame, border: palette.accent, radius: 7, weight: 1 });
     }
-    const ladder = info.ladder && label(cabinet, '', portrait ? width / 2 : board.x + board.width / 2,
+    const ladder = info.ladder && label(cabinet, '', center,
       portrait ? 68 : 58, portrait ? 18 : 19, { color: palette.accent });
-    const target = koi || panda ? new Sprite(textures.W) : null;
+    const multiplier = info.multValues && label(cabinet, '', center,
+      portrait ? 68 : 58, 17, { color: palette.accent });
+    const target = koi || panda || expansionRespin ? new Sprite(textures.W) : null;
     if (target) {
       target.anchor.set(0.5);
       target.position.set(portrait ? 476 : 1185, portrait ? 42 : 73);
       cabinet.addChild(target);
     }
 
-    const lockMap = panda ? new Graphics() : null;
+    const lockMap = panda || expansionRespin ? new Graphics() : null;
     if (lockMap) {
       lockMap.position.set(portrait ? 225 : 1240, portrait ? 47 : 49);
       cabinet.addChild(lockMap);
@@ -509,7 +547,7 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
     shade = new Graphics().rect(0, 0, width, height - shadeY).fill(footerShade);
     shade.y = shadeY;
     cabinet.addChild(shade);
-    const meterY = portrait ? 610 : 701;
+    const meterY = portrait ? 610 - portraitOffset : 701;
     meters = {
       balance: meter(cabinet, 'SALDO', portrait ? 27 : 199, meterY, portrait ? 233 : 172, 69),
       win: meter(cabinet, 'ÚLTIMO PREMIO', portrait ? 280 : 1069, meterY, portrait ? 233 : 172, 69),
@@ -517,7 +555,7 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
     const betWidth = portrait ? 90 : bets.length > 5 ? 69 : 105;
     const betGap = portrait ? 9 : 7;
     const perRow = portrait ? 5 : bets.length;
-    const betY = portrait ? 692 : 726;
+    const betY = portrait ? 692 - portraitOffset : 726;
     label(cabinet, 'APUESTA POR GIRO', width / 2, betY - 14, 14, { color: muted, spacing: 1.25 });
     const amounts = bets.map((bet, i) => {
       const row = Math.floor(i / perRow);
@@ -530,8 +568,10 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
         });
     });
     const status = label(cabinet, '', width / 2, shadeY + 12, portrait ? 18 : 17, { color: cream });
+    const next = skin?.dismissible && key(cabinet, portrait ? 413 : 1020, shadeY - 5, 100, 36,
+      'Continuar', actions.skip, { size: 15 });
     const rightX = portrait ? 27 : 1140;
-    const spinY = portrait ? 766 + extraBetHeight : 302;
+    const spinY = portrait ? 766 + extraBetHeight - portraitOffset : 302;
     const spinW = portrait ? (skin ? 350 : 486) : 170;
     const spinH = portrait ? 70 : 170;
     const railX = 1168;
@@ -544,7 +584,7 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
       { size: portrait ? 27 : 20, tone: portrait ? 'ember' : 'round' });
     const speed = portrait ? null : key(cabinet, 1177, 238, 94, 55, hasAuto ? 'TURBO' : 'RÁPIDO', actions.speed,
       { size: 14, title: 'Cambiar velocidad' });
-    const adjustY = portrait ? 849 + extraBetHeight : 531;
+    const adjustY = portrait ? 849 + extraBetHeight - portraitOffset : 531;
     const adjustGap = portrait ? 9 : 8;
     const railInset = 8;
     const adjustW = portrait ? 69 : (railWidth - 2 * railInset - adjustGap) / 2;
@@ -560,7 +600,12 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
       { title: 'Volver al lobby', icon: 'lobby' });
     key(cabinet, portrait ? 438 : 1310, utilityY, utilityWidth, 55, 'Pagos', actions.pay,
       { title: 'Tabla de pagos', icon: 'pay' });
-    keys = { amounts, status, ladder, spin, down, up, settings, speed, auto, target, lockMap };
+    if (multiplier) {
+      const layer = new Container();
+      cabinet.addChild(layer);
+      flights = { layer, board, collect: null };
+    }
+    keys = { amounts, status, next, ladder, multiplier, spin, down, up, settings, speed, auto, target, lockMap };
   }
 
   return {
@@ -614,8 +659,18 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
         button.enable(canBet);
       });
       keys.status.text = state.message;
+      if (keys.next) {
+        keys.next.show(state.canSkip);
+        const maxWidth = layout.portrait ? (state.canSkip ? 365 : 485) : 740;
+        keys.status.x = state.canSkip && layout.portrait ? 209 : layout.width / 2;
+        keys.status.scale.set(1);
+        if (keys.status.width > maxWidth) keys.status.scale.set(maxWidth / keys.status.width);
+      }
       if (keys.ladder) {
-        keys.ladder.text = state.ladder.map((mult, i) => i === state.ladderStep ? `[×${mult}]` : `×${mult}`).join('   ');
+        keys.ladder.text = state.featureStatus;
+      }
+      if (keys.multiplier) {
+        keys.multiplier.text = state.featureStatus.toUpperCase();
       }
       keys.spin.enable(canBet || state.auto > 0);
       keys.spin.text(state.auto ? `PARAR · ${state.auto}` : busy ? 'GIRANDO' : 'GIRAR');
@@ -668,12 +723,32 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
           } else reel.paint(state.grid[i], 0);
           return;
         }
-        const progress = Math.min(1, (now - state.spin.start) / animation.duration);
+        const progress = Math.max(0, Math.min(1, (now - state.spin.start) / animation.duration));
         const travel = state.spin.reducedMotion && progress < 1 ? 0 : animation.steps * (1 - (1 - progress) ** 2.6);
         reel.paint(animation.strip, travel);
       });
       machine.decorate(state.locked, state.full);
       machine.award(state.wins, now - state.awardStart);
+      if (flights) {
+        const round = state.spin;
+        const collect = round?.reducedMotion ? null : round?.scene?.collect;
+        const { layer, board } = flights;
+        if (collect !== flights.collect) {
+          for (const child of layer.removeChildren()) child.destroy();
+          flights.collect = collect;
+          for (const [col, row] of collect ?? []) {
+            label(layer, `×${multiplierValue(state.grid[col][row])}`, 0, 0, 24, { color: gold });
+          }
+        }
+        layer.children.forEach((token, i) => {
+          const [col, row] = collect[i];
+          const x = board.x + (col + 0.5) * board.width / info.cols;
+          const y = board.y + (row + 0.5) * board.height / info.rows;
+          const progress = Math.min(1, (now - round.shownAt) / (round.advanceAt - round.shownAt));
+          token.position.set(x + (keys.multiplier.x - x) * progress, y + (keys.multiplier.y - y) * progress);
+          token.alpha = 1 - progress ** 3;
+        });
+      }
     },
   };
 }

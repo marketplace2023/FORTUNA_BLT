@@ -12,10 +12,13 @@ import { arcadeSkins } from '../public/js/slot-arcade-round.js';
 import { CATALOG } from '../server/games/catalog.js';
 
 const sizes = [[320, 568], [844, 390], [1440, 900]];
-const sampleIds = new Set(['frutas-neon', 'dragon-jade', 'oceano-perlas', 'fiesta-dulce', 'arcade-de-bolsillo']);
+const sampleIds = new Set(['frutas-neon', 'dragon-jade', 'oceano-perlas', 'samurai-viento', 'faraon-dorado',
+  'fiesta-dulce', 'el-ultimo-atraco', 'cafe-de-altura', 'arcade-de-bolsillo']);
 const output = path.resolve(import.meta.dirname, '../output/slot-cabinets');
 const slotEngines = new Set(['lines', 'ways', 'anywhere']);
 const expectedIds = CATALOG.filter(({ engine }) => slotEngines.has(engine)).map(({ id }) => id).sort();
+const requestedIds = process.argv.slice(2);
+for (const id of requestedIds) assert.ok(expectedIds.includes(id), id);
 const probe = createServer().listen(0, '127.0.0.1');
 await once(probe, 'listening');
 const { port } = probe.address();
@@ -165,9 +168,10 @@ try {
 
   const games = (await getJson(context, '/api/games')).filter(({ engine }) => slotEngines.has(engine));
   assert.deepEqual(games.map(({ id }) => id).sort(), expectedIds, 'Slots habilitados en el catálogo');
+  const selected = requestedIds.length ? games.filter(({ id }) => requestedIds.includes(id)) : games;
   const failures = [];
   await mkdir(output, { recursive: true });
-  for (const { id, theme } of games) {
+  for (const { id, theme } of selected) {
     const selectors = {
       machine: '#machine.slot-machine',
       service: '.slot-service',
@@ -185,6 +189,9 @@ try {
         await demo.or(spin).waitFor();
         if (await demo.isVisible()) await demo.press('Enter');
         await spin.waitFor();
+        const grid = await page.locator('#reel-summary').textContent();
+        assert.deepEqual(grid.split(/Fila \d+: /).slice(1).map((row) => row.split(', ').length),
+          Array(config.rows).fill(config.cols), `${id}: dimensiones de los rodillos`);
         for (const [width, height] of sizes) {
           await page.setViewportSize({ width, height });
           await page.waitForFunction(([w, h, count]) => {
@@ -244,7 +251,7 @@ try {
     if (errors.length) failures.push(`${id}: ${errors.join('; ')}`);
   }
   assert.ok(failures.length === 0, failures.join('\n'));
-  console.log(`PASS: ${games.length} slots, ${sizes.length} tamaños por gabinete y recursos gráficos.`);
+  console.log(`PASS: ${selected.length} slots, ${sizes.length} tamaños por gabinete y recursos gráficos.`);
 } finally {
   try {
     await browser?.close();

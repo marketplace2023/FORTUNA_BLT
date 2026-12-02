@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { Store } from '../server/store.js';
 
-test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sola vez', { timeout: 90000 }, async () => {
+test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sola vez', { timeout: 120000 }, async () => {
   const probe = createServer().listen(0, '127.0.0.1');
   await once(probe, 'listening');
   const { port } = probe.address();
@@ -210,6 +210,19 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     assert.equal(await screen.getByRole('button', { name: 'Jugar demo', exact: true }).count(), 0);
     await screen.getByRole('button', { name: 'Volver al lobby' }).press('Enter');
     await screen.waitForURL('**/terminal');
+    const desktop = screen.viewportSize();
+    await screen.setViewportSize({ width: 640, height: 400 });
+    for (const id of ['samurai-viento', 'faraon-dorado', 'fiesta-dulce', 'el-ultimo-atraco', 'cafe-de-altura']) {
+      await screen.goto(`/play/${id}`);
+      await screen.getByRole('button', { name: 'GIRAR', exact: true }).waitFor({ timeout: 20000 });
+      assert.equal(await screen.getByRole('button', { name: 'Jugar demo', exact: true }).count(), 0);
+      await screen.getByRole('button', { name: 'Volver al lobby' }).press('Enter');
+      await screen.waitForURL('**/terminal');
+    }
+    await screen.setViewportSize(desktop);
+    const coffeeAlias = await machine.request.get('/cafe-de-altura.html', { maxRedirects: 0 });
+    assert.equal(coffeeAlias.status(), 302);
+    assert.equal(coffeeAlias.headers().location, '/play/cafe-de-altura');
     const { catalogVersion } = await request(machine, '/api/terminal');
     const terminalOptions = terminalCard.getByRole('button', { name: 'Opciones de VLT-05' });
     await terminalOptions.click();
@@ -219,6 +232,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await koiOption.uncheck();
     await panel.getByRole('checkbox', { name: 'Frutas Neón' }).uncheck();
     await panel.getByRole('checkbox', { name: 'Club Frutal' }).uncheck();
+    await panel.getByRole('checkbox', { name: 'Café de Altura' }).uncheck();
     await panel.getByRole('searchbox', { name: 'Buscar juego' }).fill('hipodromo');
     assert.equal(await koiOption.count(), 0);
     await panel.getByRole('checkbox', { name: 'Hipódromo Royale' }).uncheck();
@@ -232,10 +246,12 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await request(machine, '/api/games/koi-dorado', { status: 403 });
     await request(machine, '/api/spin', { session: access, data: { gameId: 'koi-dorado', bet: 1 }, status: 403 });
     await request(machine, '/api/spin', { session: access, data: { gameId: 'club-frutal', bet: 1 }, status: 403 });
+    await request(machine, '/api/spin', { session: access, data: { gameId: 'cafe-de-altura', bet: 1 }, status: 403 });
     await request(machine, '/api/racing/card', { session: access, status: 403 });
     await request(machine, '/api/racing/bet', { session: access, data: { token: unusedToken, horseId: 1, bet: 1 }, status: 403 });
     assert.equal((await request(machine, '/api/racing/bet', { session: access, data: { token, horseId: 1, bet: 1 } })).roundId, race.roundId);
-    for (const url of ['/play/frutas-neon', '/neon.html', '/play/koi-dorado', '/play/club-frutal', '/play/hipodromo-royale', '/racing.html']) {
+    for (const url of ['/play/frutas-neon', '/neon.html', '/play/koi-dorado', '/play/club-frutal',
+      '/play/hipodromo-royale', '/racing.html', '/play/cafe-de-altura', '/cafe-de-altura.html']) {
       const response = await machine.request.get(url, { maxRedirects: 0 });
       assert.equal(response.status(), 302);
       assert.equal(response.headers().location, '/terminal');

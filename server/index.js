@@ -618,17 +618,22 @@ route('GET', '/admin/api/ledger/export', (req, _p, _b, res) => {
 });
 
 // ───────────── Estáticos ─────────────
+const migratedSlotPages = new Map([
+  ['samurai-viento', 'samurai.html'],
+  ['faraon-dorado', 'pharaoh.html'],
+  ['fiesta-dulce', 'sweet.html'],
+  ['el-ultimo-atraco', 'el-ultimo-atraco.html'],
+  ['cafe-de-altura', 'cafe-de-altura.html'],
+]);
 const gamePages = new Map([
   ['club-frutal', 'club-frutal.html'],
   ['koi-dorado', 'koi.html'],
   ['frutas-neon', 'neon.html'],
   ['dragon-jade', 'dragon.html'],
-  ['faraon-dorado', 'pharaoh.html'],
   ['noche-catrinas', 'catrina.html'],
   ['oceano-perlas', 'ocean.html'],
-  ['samurai-viento', 'samurai.html'],
   ['templo-jaguar', 'jaguar.html'],
-  ['fiesta-dulce', 'sweet.html'],
+  ...migratedSlotPages,
   ['panda-zen', 'panda.html'],
   ['fortunazoo', 'zoo.html'],
   [RACING_ID, 'racing.html'],
@@ -663,6 +668,10 @@ async function serveStatic(req, res, pathname) {
   const requestedGame = gameId ?? gameIdsByFile.get(path.relative(PUBLIC_DIR, full).toLowerCase());
   if (d && requestedGame && !terminals.allowsGame(d.terminalId, requestedGame)) {
     res.writeHead(302, { Location: '/terminal', 'Cache-Control': 'no-store' }).end();
+    return;
+  }
+  if (!gameId && migratedSlotPages.has(requestedGame)) {
+    res.writeHead(302, { Location: `/play/${requestedGame}`, 'Cache-Control': 'no-store' }).end();
     return;
   }
   const extension = path.extname(full);
