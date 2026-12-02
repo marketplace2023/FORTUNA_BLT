@@ -66,14 +66,16 @@
     </section>
 
     <section class="hero" aria-labelledby="hero-title" hidden>
-      <div class="hero-copy" data-enter>
-        <h1 id="hero-title">Gira, cae,<br><em>multiplica.</em></h1>
-        <p class="lead">Tragamonedas, ruleta europea, FortunaZoo y un hipódromo virtual en una sala de juegos originales.</p>
-        <div class="hero-cta">
-          <button class="btn btn-gold" id="heroDemo" type="button" aria-describedby="demo-note" disabled><span>Jugar en demo</span><span aria-hidden="true">→</span></button>
-          <a class="catalog-link" href="#juegos">Ver catálogo</a>
+      <div class="page-container">
+        <div class="hero-copy" data-enter>
+          <h1 id="hero-title">Gira, cae,<br><em>multiplica.</em></h1>
+          <p class="lead">Tragamonedas, ruleta europea, FortunaZoo y un hipódromo virtual en una sala de juegos originales.</p>
+          <div class="hero-cta">
+            <button class="btn btn-gold" id="heroDemo" type="button" aria-describedby="demo-note" disabled><span>Jugar en demo</span><span aria-hidden="true">→</span></button>
+            <a class="catalog-link" href="#juegos">Ver catálogo</a>
+          </div>
+          <p id="demo-note" class="hero-note">2.000 créditos de prueba sin valor monetario · +18</p>
         </div>
-        <p id="demo-note" class="hero-note">2.000 créditos de prueba sin valor monetario · +18</p>
       </div>
       <picture class="hero-art" aria-hidden="true">
         <source media="(max-width: 760px)" srcset="/assets/lobby/royale-hero-mobile.webp" width="720" height="606">
@@ -81,33 +83,35 @@
       </picture>
     </section>
 
-    <section id="juegos" class="games-section" aria-labelledby="games-title" tabindex="-1" hidden>
-      <div class="section-head">
-        <div class="section-title">
-          <h2 id="games-title">Juegos</h2>
-          <p id="games-count" role="status"></p>
+    <div class="page-container">
+      <section id="juegos" class="games-section" aria-labelledby="games-title" tabindex="-1" hidden>
+        <div class="section-head">
+          <div class="section-title">
+            <h2 id="games-title">Juegos</h2>
+            <p id="games-count" role="status"></p>
+          </div>
+          <div class="chips" id="chips" role="group" aria-label="Filtrar juegos">
+            <button class="chip on" data-f="all" type="button" aria-pressed="true">Todos</button>
+            <button class="chip" data-f="race" type="button" aria-pressed="false">Hipódromo</button>
+            <button class="chip" data-f="lines" type="button" aria-pressed="false">Líneas</button>
+            <button class="chip" data-f="ways" type="button" aria-pressed="false">Ways + Cascadas</button>
+            <button class="chip" data-f="anywhere" type="button" aria-pressed="false">Paga en cualquier lugar</button>
+            <button class="chip" data-f="roulette" type="button" aria-pressed="false">Ruletas</button>
+          </div>
         </div>
-        <div class="chips" id="chips" role="group" aria-label="Filtrar juegos">
-          <button class="chip on" data-f="all" type="button" aria-pressed="true">Todos</button>
-          <button class="chip" data-f="race" type="button" aria-pressed="false">Hipódromo</button>
-          <button class="chip" data-f="lines" type="button" aria-pressed="false">Líneas</button>
-          <button class="chip" data-f="ways" type="button" aria-pressed="false">Ways + Cascadas</button>
-          <button class="chip" data-f="anywhere" type="button" aria-pressed="false">Paga en cualquier lugar</button>
-          <button class="chip" data-f="roulette" type="button" aria-pressed="false">Ruletas</button>
-        </div>
-      </div>
-      <div class="grid" id="grid"><p class="catalog-status" role="status">Cargando juegos…</p></div>
-    </section>
+        <div class="grid" id="grid"><p class="catalog-status" role="status">Cargando juegos…</p></div>
+      </section>
 
-    <section class="trust" aria-labelledby="trust-title" hidden>
-      <h2 id="trust-title">Cada jugada<br>es verificable.</h2>
-      <div class="trust-details">
-        <div class="trust-item"><h3>RNG en el servidor</h3><p>HMAC-DRBG con semilla de 256 bits por ronda. El navegador solo dibuja el resultado.</p></div>
-        <div class="trust-item"><h3>RTP fijo y publicado</h3><p>Las tragamonedas y la ruleta publican su hoja PAR. El hipódromo deriva sus cuotas de probabilidades exactas. El resultado no depende de tu historial ni de la caja del día.</p></div>
-        <div class="trust-item"><h3>Libro mayor encadenado</h3><p>Cada ronda guarda semilla, versión de la matemática y hash del resultado, encadenada a la anterior.</p></div>
-        <div class="trust-item"><h3>Verifica tus jugadas</h3><p>Desde el historial del juego, el servidor reproduce la ronda con su semilla y compara el resultado.</p></div>
-      </div>
-    </section>
+      <section class="trust" aria-labelledby="trust-title" hidden>
+        <h2 id="trust-title">Cada jugada<br>es verificable.</h2>
+        <div class="trust-details">
+          <div class="trust-item"><h3>RNG en el servidor</h3><p>HMAC-DRBG con semilla de 256 bits por ronda. El navegador solo dibuja el resultado.</p></div>
+          <div class="trust-item"><h3>RTP fijo y publicado</h3><p>Las tragamonedas y la ruleta publican su hoja PAR. El hipódromo deriva sus cuotas de probabilidades exactas. El resultado no depende de tu historial ni de la caja del día.</p></div>
+          <div class="trust-item"><h3>Libro mayor encadenado</h3><p>Cada ronda guarda semilla, versión de la matemática y hash del resultado, encadenada a la anterior.</p></div>
+          <div class="trust-item"><h3>Verifica tus jugadas</h3><p>Desde el historial del juego, el servidor reproduce la ronda con su semilla y compara el resultado.</p></div>
+        </div>
+      </section>
+    </div>
   </main>
 
   <footer class="foot" hidden>

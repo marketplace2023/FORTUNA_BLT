@@ -34,7 +34,16 @@ async function init() {
     });
     return;
   }
-  for (const selector of ['.hero', '#juegos', '.trust', '.foot']) $(selector).hidden = false;
+  const header = $('.top');
+  const hero = $('.hero');
+  const syncHeaderHeight = () => {
+    hero.style.setProperty('--header-height', `${header.getBoundingClientRect().height}px`);
+  };
+  syncHeaderHeight();
+  new ResizeObserver(syncHeaderHeight).observe(header, { box: 'border-box' });
+
+  hero.hidden = false;
+  for (const selector of ['#juegos', '.trust', '.foot']) $(selector).hidden = false;
   const [site, user, list] = await Promise.all([api('/api/site'), api('/api/me'), api('/api/games')]);
   document.querySelectorAll('[data-site]').forEach((n) => (n.textContent = site.name));
   document.title = site.name;
