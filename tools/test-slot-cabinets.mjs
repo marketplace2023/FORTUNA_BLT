@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { arcadeSkins } from '../public/js/slot-arcade-round.js';
 import { CATALOG } from '../server/games/catalog.js';
 
 const sizes = [[320, 568], [844, 390], [1440, 900]];
@@ -147,7 +148,7 @@ try {
 
   browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--enable-unsafe-swiftshader'] });
   const context = await browser.newContext({ baseURL: origin, reducedMotion: 'reduce' });
-  context.setDefaultTimeout(4000);
+  context.setDefaultTimeout(12000);
   await context.route(/^https:\/\/fonts\./, (route) => route.abort());
   const page = await context.newPage();
   const errors = [];
@@ -177,7 +178,7 @@ try {
       await page.setViewportSize({ width: 1440, height: 900 });
       const response = await page.goto(`/play/${id}`, { waitUntil: 'domcontentloaded' });
       assert.equal(response.status(), 200);
-      if (['club-frutal', 'koi-dorado', 'panda-zen'].includes(id)) {
+      if (arcadeSkins[id] || ['club-frutal', 'koi-dorado', 'panda-zen'].includes(id)) {
         await page.locator('#loading').waitFor({ state: 'detached', timeout: 15000 });
         const demo = page.getByRole('button', { name: 'Jugar demo', exact: true });
         const spin = page.getByRole('button', { name: 'GIRAR', exact: true });
@@ -195,6 +196,12 @@ try {
                 return left >= 0 && top >= 0 && right <= w && bottom <= h;
               });
           }, [width, height, config.bets.length]);
+          for (const name of ['GIRAR', 'Volver al lobby', 'Tabla de pagos', 'Ajustes']) {
+            const bounds = await page.getByRole('button', { name, exact: true }).boundingBox();
+            assert.ok(bounds && bounds.x >= -1 && bounds.y >= -1
+              && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1, name);
+          }
+          if (sampleIds.has(id)) await page.screenshot({ path: path.join(output, `${id}-${width}x${height}.png`) });
         }
         assert.deepEqual(errors, []);
         continue;

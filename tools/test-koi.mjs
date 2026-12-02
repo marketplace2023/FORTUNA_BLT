@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { arcadeSkins } from '../public/js/slot-arcade-round.js';
 import { loadGames } from '../server/games/index.js';
 import { Drbg } from '../server/rng.js';
 import { sha256 } from '../server/util.js';
@@ -16,6 +17,10 @@ const root = path.resolve(import.meta.dirname, '..');
 const gameId = process.argv[2] || 'koi-dorado';
 if (['koi-dorado', 'panda-zen'].includes(gameId)) {
   await import('./test-koi-arcade.mjs');
+  process.exit(0);
+}
+if (arcadeSkins[gameId]) {
+  await import('./test-themed-arcade.mjs');
   process.exit(0);
 }
 const neon = gameId === 'frutas-neon';

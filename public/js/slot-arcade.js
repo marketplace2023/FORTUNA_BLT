@@ -1,6 +1,7 @@
 import { Application, Assets, Rectangle, Texture } from 'pixi.js';
 import { api, el, money } from './api.js';
 import { Sound } from './sound.js';
+import { arcadeSkins, roundScenes } from './slot-arcade-round.js';
 import { createArcadeView } from './slot-arcade-view.js';
 
 const host = document.querySelector('#arcade');
@@ -11,7 +12,8 @@ const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const gameId = host.dataset.game;
 const koi = gameId === 'koi-dorado';
 const panda = gameId === 'panda-zen';
-const atlasReels = koi || panda;
+const skin = arcadeSkins[gameId];
+const atlasReels = koi || panda || Boolean(skin);
 const rulesSummary = document.querySelector('#rules-summary');
 const creditSummary = document.querySelector('#credit-summary');
 const betKey = `bet:${gameId}`;
@@ -27,6 +29,21 @@ const clubGrid = [
 ];
 
 async function loadArt(info, symbolIds) {
+  if (skin) {
+    const directory = `/assets/${skin.sound}`;
+    const [atlas, back] = await Promise.all([
+      Assets.load(`${directory}/${skin.atlas}`), Assets.load(`${directory}/${skin.scene}`),
+    ]);
+    const columns = info.engine === 'ways' ? 4 : 3;
+    const width = atlas.width / columns;
+    const height = atlas.height / 3;
+    const textures = Object.fromEntries(symbolIds.map((id, index) => [
+      id, new Texture({ source: atlas.source, frame: new Rectangle(
+        index % columns * width, Math.floor(index / columns) * height, width, height,
+      ) }),
+    ]));
+    return { ...textures, back };
+  }
   if (atlasReels) {
     const atlas = await Assets.load(panda ? '/assets/panda/symbols.png' : '/assets/koi/reel-symbols.webp');
     const width = atlas.width / 3;
@@ -77,6 +94,8 @@ async function start() {
     player,
     balance: player?.balance ?? 0,
     lastWin: 0,
+    ladder: info.ladder?.base,
+    ladderStep: 0,
     betIndex: Math.max(0, bets.indexOf(bets.includes(savedBet) ? savedBet : info.defaultBet)),
     grid: atlasReels ? Array.from({ length: info.cols }, (_, col) => Array.from({ length: info.rows }, (_, row) => symbolIds[(col * info.rows + row + 1) % symbolIds.length])) : clubGrid,
     locked: [],
@@ -100,6 +119,7 @@ async function start() {
   Sound.on = state.sound;
   Sound.koi = koi;
   Sound.panda = panda;
+  if (skin) Sound[skin.sound] = true;
   let autoTimer;
 
   function describeGrid() {
@@ -142,6 +162,11 @@ async function start() {
   async function spin() {
     if (state.pending || state.spin || state.modal || state.blocked || !state.player) return;
     const bet = bets[state.betIndex];
+    if (skin && state.balance < bet) {
+      stopAuto();
+      update('Saldo insuficiente');
+      return;
+    }
     state.pending = true;
     Sound.init();
     update('Procesando giro…');
@@ -162,14 +187,20 @@ async function start() {
       update(message);
       return;
     }
-    const { grid } = receipt.result.frames[0];
+    const { result } = receipt;
+    const scenes = skin ? roundScenes(result) : null;
+    const scene = scenes?.next().value;
+    const { grid } = scene?.frame ?? result.frames[0];
     const fast = motion.matches || state.fast;
     state.spin = {
       start: performance.now(),
-      frames: receipt.result.frames,
+      frames: result.frames,
+      scenes,
+      scene,
+      bet,
       frameIndex: 0,
-      reducedMotion: panda && motion.matches,
-      feature: receipt.result.feature,
+      reducedMotion: (panda || Boolean(skin)) && motion.matches,
+      feature: result.feature ?? result.free,
       award: receipt.win,
       balance: receipt.balance,
       remaining: grid.length,
@@ -185,11 +216,13 @@ async function start() {
       }),
     };
     state.pending = false;
+    state.ladder = info.ladder?.base;
+    state.ladderStep = 0;
     state.lastWin = 0;
     state.wins = [];
     state.locked = [];
     state.full = false;
-    state.target = panda ? null : receipt.result.feature?.target ?? null;
+    state.target = koi ? result.feature?.target ?? null : null;
     if (state.target) Sound.feature();
     else if (atlasReels) Sound.spin();
     else Sound.tone(108, 0.27, { type: 'triangle', vol: 0.064, slide: 110 });
@@ -202,7 +235,7 @@ async function start() {
     state.modal = modal;
     if (rulesSummary) rulesSummary.hidden = modal !== 'rules';
     update();
-    announcement.textContent = { settings: 'Menú de ajustes abierto', pay: 'Tabla de pagos abierta', rules: 'Reglas de Panda Zen', auto: 'Juego automático', history: 'Historial de rondas' }[modal] ?? 'Menú cerrado';
+    announcement.textContent = { settings: 'Menú de ajustes abierto', pay: 'Tabla de pagos abierta', rules: `Reglas de ${info.name}`, auto: 'Juego automático', history: 'Historial de rondas' }[modal] ?? 'Menú cerrado';
   }
 
   const actions = {
@@ -302,7 +335,7 @@ async function start() {
       }
     },
   };
-  const view = createArcadeView(app.stage, textures, actions, info, { koi, panda });
+  const view = createArcadeView(app.stage, textures, actions, info, { koi, panda, skin });
   const resize = () => {
     view.resize(app, host);
     update();
@@ -311,6 +344,68 @@ async function start() {
   new ResizeObserver(resize).observe(host);
   loading.remove();
   describeGrid();
+
+  function showScene(round, now) {
+    const { scene } = round;
+    const { frame } = scene;
+    if (frame) {
+      state.grid = frame.grid;
+      state.wins = frame.wins;
+      state.awardStart = now;
+      state.lastWin = Math.min(round.award, state.lastWin + frame.win * round.bet);
+      state.ladderStep = frame.step ?? 0;
+      round.lastFrame = frame;
+      if (scene.wild !== undefined) {
+        state.locked = state.locked.concat(frame.grid[scene.wild].map((_, row) => [scene.wild, row]));
+      }
+      if (frame.step) {
+        Sound.rise(frame.mult);
+        Sound.jaguarStep(frame.step);
+        Sound.oceanStep(frame.step);
+        Sound.catrinaRise(frame.mult);
+      }
+      if (frame.wins.length) Sound.win(frame.wins.length);
+    }
+    if (scene.highlightScatters) {
+      state.locked = state.grid.flatMap((column, col) =>
+        column.flatMap((symbol, row) => symbol === 'S' ? [[col, row]] : []));
+    } else if (info.ladder) state.locked = [];
+    if (scene.featureSound || scene.highlightScatters) Sound.feature();
+    if (scene.free) state.ladder = info.ladder.free;
+    if (scene.highlightScatters) state.ladderStep = 0;
+
+    describeGrid();
+    const detail = frame?.win ? ` · +${money(frame.win * round.bet)}`
+      : scene.bonusWin === undefined ? '' : ` · ${money(scene.bonusWin * round.bet)}`;
+    round.reels = [];
+    round.upcoming = round.scenes.next().value;
+    const grid = round.upcoming?.frame?.grid;
+    round.transition = null;
+    const hold = scene.highlightScatters || scene.bonusWin !== undefined ? 1100 : frame?.wins.length ? 650 : 320;
+    round.advanceAt = now + (motion.matches ? 45 : state.fast ? hold * 0.45 : hold);
+    if (grid && !motion.matches) {
+      if (round.upcoming.wild !== undefined) {
+        round.transition = { grid, wild: round.upcoming.wild };
+      } else if (round.upcoming.fresh || frame?.remove) {
+        const removed = state.grid.map(() => []);
+        for (const [col, row] of frame?.remove ?? []) removed[col].push(row);
+        const origins = grid.map((column, col) => {
+          if (round.upcoming.fresh) return column.map((_, row) => row - column.length);
+          const survivors = column.map((_, row) => row).filter((row) => !removed[col].includes(row));
+          const count = removed[col].length;
+          return [...Array.from({ length: count }, (_, row) => row - count), ...survivors];
+        });
+        round.transition = { grid, origins };
+      }
+      if (round.transition) {
+        round.transition.start = round.advanceAt;
+        round.transition.duration = state.fast ? 155 : 320;
+        round.advanceAt += round.transition.duration;
+        if (frame?.remove) Sound.pop();
+      }
+    }
+    update(scene.message + detail);
+  }
 
   function showFrame(round, now) {
     const frame = round.frames[round.frameIndex];
@@ -347,13 +442,17 @@ async function start() {
     state.spin = null;
     state.target = null;
     state.full = Boolean(frame.full);
-    if (panda) state.locked = [];
+    if (panda || info.ladder) state.locked = [];
+    if (skin) {
+      state.ladder = info.ladder?.base;
+      state.ladderStep = 0;
+    }
     describeGrid();
     state.wins = frame.wins;
     state.awardStart = now;
     state.balance = round.balance;
     state.lastWin = round.award;
-    if (state.full || (panda && round.award / bets[state.betIndex] >= 15)) Sound.big();
+    if (state.full || ((panda || skin) && round.award / bets[state.betIndex] >= 15)) Sound.big();
     else if (round.award && atlasReels) Sound.coins();
     else if (round.award) Sound.arp([523.25, 659.25, 783.99, 1046.5], 0.09);
     if (state.auto) {
@@ -368,6 +467,15 @@ async function start() {
   app.ticker.add(() => {
     const now = performance.now();
     const round = state.spin;
+    if (round?.advanceAt) {
+      if (now >= round.advanceAt) {
+        if (round.upcoming) {
+          round.scene = round.upcoming;
+          showScene(round, now);
+        } else settle(round, round.lastFrame, now);
+      } else if (!round.reducedMotion) view.draw(state, now);
+      return;
+    }
     if (round?.finishAt) {
       if (now >= round.finishAt) settle(round, round.frames.at(-1), now);
       return;
@@ -386,7 +494,8 @@ async function start() {
         else Sound.tone(215 + (round.reels.length - remaining) * 49, 0.14, { type: 'triangle', vol: 0.047, slide: -85 });
       }
       if (!remaining) {
-        showFrame(round, now);
+        if (round.scenes) showScene(round, now);
+        else showFrame(round, now);
         return;
       }
     }

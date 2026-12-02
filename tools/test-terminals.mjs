@@ -204,6 +204,12 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await screen.getByRole('button', { name: 'Volver al lobby' }).press('Enter');
     const koi = screen.getByRole('link', { name: /Koi Dorado/ });
     await koi.waitFor();
+    await screen.getByRole('link', { name: /Frutas Neón/ }).click();
+    await screen.waitForURL('**/play/frutas-neon');
+    await screen.getByRole('button', { name: 'GIRAR', exact: true }).waitFor({ timeout: 20000 });
+    assert.equal(await screen.getByRole('button', { name: 'Jugar demo', exact: true }).count(), 0);
+    await screen.getByRole('button', { name: 'Volver al lobby' }).press('Enter');
+    await screen.waitForURL('**/terminal');
     const { catalogVersion } = await request(machine, '/api/terminal');
     const terminalOptions = terminalCard.getByRole('button', { name: 'Opciones de VLT-05' });
     await terminalOptions.click();
@@ -211,6 +217,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     const koiOption = panel.getByRole('checkbox', { name: 'Koi Dorado' });
     assert.ok(await koiOption.isChecked());
     await koiOption.uncheck();
+    await panel.getByRole('checkbox', { name: 'Frutas Neón' }).uncheck();
     await panel.getByRole('checkbox', { name: 'Club Frutal' }).uncheck();
     await panel.getByRole('searchbox', { name: 'Buscar juego' }).fill('hipodromo');
     assert.equal(await koiOption.count(), 0);
@@ -228,7 +235,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await request(machine, '/api/racing/card', { session: access, status: 403 });
     await request(machine, '/api/racing/bet', { session: access, data: { token: unusedToken, horseId: 1, bet: 1 }, status: 403 });
     assert.equal((await request(machine, '/api/racing/bet', { session: access, data: { token, horseId: 1, bet: 1 } })).roundId, race.roundId);
-    for (const url of ['/play/koi-dorado', '/play/club-frutal', '/play/hipodromo-royale', '/racing.html']) {
+    for (const url of ['/play/frutas-neon', '/neon.html', '/play/koi-dorado', '/play/club-frutal', '/play/hipodromo-royale', '/racing.html']) {
       const response = await machine.request.get(url, { maxRedirects: 0 });
       assert.equal(response.status(), 302);
       assert.equal(response.headers().location, '/terminal');
