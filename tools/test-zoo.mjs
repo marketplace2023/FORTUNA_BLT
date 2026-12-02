@@ -29,10 +29,10 @@ console.log('PASS model: forty unique animals, every winning pocket, 96% exact t
 const address=createServer();address.listen(0,'127.0.0.1');await once(address,'listening');const port=address.address().port;await new Promise(r=>address.close(r));
 const origin=`http://127.0.0.1:${port}`,dir=await mkdtemp(path.join(tmpdir(),'vlt-zoo-')),output=path.join(root,'output/zoo-qa');await mkdir(output,{recursive:true});
 let server,browser;
-async function start(){server=spawn(process.execPath,['server/index.js'],{cwd:root,env:{...process.env,PORT:String(port),DATA_DIR:dir,ADMIN_PASSWORD:'zoo-test-admin-only'},stdio:'ignore',windowsHide:true});for(let i=0;i<80;i++){try{if((await fetch(origin+'/api/site')).ok)return;}catch{}await delay(100);}throw Error('Test server unavailable');}
+async function start(){server=spawn(process.execPath,['server/index.js', '--dev'],{cwd:root,env:{...process.env,PORT:String(port),DATA_DIR:dir,ADMIN_PASSWORD:'zoo-test-admin-only'},stdio:'ignore',windowsHide:true});for(let i=0;i<80;i++){try{if((await fetch(origin+'/api/site')).ok)return;}catch{}await delay(100);}throw Error('Test server unavailable');}
 async function stop(){const exited=once(server,'exit');server.kill();await exited;}
 try{
-  await start();browser=await chromium.launch({channel:'msedge',headless:true});const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),errors=[];
+  await start();browser=await chromium.launch({channel:'msedge', args: ['--enable-unsafe-swiftshader'],headless:true});const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.url().includes('/assets/zoo/')&&r.status()>=400)errors.push(r.url());});
   let play, access;
   const headers=()=>access?{'X-Play-Session':access}:{};
@@ -81,7 +81,8 @@ try{
   await page.route('**/api/spin',r=>r.fulfill({json:{roundId:'UI-ZOO',bet:1,win:38.4,balance:2037.4,result:winResult}}));await page.getByRole('button',{name:'Girar ruleta →',exact:true}).click();await page.waitForSelector('#result:not([hidden])');assert.equal(await page.locator('#hubTitle').textContent(),'León');assert((await page.locator('#result').textContent()).includes('38,40'));await page.screenshot({path:path.join(output,'winning-ticket.png'),fullPage:true});await page.unroute('**/api/spin');
   await page.goto(origin+'/');await page.waitForSelector('a[href="/play/fortunazoo"]');assert.equal(await page.locator('#grid .card').count(),games.size);
   await page.goto(origin+'/play/ruleta-eclipse');await page.waitForSelector('canvas');
-  await page.goto(origin+'/play/panda-zen');await page.waitForFunction(()=>document.querySelectorAll('#board .cell').length===15);
+  await page.goto(origin+'/play/panda-zen');await page.getByRole('button',{name:'GIRAR',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Volver al lobby'}).press('Enter',{noWaitAfter:true});await page.waitForURL('**/terminal');
   const beforeRestart=(await get('/api/me')).balance;
   await stop();await start();await unlock();const duplicate=await (await post('/api/spin',firstPayload)).json();assert.deepEqual(duplicate,first);assert.equal((await get('/api/me')).balance,beforeRestart);
   assert.equal((await post('/api/spin',{...firstPayload,bets:[{id:'animal:1',amount:1}]})).status(),409);

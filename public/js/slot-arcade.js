@@ -1,5 +1,5 @@
 import { Application, Assets, Rectangle, Texture } from 'pixi.js';
-import { api, money } from './api.js';
+import { api, el, money } from './api.js';
 import { Sound } from './sound.js';
 import { createArcadeView } from './slot-arcade-view.js';
 
@@ -10,9 +10,13 @@ const reelSummary = document.querySelector('#reel-summary');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const gameId = host.dataset.game;
 const koi = gameId === 'koi-dorado';
+const panda = gameId === 'panda-zen';
+const atlasReels = koi || panda;
+const rulesSummary = document.querySelector('#rules-summary');
+const creditSummary = document.querySelector('#credit-summary');
 const betKey = `bet:${gameId}`;
-const soundKey = koi ? 'sound' : `${gameId}:sound`;
-const speedKey = koi ? 'turbo' : `${gameId}:fast`;
+const soundKey = atlasReels ? 'sound' : `${gameId}:sound`;
+const speedKey = atlasReels ? 'turbo' : `${gameId}:fast`;
 
 const clubGrid = [
   ['cherry', 'pineapple', 'orange'],
@@ -23,13 +27,14 @@ const clubGrid = [
 ];
 
 async function loadArt(info, symbolIds) {
-  if (koi) {
-    const atlas = await Assets.load('/assets/koi/reel-symbols.webp');
-    const size = atlas.width / 3;
+  if (atlasReels) {
+    const atlas = await Assets.load(panda ? '/assets/panda/symbols.png' : '/assets/koi/reel-symbols.webp');
+    const width = atlas.width / 3;
+    const height = atlas.height / 3;
     const textures = Object.fromEntries(['W', 'H1', 'H2', 'H3', 'L1', 'L2', 'L3'].map((id, i) => [
-      id, new Texture({ source: atlas.source, frame: new Rectangle(i % 3 * size, Math.floor(i / 3) * size, size, size) }),
+      id, new Texture({ source: atlas.source, frame: new Rectangle(i % 3 * width, Math.floor(i / 3) * height, width, height) }),
     ]));
-    textures.back = await Assets.load('/assets/koi/scene-arcade.webp');
+    textures.back = await Assets.load(panda ? '/assets/panda/garden.png' : '/assets/koi/scene-arcade.webp');
     return textures;
   }
   const files = ['club', ...symbolIds];
@@ -73,7 +78,7 @@ async function start() {
     balance: player?.balance ?? 0,
     lastWin: 0,
     betIndex: Math.max(0, bets.indexOf(bets.includes(savedBet) ? savedBet : info.defaultBet)),
-    grid: koi ? Array.from({ length: info.cols }, (_, col) => Array.from({ length: info.rows }, (_, row) => symbolIds[(col * 3 + row + 1) % symbolIds.length])) : clubGrid,
+    grid: atlasReels ? Array.from({ length: info.cols }, (_, col) => Array.from({ length: info.rows }, (_, row) => symbolIds[(col * info.rows + row + 1) % symbolIds.length])) : clubGrid,
     locked: [],
     full: false,
     target: null,
@@ -94,6 +99,7 @@ async function start() {
   };
   Sound.on = state.sound;
   Sound.koi = koi;
+  Sound.panda = panda;
   let autoTimer;
 
   function describeGrid() {
@@ -109,7 +115,7 @@ async function start() {
 
   function click() {
     Sound.init();
-    if (koi) Sound.click();
+    if (atlasReels) Sound.click();
     else Sound.tone(310, 0.08, { type: 'triangle', vol: 0.045, slide: -70 });
   }
 
@@ -117,6 +123,9 @@ async function start() {
     if (message !== undefined) {
       state.message = message;
       announcement.textContent = message;
+    }
+    if (creditSummary) {
+      creditSummary.textContent = `Saldo${state.player?.demo ? ' demo' : ''}: ${money(state.balance)}. Último premio: ${money(state.lastWin)}.`;
     }
     view.update(state);
     view.draw(state, performance.now());
@@ -159,6 +168,7 @@ async function start() {
       start: performance.now(),
       frames: receipt.result.frames,
       frameIndex: 0,
+      reducedMotion: panda && motion.matches,
       feature: receipt.result.feature,
       award: receipt.win,
       balance: receipt.balance,
@@ -179,9 +189,9 @@ async function start() {
     state.wins = [];
     state.locked = [];
     state.full = false;
-    state.target = receipt.result.feature?.target ?? null;
+    state.target = panda ? null : receipt.result.feature?.target ?? null;
     if (state.target) Sound.feature();
-    else if (koi) Sound.spin();
+    else if (atlasReels) Sound.spin();
     else Sound.tone(108, 0.27, { type: 'triangle', vol: 0.064, slide: 110 });
     update('Rodillos en marcha');
   }
@@ -190,11 +200,17 @@ async function start() {
     if (state.pending || state.spin || state.auto || state.modal === 'session') return;
     click();
     state.modal = modal;
+    if (rulesSummary) rulesSummary.hidden = modal !== 'rules';
     update();
-    announcement.textContent = { settings: 'Menú de ajustes abierto', pay: 'Tabla de pagos abierta', auto: 'Juego automático', history: 'Historial de rondas' }[modal] ?? 'Menú cerrado';
+    announcement.textContent = { settings: 'Menú de ajustes abierto', pay: 'Tabla de pagos abierta', rules: 'Reglas de Panda Zen', auto: 'Juego automático', history: 'Historial de rondas' }[modal] ?? 'Menú cerrado';
   }
 
   const actions = {
+    rules: () => open('rules'),
+    describeRules(sections) {
+      rulesSummary.replaceChildren(...sections.map(([title, lines]) =>
+        el('section', {}, el('h2', {}, title), el('ul', {}, lines.map((line) => el('li', {}, line))))));
+    },
     bet: choose,
     step: (direction) => choose(Math.min(bets.length - 1, Math.max(0, state.betIndex + direction))),
     spin() {
@@ -286,7 +302,7 @@ async function start() {
       }
     },
   };
-  const view = createArcadeView(app.stage, textures, actions, info, koi);
+  const view = createArcadeView(app.stage, textures, actions, info, { koi, panda });
   const resize = () => {
     view.resize(app, host);
     update();
@@ -300,29 +316,45 @@ async function start() {
     const frame = round.frames[round.frameIndex];
     state.grid = frame.grid;
     state.locked = frame.locked ?? [];
-    describeGrid();
     if (round.frameIndex && frame.changed.some(([col, row]) => frame.grid[col][row] !== 'X')) Sound.lock();
 
-    if (round.frameIndex + 1 < round.frames.length) {
+    if (panda && round.feature) {
+      state.target = round.feature.target;
+      if (!round.frameIndex) Sound.feature();
+    }
+    const hasNextFrame = round.frameIndex + 1 < round.frames.length;
+    if (hasNextFrame) {
       round.reels = [];
       round.next = round.frames[round.frameIndex + 1];
       round.changedRows = state.grid.map(() => []);
       for (const [col, row] of round.next.changed) round.changedRows[col].push(row);
       round.nextAt = now + (motion.matches ? 60 : state.fast ? 215 : 390);
       round.nextDuration = motion.matches ? 55 : state.fast ? 180 : 330;
-      update(`Respin · ${info.symbols[state.target].n} · ${state.locked.length} bloqueadas`);
+    } else if (panda && round.feature) {
+      round.reels = [];
+      round.next = null;
+      round.finishAt = now + (motion.matches ? 80 : state.fast ? 215 : 390);
+    } else {
+      settle(round, frame, now);
       return;
     }
+    describeGrid();
+    const step = panda ? ` ${frame.respin}` : '';
+    update(`Respin${step} · ${info.symbols[state.target].n} · ${state.locked.length} bloqueadas`);
+  }
 
+  function settle(round, frame, now) {
     state.spin = null;
     state.target = null;
     state.full = Boolean(frame.full);
+    if (panda) state.locked = [];
+    describeGrid();
     state.wins = frame.wins;
     state.awardStart = now;
     state.balance = round.balance;
     state.lastWin = round.award;
-    if (state.full) Sound.big();
-    else if (round.award && koi) Sound.coins();
+    if (state.full || (panda && round.award / bets[state.betIndex] >= 15)) Sound.big();
+    else if (round.award && atlasReels) Sound.coins();
     else if (round.award) Sound.arp([523.25, 659.25, 783.99, 1046.5], 0.09);
     if (state.auto) {
       if (round.feature && state.stopOnFeature) stopAuto();
@@ -336,6 +368,10 @@ async function start() {
   app.ticker.add(() => {
     const now = performance.now();
     const round = state.spin;
+    if (round?.finishAt) {
+      if (now >= round.finishAt) settle(round, round.frames.at(-1), now);
+      return;
+    }
     if (round?.next) {
       if (now >= round.nextAt + round.nextDuration) {
         round.frameIndex++;
@@ -346,7 +382,7 @@ async function start() {
       const remaining = round.reels.filter(({ duration }) => now - round.start < duration).length;
       if (remaining !== round.remaining) {
         round.remaining = remaining;
-        if (koi) Sound.stop();
+        if (atlasReels) Sound.stop();
         else Sound.tone(215 + (round.reels.length - remaining) * 49, 0.14, { type: 'triangle', vol: 0.047, slide: -85 });
       }
       if (!remaining) {

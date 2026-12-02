@@ -16,7 +16,6 @@ const skinModules = new Map([
   ['samurai-viento', () => import('./samurai.js')],
   ['templo-jaguar', () => import('./jaguar.js')],
   ['fiesta-dulce', () => import('./sweet.js')],
-  ['panda-zen', () => import('./panda.js')],
 ]);
 const Skin = await (skinModules.get(gameId)?.() ?? null);
 Sound.koi = gameId === 'koi-dorado';
@@ -28,7 +27,6 @@ Sound.ocean = gameId === 'oceano-perlas';
 Sound.samurai = gameId === 'samurai-viento';
 Sound.jaguar = gameId === 'templo-jaguar';
 Sound.sweet = gameId === 'fiesta-dulce';
-Sound.panda = gameId === 'panda-zen';
 
 const S = {
   info: null, me: null, betIdx: 0, busy: false, turbo: false, auto: 0, stopOnFeature: true,
@@ -486,7 +484,6 @@ async function playLines(r, b) {
     await intro('Respin de la suerte', f.target, `Solo caen ${tgt.n} y comodines. Lo que cae, se queda.`, 1400);
     setBanner('respin');
     await dropIn(r.frames[0].grid, { locked: r.frames[0].locked });
-    if (Skin?.respinFrame) await Skin.respinFrame(r.frames[0], S, f, { wait, T });
     for (let i = 1; i < r.frames.length; i++) {
       const fr = r.frames[i];
       setBanner('respin', { n: i });
@@ -503,7 +500,6 @@ async function playLines(r, b) {
       await Promise.all(jobs);
       const lock = new Set(fr.locked.map(([c, rr]) => `${c},${rr}`));
       S.cells.forEach((col, c) => col.forEach((n, rr) => n.classList.toggle('locked', lock.has(`${c},${rr}`))));
-      if (Skin?.respinFrame) await Skin.respinFrame(fr, S, f, { wait, T });
       if (fr.changed.some(([c, rr]) => fr.grid[c][rr] !== 'X')) {
         playSlotEffect(T(550));
         Sound.lock();

@@ -17,10 +17,9 @@ La ampliación a cinco rodillos ajusta la frecuencia de comodines de las tiras b
 
 ## Implementación
 
-- `public/panda.html`: página dedicada en `/play/panda-zen`.
-- `public/css/panda.css`: jardín, tablero, estados de bloqueo, mapa y composiciones para móvil y escritorio.
-- `public/js/panda.js`: atlas, rodillos cosméticos y presentación de cada frame de respin.
-- `public/js/game.js`: registro del cliente y callback opcional para presentar el frame después de actualizar los símbolos bloqueados. Panda deja un breve tiempo de lectura antes de continuar.
+- `public/panda.html`: punto de entrada del gabinete PixiJS en `/play/panda-zen`.
+- `public/js/slot-arcade.js`: carga el atlas original, coordina los respins y liquida el saldo con la respuesta del servidor.
+- `public/js/slot-arcade-view.js`: gabinete de jade y marfil, símbolo objetivo, mapa de bloqueos y presentación adaptable.
 - `public/js/sound.js`: sonidos suaves de bambú y campanillas sintetizados con Web Audio; sin banda sonora grabada.
 - La tarjeta del lobby utiliza el escenario nuevo y elimina los emojis de portada.
 
@@ -30,13 +29,9 @@ Uso: `npm start`, abrir `http://localhost:3000/play/panda-zen`. Un servidor ante
 
 `node tools/simulate.js --game panda-zen --spins 5000000` regenera la hoja PAR para la configuración actual.
 
-`node tools/test-koi.mjs panda-zen`. El script histórico admite los diez clientes ilustrados. Usa Playwright y Microsoft Edge con servidor en 4318 y libro temporal, sin modificar saldos reales.
+`node tools/test-koi.mjs panda-zen` comprueba pérdida, premio, secuencia de respins, pantalla llena ×10, cargo único, saldo, historial, parada automática al activar el respin, sonido persistente y recuperación de una respuesta perdida. Usa Playwright, Edge y un libro temporal. Las secuencias deterministas se reproducen en el navegador de prueba con resultados del motor.
 
-Se revisan 320×568, 390×844, 768×1024, 844×390 y 1366×768, además de 1440×1000. Se comprueban carga de arte, pagos, reglas, una ronda real, cargo único ante doble clic, saldo y reproducción verificable. Los casos deterministas del motor incluyen pérdida, premio, respin y pantalla llena ×10.
-
-Cada frame del respin se compara con el tablero del servidor, número de respin, cantidad de casillas bloqueadas y mapa. Se comprueban premio final, salida del estado de bloqueo, detención del juego automático en una función, sonido persistente, movimiento reducido, recuperación ante errores y reconciliación del saldo tras una respuesta perdida con la ronda ya registrada.
-
-Las secuencias raras se interceptan únicamente en el navegador de prueba; no hay controles de premios forzados en producción. Capturas en `output/panda-qa/`. También se revisan Koi Dorado y las diez rutas ilustradas, las diez tarjetas del lobby y la transparencia real del atlas. Estas pruebas no sustituyen una validación matemática independiente.
+`node tools/test-slot-cabinets.mjs` verifica el ajuste de la vista a 320×568, 844×390 y 1440×900. `node tools/test-zoo.mjs` incluye el regreso desde Panda Zen al lobby de terminal.
 
 ## Arte y prompts
 

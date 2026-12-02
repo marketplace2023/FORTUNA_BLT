@@ -177,7 +177,7 @@ try {
       await page.setViewportSize({ width: 1440, height: 900 });
       const response = await page.goto(`/play/${id}`, { waitUntil: 'domcontentloaded' });
       assert.equal(response.status(), 200);
-      if (id === 'club-frutal' || id === 'koi-dorado') {
+      if (['club-frutal', 'koi-dorado', 'panda-zen'].includes(id)) {
         await page.locator('#loading').waitFor({ state: 'detached', timeout: 15000 });
         const demo = page.getByRole('button', { name: 'Jugar demo', exact: true });
         const spin = page.getByRole('button', { name: 'GIRAR', exact: true });

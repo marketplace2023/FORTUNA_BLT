@@ -61,11 +61,11 @@ console.log(`PASS model: deterministic replay, 500 programs, exact probabilities
 
 const dir=await mkdtemp(path.join(tmpdir(),'vlt-racing-')), origin='http://127.0.0.1:4319', output=path.join(root,'output/racing-qa');
 await mkdir(output,{recursive:true});
-const server=spawn(process.execPath,['server/index.js'],{cwd:root,env:{...process.env,PORT:'4319',DATA_DIR:dir,ADMIN_PASSWORD:'racing-test-only-password'},stdio:'ignore',windowsHide:true});
+const server=spawn(process.execPath,['server/index.js', '--dev'],{cwd:root,env:{...process.env,PORT:'4319',DATA_DIR:dir,ADMIN_PASSWORD:'racing-test-only-password'},stdio:'ignore',windowsHide:true});
 let browser;
 try {
   for (let i=0;i<80;i++) { try { if ((await fetch(`${origin}/api/site`)).ok) break; } catch {} await delay(100); }
-  browser=await chromium.launch({channel:'msedge',headless:true});
+  browser=await chromium.launch({channel:'msedge', args: ['--enable-unsafe-swiftshader'],headless:true});
   const context=await browser.newContext({viewport:{width:1440,height:1000}}), page=await context.newPage(), errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('response',r=>{if(r.url().includes('/assets/racing/')&&r.status()>=400) errors.push(r.url());});
@@ -247,7 +247,13 @@ try {
   await page.goto(origin);await page.waitForSelector('.racing-card');assert.equal(await page.locator('#grid .card').count(),loadGames().size);
   await page.getByRole('button',{name:'Ruletas',exact:true}).click();assert.equal(await page.locator('#grid .roulette-card').count(),[...loadGames().values()].filter(g=>g.def.engine==='roulette').length);
   await page.getByRole('button',{name:'Hipódromo',exact:true}).click();assert.equal(await page.locator('#grid .card').count(),1);
-  for (const [id,count] of [['koi-dorado',15],['panda-zen',15],['fiesta-dulce',30]]) {await page.goto(`${origin}/play/${id}`);await page.waitForFunction(n=>document.querySelectorAll('#board .cell').length===n,count);}
+  for (const id of ['koi-dorado', 'panda-zen']) {
+    await page.goto(`${origin}/play/${id}`);
+    await page.locator('#arcade canvas').waitFor();
+    await page.locator('#loading').waitFor({ state: 'detached' });
+  }
+  await page.goto(`${origin}/play/fiesta-dulce`);
+  await page.waitForFunction(() => document.querySelectorAll('#board .cell').length === 30);
   assert.deepEqual(errors,[]);
   console.log('PASS racing UI/API: responsive, selection, gross/net quote, single debit, duplicate token, invalid wager, player isolation, lost response, reload recovery, skip, exact arrival, audit, rebuilt store, lobby filters and slot regression.');
 } finally {await browser?.close();server.kill();await delay(300);await rm(dir,{recursive:true,force:true});}

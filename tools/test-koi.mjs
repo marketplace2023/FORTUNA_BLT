@@ -14,7 +14,7 @@ import { sha256 } from '../server/util.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const gameId = process.argv[2] || 'koi-dorado';
-if (gameId === 'koi-dorado') {
+if (['koi-dorado', 'panda-zen'].includes(gameId)) {
   await import('./test-koi-arcade.mjs');
   process.exit(0);
 }
@@ -26,7 +26,6 @@ const ocean = gameId === 'oceano-perlas';
 const samurai = gameId === 'samurai-viento';
 const jaguar = gameId === 'templo-jaguar';
 const sweet = gameId === 'fiesta-dulce';
-const panda = gameId === 'panda-zen';
 const clients = {
   'koi-dorado': { prefix: 'koi', cells: 15 },
   'frutas-neon': { prefix: 'neon', cells: 12 },
@@ -37,7 +36,6 @@ const clients = {
   'samurai-viento': { prefix: 'samurai', cells: 15, active: '.samurai-stroke.on strong' },
   'templo-jaguar': { prefix: 'jaguar', cells: 30, active: '.jaguar-stair.on strong' },
   'fiesta-dulce': { prefix: 'sweet', cells: 30 },
-  'panda-zen': { prefix: 'panda', cells: 15 },
 };
 const client = clients[gameId];
 assert(client);
@@ -48,7 +46,7 @@ const reelSelector = `.${client.prefix}-reel-window`;
 const activeRungSelector = client.active;
 const temp = await mkdtemp(path.join(tmpdir(), 'vlt-koi-'));
 const origin = 'http://127.0.0.1:4318';
-const server = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: '4318', DATA_DIR: temp }, stdio: 'ignore', windowsHide: true });
+const server = spawn(process.execPath, ['server/index.js', '--dev'], { cwd: root, env: { ...process.env, PORT: '4318', DATA_DIR: temp }, stdio: 'ignore', windowsHide: true });
 let browser;
 const errors = [];
 const output = path.join(root, 'output', `${client.prefix}-qa`);
@@ -59,7 +57,7 @@ try {
     if (server.exitCode !== null) throw Error('Test server could not start');
     await delay(100);
   }
-  browser = await chromium.launch({ channel: 'msedge', headless: true });
+  browser = await chromium.launch({ channel: 'msedge', args: ['--enable-unsafe-swiftshader'], headless: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
@@ -193,7 +191,7 @@ try {
   const cases = {};
   const required = sweet ? ['loss', 'win', 'chain', 'free', 'carry', 'retrigger', 'bonbons-no-win'] : jaguar ? ['loss', 'cascade', 'chain', 'power6', 'free', 'retrigger'] : samurai ? ['loss', 'cascade', 'chain', 'free', 'retrigger', 'power12'] : ocean ? ['loss', 'cascade', 'chain', 'power8', 'free', 'retrigger'] : catrina ? ['loss', 'cascade', 'chain', 'power16', 'free', 'retrigger'] : pharaoh ? ['loss', 'suns-no-win', 'win', 'chain', 'multiplier', 'free', 'carry', 'retrigger'] : dragon ? ['loss', 'cascade', 'chain', 'free', 'retrigger'] : neon ? ['loss', 'win', 'wild1', 'wild2', 'wild3'] : ['loss', 'win', 'respin', 'full'];
   for (let i = 0; i < 20000 && !required.every(k => cases[k]); i++) {
-    const r = game.play(new Drbg(sha256(`${panda ? 'panda' : sweet ? 'sweet' : jaguar ? 'jaguar' : samurai ? 'samurai' : ocean ? 'ocean' : catrina ? 'catrina' : pharaoh ? 'pharaoh' : 'koi'}-ui-${i}`)));
+    const r = game.play(new Drbg(sha256(`${sweet ? 'sweet' : jaguar ? 'jaguar' : samurai ? 'samurai' : ocean ? 'ocean' : catrina ? 'catrina' : pharaoh ? 'pharaoh' : 'koi'}-ui-${i}`)));
     if (jaguar) {
       if (r.free) {
         if (r.free.spins.some(s => s.retrigger)) cases.retrigger ??= r;
@@ -250,14 +248,6 @@ try {
   }
   assert(required.every(k => cases[k]));
   let fixture;
-  if (panda) await page.evaluate(() => {
-    window.__pandaStates = [];
-    new MutationObserver(() => {
-      const b = document.querySelector('.panda-status');
-      const nodes = [...document.querySelectorAll('.cell')].sort((a,b) => parseFloat(a.style.left)-parseFloat(b.style.left) || parseFloat(a.style.top)-parseFloat(b.style.top));
-      if (b && b.dataset.mode === 'respin') window.__pandaStates.push({step:Number(b.dataset.step), locked:Number(b.dataset.locked), dots:document.querySelectorAll('.panda-lock-map i.on').length, cells:nodes.filter(n=>n.classList.contains('locked')).length, grid:JSON.stringify(nodes.map(n=>n._sym))});
-    }).observe(document.querySelector('#banner'), { childList:true, subtree:true });
-  });
   if (pharaoh || sweet) await page.evaluate(selector => {
     window.__solarBanks = [];
     window.__solarFrames = [];
@@ -297,7 +287,6 @@ try {
   await page.route('**/api/spin', route => route.fulfill({ json: { ...round, result: fixture, win: fixture.win * round.bet, balance: 2000 } }));
   for (const kind of required) {
     fixture = cases[kind];
-    if (panda) await page.evaluate(() => { window.__pandaStates = []; });
     if (ways) await page.evaluate(() => { window.__dragonFrames = []; window.__oceanSteps = []; window.__samuraiSteps = []; window.__jaguarSteps = []; });
     if (pharaoh || sweet) await page.evaluate(selector => { window.__solarBanks = []; window.__solarFrames = []; });
     await page.getByRole('button', { name: 'Girar', exact: true }).click();
@@ -402,12 +391,6 @@ try {
         if (fixture.free) fixture.free.spins.forEach(sp => sp.frames.forEach(fr => check(fr, 'free')));
       }
     }
-    if (panda && fixture.feature) {
-      const states = await page.evaluate(() => window.__pandaStates);
-      for (const fr of fixture.frames) assert(states.some(s=>s.step===fr.respin && s.locked===fr.locked.length && s.dots===fr.locked.length && s.cells===fr.locked.length && s.grid===JSON.stringify(fr.grid.flat())), 'Every respin grid, locked cell and map position count must match the server');
-      assert.equal(await page.locator('.panda-status').getAttribute('data-mode'),'base');
-      assert.equal(await page.locator('.cell.locked').count(),0);
-    }
     if (neon) {
       assert.equal(await page.locator('.neon-wild-column').count(), fixture.feature?.reels.length || 0);
       assert.equal(await page.locator('[data-reel].on').count(), fixture.feature?.reels.length || 0);
@@ -451,11 +434,8 @@ try {
   await page.unroute('**/api/spin');
 
   // Another illustrated client must remain functional.
-  const alternateId = panda ? 'frutas-neon' : 'panda-zen';
-  await page.goto(`${origin}/play/${alternateId}`);
-  await page.waitForFunction(count => document.querySelectorAll('.cell').length === count, clients[alternateId].cells);
-  assert.equal(await page.locator(panda ? '.neon-game' : '.panda-game').count(), 1);
-  assert.equal(await page.locator('.tile .g').count(), 0);
+  await page.goto(`${origin}/play/panda-zen`);
+  await page.getByRole('button', { name: 'GIRAR', exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log(`PASS ${gameId}: responsive layouts, art loading, rules, live wallet, single debit, replay, ${required.join('/')}, exact final grid, autoplay stop, reduced motion, sound persistence, error recovery, lost-response wallet reconciliation and alternate-client regression.`);
   console.log(`QA screenshots: ${output}`);
