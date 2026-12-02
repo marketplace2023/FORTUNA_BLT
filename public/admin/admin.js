@@ -1,4 +1,5 @@
 import { api, money, bolivares, el, toast } from '/js/api.js';
+import { MAX_RECHARGE, paymentAmounts } from '/js/payment-amount.js';
 
 const $ = (s) => document.querySelector(s);
 const view = $('#view');
@@ -10,6 +11,7 @@ const pct = (v, d = 2) => (v === null || v === undefined ? '—' : `${v.toFixed(
 const dt = (s) => (s ? new Date(s).toLocaleString('es', { dateStyle: 'short', timeStyle: 'medium' }) : '—');
 const gameName = (id) => GAMES.find((g) => g.id === id)?.name || id;
 const short = (h, n = 10) => (h ? `${h.slice(0, n)}…` : '');
+const currencyAmount = (currency, cents) => currency === 'USD' ? `USD ${money(cents / 100)}` : bolivares(cents / 100);
 
 // ───────────── Sesión ─────────────
 async function boot() {
@@ -59,7 +61,7 @@ $('#logout').addEventListener('click', async () => { await api('/admin/api/logou
 $('#menuBtn').addEventListener('click', () => $('#side').classList.toggle('open'));
 window.addEventListener('hashchange', route);
 
-const VIEWS = { dashboard, terminals, rounds, games, par, audit, settings };
+const VIEWS = { dashboard, terminals, accounting, rounds, games, par, audit, settings };
 async function route() {
   if (!ME) return;
   if (location.hash === '#players') history.replaceState(null, '', '#terminals');
@@ -98,6 +100,21 @@ function openModal(title, ...body) {
     el('div', { class: 'modal-h' }, el('h3', {}, title), el('button', { class: 'x', type: 'button', onclick: () => modal.close(), 'aria-label': 'Cerrar' }, '✕')),
     el('div', { class: 'modal-b' }, ...body));
   if (!modal.open) modal.showModal();
+}
+
+function openForm(title, body, label, submit) {
+  const button = el('button', { class: 'btn primary', type: 'submit' }, label);
+  const error = el('p', { class: 'err', role: 'alert' });
+  const form = el('form', { class: 'form' }, ...body, error, button);
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    button.disabled = true;
+    error.textContent = '';
+    try { await submit(Object.fromEntries(new FormData(form))); }
+    catch (err) { error.textContent = err.message; }
+    finally { button.disabled = false; }
+  };
+  openModal(title, form);
 }
 
 // ───────────── Dashboard ─────────────
@@ -332,7 +349,7 @@ async function terminals() {
           openModal('Sesión cerrada', el('p', {}, `${result.reference} · ${bolivares(result.payout)}`));
         })),
         el('a', { class: 'btn sm', href: `#rounds/player:${p.id}` }, 'Rondas'),
-      ] : [action('Abrir sesión', () => recharge(t), 'btn sm primary')];
+      ] : [action('Abrir sesión', ({ currentTarget }) => recharge(t, currentTarget), 'btn sm primary')];
       actions.push(action('Configurar juegos', () => configureGames(t)));
       if (t.payoutPending) actions.push(action('Ver retiros', () => {
         search.value = t.name;
@@ -373,20 +390,10 @@ async function terminals() {
   }
 
   function formDialog(title, body, label, submit) {
-    const button = el('button', { class: 'btn primary', type: 'submit' }, label);
-    const error = el('p', { class: 'err', role: 'alert' });
-    const form = el('form', { class: 'form' }, ...body, error, button);
-    form.onsubmit = async (event) => {
-      event.preventDefault();
-      button.disabled = true;
-      error.textContent = '';
-      try {
-        await submit(Object.fromEntries(new FormData(form)));
-        load().catch((err) => toast(err.message, 'error'));
-      } catch (err) { error.textContent = err.message; }
-      finally { button.disabled = false; }
-    };
-    openModal(title, form);
+    openForm(title, body, label, async (fields) => {
+      await submit(fields);
+      load().catch((err) => toast(err.message, 'error'));
+    });
   }
 
   function showPin(play) {
@@ -395,10 +402,65 @@ async function terminals() {
       el('p', {}, `Recarga de ${bolivares(play.initial)}. Entrega este PIN al jugador.`),
       el('p', { class: 'mute mono' }, play.id));
   }
-  function recharge(t) {
-    formDialog(`Abrir sesión · ${t.name}`, [
-      el('label', {}, 'Importe recibido en Bs', el('input', { name: 'amount', type: 'number', min: '0.01', max: '1000000', step: '0.01', required: true })),
-    ], 'Registrar recarga y generar PIN', async ({ amount }) => showPin(await post(`terminals/${t.id}/sessions`, { amount: Number(amount) })));
+  async function recharge(t, button) {
+    button.disabled = true;
+    const title = `Abrir sesión · ${t.name}`;
+    let accounts;
+    try { accounts = await api(`/admin/api/terminals/${t.id}/payment-accounts`); }
+    catch (error) { toast(error.message, 'error'); return; }
+    finally { button.disabled = false; }
+    if (!machines.isConnected) return;
+    if (!accounts.length) {
+      openModal(title, el('p', {}, 'Agrega una cuenta activa para registrar el cobro de la recarga.'),
+        el('div', { class: 'row' }, el('a', { class: 'btn primary', href: '#accounting', onclick: () => modal.close() }, 'Ir a Contabilidad')));
+      return;
+    }
+
+    const account = el('select', { name: 'accountId', required: true },
+      accounts.length > 1 ? el('option', { value: '', disabled: true, selected: true }, 'Selecciona una cuenta') : null,
+      accounts.map((a) => el('option', { value: a.id }, `${a.name} · ${a.currency === 'VES' ? 'Bs' : 'USD'}`)));
+    const method = el('select', { name: 'method', required: true });
+    const amount = el('input', { name: 'amount', type: 'number', min: '0.01', step: '0.01', required: true });
+    const amountText = el('span');
+    const rate = el('input', { name: 'rate', type: 'number', min: '0.0001', step: '0.0001' });
+    const rateLabel = el('label', {}, 'Tasa (Bs por USD)', rate);
+    const preview = el('p', { class: 'mute', role: 'status' });
+    const selectedAccount = () => accounts.find((a) => a.id === account.value);
+    function updatePreview() {
+      const selected = selectedAccount();
+      if (!selected) { preview.textContent = ''; return; }
+      try {
+        const { creditCents } = paymentAmounts(selected.currency, amount.valueAsNumber, rate.valueAsNumber);
+        preview.textContent = `Recarga de la terminal: ${bolivares(creditCents / 100)}`;
+      } catch { preview.textContent = 'Recarga de la terminal: —'; }
+    }
+    function updateAccount() {
+      const { currency, methods = [] } = selectedAccount() ?? {};
+      const inDollars = currency === 'USD';
+      if (methods.length === 1) method.replaceChildren(el('option', { value: methods[0] }, methods[0]));
+      else method.replaceChildren(el('option', { value: '', disabled: true, selected: true }, 'Selecciona un tipo de pago'),
+        ...methods.map((name) => el('option', { value: name }, name)));
+      method.disabled = amount.disabled = !currency;
+      amountText.textContent = currency ? `Importe recibido en ${inDollars ? 'USD' : 'Bs'}` : 'Importe recibido';
+      rateLabel.hidden = rate.disabled = !inDollars;
+      rate.required = inDollars;
+      if (inDollars) amount.removeAttribute('max');
+      else amount.max = MAX_RECHARGE;
+      updatePreview();
+    }
+    account.onchange = updateAccount;
+    amount.oninput = rate.oninput = updatePreview;
+    updateAccount();
+    formDialog(title, [
+      el('label', {}, 'Cuenta receptora', account),
+      el('label', {}, 'Tipo de pago', method),
+      el('label', {}, amountText, amount),
+      rateLabel,
+      el('label', {}, 'Referencia del pago (opcional)', el('input', { name: 'reference', type: 'text', maxlength: 80 })),
+      preview,
+    ], 'Confirmar cobro y generar PIN', async (fields) => showPin(await post(`terminals/${t.id}/sessions`, {
+      ...fields, amount: amount.valueAsNumber, rate: rate.disabled ? undefined : rate.valueAsNumber,
+    })));
   }
   function configureGames(t) {
     const searchText = (value) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es');
@@ -453,6 +515,88 @@ async function terminals() {
       if (err.status === 401) { clearInterval(timer); boot(); }
     });
   }, 3500);
+}
+
+// ───────────── Contabilidad ─────────────
+async function accounting() {
+  const accountBody = el('div', { class: 'card-b flush' });
+  const paymentBody = el('div', { class: 'card-b flush' });
+  const filter = el('select', { 'aria-label': 'Filtrar cobros por cuenta' });
+  const more = el('button', { class: 'btn sm', type: 'button', hidden: true }, 'Ver cobros anteriores');
+  const moreRow = el('div', { class: 'card-b', hidden: true }, more);
+  const newAccount = el('button', { class: 'btn primary', type: 'button', onclick: () => editAccount() }, 'Agregar cuenta');
+  const accountLabel = (a) => ME.role === 'owner' ? `${a.name} · ${a.agency}` : a.name;
+  let payments = [];
+  let nextBefore = null;
+
+  async function load(before) {
+    const query = new URLSearchParams();
+    const accountId = filter.value;
+    if (accountId) query.set('account', accountId);
+    if (before) query.set('before', before);
+    const { accounts, payments: page, nextBefore: next } = await api(`/admin/api/accounting?${query}`);
+    if (!accountBody.isConnected) return;
+    payments = before ? payments.concat(page) : page;
+    nextBefore = next;
+    moreRow.hidden = more.hidden = nextBefore === null;
+    filter.replaceChildren(el('option', { value: '' }, 'Todas las cuentas'),
+      ...accounts.map((a) => el('option', { value: a.id }, `${accountLabel(a)} · ${a.currency}`)));
+    filter.value = accountId;
+    accountBody.replaceChildren(table(['Cuenta', 'Entidad', 'Moneda', 'Tipos de pago', 'Estado', { label: 'Cobrado', num: true }, ''],
+      accounts.map((a) => ({ cells: [
+        el('strong', {}, accountLabel(a)), a.bank || '—', a.currency, a.methods.join(', '), a.active ? 'Activa' : 'Inactiva',
+        currencyAmount(a.currency, a.receivedCents), a.editable
+          ? el('button', { class: 'btn sm', type: 'button', 'aria-label': `Editar ${a.name} (${a.currency})`, onclick: () => editAccount(a) }, 'Editar')
+          : null,
+      ] }))));
+    paymentBody.replaceChildren(table(['Fecha', 'Cuenta', 'Tipo de pago', { label: 'Cobrado', num: true }, 'Tasa (Bs por USD)',
+      { label: 'Recarga', num: true }, 'Referencia', 'Terminal / sesión', 'Registrado por'], payments.map((p) => ({ cells: [
+      dt(p.ts), p.accountName, p.method, currencyAmount(p.currency, p.amountCents),
+      p.rateUnits === null ? '—' : (p.rateUnits / 10_000).toLocaleString('es', { maximumFractionDigits: 4 }),
+      bolivares(p.credits), p.reference || '—', [p.terminal, ' · ', el('a', { class: 'mono', href: `#rounds/player:${p.sessionId}` }, p.sessionId)],
+      p.by,
+    ] }))));
+  }
+
+  async function refresh(before) {
+    filter.disabled = more.disabled = newAccount.disabled = true;
+    try { await load(before); } catch (error) { toast(error.message, 'error'); }
+    finally { filter.disabled = more.disabled = newAccount.disabled = false; }
+  }
+
+  function editAccount(account) {
+    openForm(account ? 'Editar cuenta' : 'Agregar cuenta', [
+      el('label', {}, 'Nombre de la cuenta', el('input', { name: 'name', maxlength: 60, required: true, value: account?.name })),
+      el('label', {}, 'Banco o entidad (opcional)', el('input', { name: 'bank', maxlength: 60, value: account?.bank })),
+      el('label', {}, 'Moneda', el('select', { name: 'currency', disabled: !!account },
+        el('option', { value: 'VES' }, 'Bolívares (VES)'),
+        el('option', { value: 'USD', selected: account?.currency === 'USD' }, 'Dólares (USD)'))),
+      el('label', {}, 'Tipos de pago (separados por comas)', el('input', {
+        name: 'methods', required: true, maxlength: 504, placeholder: 'Pago móvil, Transferencia, Punto de venta, Zelle',
+        value: account?.methods.join(', '),
+      })),
+      account ? el('label', { class: 'check-label' }, el('input', { type: 'checkbox', name: 'active', checked: account.active }), 'Cuenta activa') : null,
+    ], 'Guardar cuenta', async ({ name, bank, currency, methods, active }) => {
+      const path = account ? `/admin/api/accounting/accounts/${account.id}` : '/admin/api/accounting/accounts';
+      await api(path, { method: 'POST', body: {
+        name, bank, currency: account?.currency ?? currency,
+        methods: methods.split(',').map((method) => method.trim()).filter(Boolean),
+        active: account ? active === 'on' : true,
+      } });
+      modal.close();
+      toast('Cuenta guardada');
+      await refresh();
+    });
+  }
+
+  filter.onchange = () => refresh();
+  more.onclick = () => refresh(nextBefore);
+  view.replaceChildren(
+    el('h1', { class: 'vt' }, 'Contabilidad', newAccount),
+    card('Cuentas receptoras', 'Total de cobros de recargas por cuenta, en su moneda original.', accountBody),
+    card('Cobros de recargas', null, el('div', {}, paymentBody, moreRow), filter),
+  );
+  await load();
 }
 
 // ───────────── Rondas ─────────────
@@ -595,7 +739,11 @@ async function audit() {
 }
 function describe(e) {
   const session = `${e.username || ''} · ${e.playerId}`;
-  if (e.type === 'play_open') return `${session} · Recarga ${bolivares(e.amount)}`;
+  if (e.type === 'play_open') {
+    const p = e.payment;
+    const payment = p ? ` · ${currencyAmount(p.currency, p.amountCents)} vía ${p.method} · ${p.accountName}` : '';
+    return `${session} · Recarga ${bolivares(e.amount)}${payment}`;
+  }
   if (e.type === 'play_cashout') return `${session} · Retiro ${bolivares(e.amount)}`;
   if (e.type === 'play_paid') return `${session} · Pago registrado`;
   if (e.type === 'play_activate') return `${session} · Sesión activada`;

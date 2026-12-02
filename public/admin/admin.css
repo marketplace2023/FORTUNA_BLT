@@ -93,6 +93,7 @@ table.t { width: 100%; border-collapse: collapse; }
 input[type=text], input[type=number], input[type=password], .form input[type=search], input:not([type]), select { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); min-width: 0; }
 input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .form { display: grid; gap: 12px; }
+.form .check-label { display: flex; align-items: center; }
 .modal .form > button { justify-self: end; max-inline-size: 100%; }
 
 .switch { position: relative; width: 42px; height: 24px; border-radius: 999px; border: 0; background: #b8c4bf; transition: .2s; }

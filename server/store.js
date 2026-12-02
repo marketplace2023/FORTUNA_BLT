@@ -55,6 +55,9 @@ export class Store {
     this.currentPlays = new Map();
     this.lastPayouts = new Map();
     this.terminalDisabledGames = new Map();
+    this.paymentAccounts = new Map();
+    this.rechargePayments = [];
+    this.paymentTotals = new Map();
     for (const e of this.ledger.entries) this.apply(e);
   }
 
@@ -75,6 +78,11 @@ export class Store {
       this.playSessions.set(e.playerId, { ...e, status: 'waiting' });
       this.currentPlays.set(e.terminalId, e.playerId);
       this.balances.set(e.playerId, e.amount);
+      if (e.payment) {
+        this.rechargePayments.push(e);
+        const { accountId, amountCents } = e.payment;
+        this.paymentTotals.set(accountId, (this.paymentTotals.get(accountId) ?? 0) + amountCents);
+      }
     } else if (e.type === 'play_pin') {
       this.playSessions.get(e.playerId).pinHash = e.pinHash;
     } else if (e.type === 'play_activate') {
@@ -100,6 +108,8 @@ export class Store {
       Object.assign(this.playSessions.get(e.playerId), { status: 'paid', paidAt: e.ts });
     } else if (e.type === 'admin' && e.action === 'terminal_games') {
       this.terminalDisabledGames.set(e.target, e.detail.after);
+    } else if (e.type === 'admin' && (e.action === 'payment_account_create' || e.action === 'payment_account_update')) {
+      this.paymentAccounts.set(e.target, e.detail.account);
     }
   }
 

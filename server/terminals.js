@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { Sessions, RateLimit, hashPassword, checkPassword } from './auth.js';
-import { randomId, sha256, toCredits, toUnits } from './util.js';
+import { randomId, sha256, toCredits } from './util.js';
 
 export const agencyId = (admin) => admin.agencyId || `owner:${admin.username}`;
 export const isOwner = (admin) => admin.role === 'owner';
@@ -43,7 +43,7 @@ const isOpen = (play) => play?.status === 'waiting' || play?.status === 'active'
 const reference = (seq) => `R-${seq}`;
 const activation = (p) => p.activation ?? p.seq;
 
-export function setupTerminals({ store, catalog, route, fail, cookies, setCookie, requireAdmin, loginLimit, ip, clearLogins }) {
+export function setupTerminals({ store, accounting, catalog, route, fail, cookies, setCookie, requireAdmin, loginLimit, ip, clearLogins }) {
   migrateTerminalNames(store);
   const gameIds = new Set(catalog.map((game) => game.id));
   const devices = new Sessions(terminalCookieAge * 1000);
@@ -299,21 +299,26 @@ export function setupTerminals({ store, catalog, route, fail, cookies, setCookie
     return { disabledGameIds: next };
   });
 
+  route('GET', '/admin/api/terminals/:id/payment-accounts', (req, { id }) => {
+    const t = ownedTerminal(requireAdmin(req), id);
+    return accounting.accountsFor(t.agencyId);
+  });
+
   route('POST', '/admin/api/terminals/:id/sessions', (req, { id }, body) => {
     const a = requireAdmin(req);
     const t = ownedTerminal(a, id);
     if (currentPlay(id)) fail(409, 'La terminal ya tiene una sesión abierta');
-    const amount = typeof body.amount === 'number' ? toUnits(body.amount) : NaN;
-    if (!Number.isSafeInteger(amount) || amount <= 0 || amount > toUnits(1_000_000) || amount % 100 !== 0 || toCredits(amount) !== body.amount) {
-      fail(400, 'Introduce un importe mayor que cero y hasta Bs 1.000.000, con un máximo de dos decimales');
-    }
+    const { amount, payment } = accounting.paymentFor(t.agencyId, body);
     if (!store.state.pinSecret) {
       store.state.pinSecret = randomId(32);
       try { store.save(); } catch (err) { delete store.state.pinSecret; throw err; }
     }
     const playerId = 'S-' + randomId(8).toUpperCase();
     const pin = newPin(t);
-    const entry = store.append({ type: 'play_open', playerId, terminalId: id, agencyId: t.agencyId, by: a.username, amount, pinHash: pinDigest(playerId, pin) });
+    const entry = store.append({
+      type: 'play_open', playerId, terminalId: id, agencyId: t.agencyId, by: a.username,
+      amount, payment, pinHash: pinDigest(playerId, pin),
+    });
     pinLimit.reset(id);
     return { ...playView(store.playSessions.get(entry.playerId)), pin };
   });

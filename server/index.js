@@ -11,6 +11,7 @@ import { Drbg, newSeed } from './rng.js';
 import { UNIT, toUnits, toCredits, canonical, sha256, randomId } from './util.js';
 import { RACING_ID, RACING_PLACES, raceCard } from './games/racing.js';
 import { setupTerminals, agencyId, isOwner, visibleTo, catalogVersion } from './terminals.js';
+import { setupAccounting } from './accounting.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
@@ -140,7 +141,9 @@ function adminLog(admin, action, target, detail) {
   store.append({ type: 'admin', by: admin.username, agencyId: agencyId(admin), action, target, detail });
 }
 
+const accounting = setupAccounting({ store, route, fail, requireAdmin });
 const terminals = setupTerminals({
+  accounting,
   store, catalog: CATALOG, route, fail, cookies, setCookie, requireAdmin, loginLimit, ip,
   clearLogins(req) {
     const { sid, asid } = cookies(req);

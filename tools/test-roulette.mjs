@@ -104,7 +104,8 @@ test('la API registra y reproduce un giro, incluso después de reiniciar', async
     await request('/admin/api/login', { username: 'admin', password: 'roulette-test-password' });
     const terminal = await request('/admin/api/terminals', terminalCredentials);
     assert.equal(terminal.name, 'VLT-05');
-    play = await request(`/admin/api/terminals/${terminal.id}/sessions`, { amount: 2000 });
+    const account = await request('/admin/api/accounting/accounts', { name: 'Caja', currency: 'VES', methods: ['Efectivo'] });
+    play = await request(`/admin/api/terminals/${terminal.id}/sessions`, { accountId: account.id, method: 'Efectivo', amount: 2000 });
     await activate();
     await request('/api/spin', { ...requestBody, bets: [{ id: 'invalid', amount: 1 }] }, 400);
     await request('/api/spin', { ...requestBody, bets: [{ id: 'red', amount: 2001 }] }, 402);

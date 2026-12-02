@@ -46,7 +46,8 @@ try{
   const credentials={agency:'admin',name:'VLT-01',password:'zoo-test-terminal-only'};
   await adminPost('/admin/api/login',{username:'admin',password:'zoo-test-admin-only'});
   const terminal=await adminPost('/admin/api/terminals',credentials);
-  play=await adminPost(`/admin/api/terminals/${terminal.id}/sessions`,{amount:2000});
+  const account=await adminPost('/admin/api/accounting/accounts',{name:'Caja',currency:'VES',methods:['Efectivo']});
+  play=await adminPost(`/admin/api/terminals/${terminal.id}/sessions`,{accountId:account.id,method:'Efectivo',amount:2000});
   const activate=async()=>{
     assert.equal((await post('/api/terminal/login',credentials)).status(),200);
     const response = await post('/api/terminal/unlock', { sessionId: play.id, pin: play.pin });

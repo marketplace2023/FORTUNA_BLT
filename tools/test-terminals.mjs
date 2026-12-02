@@ -8,6 +8,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { Store } from '../server/store.js';
 
 test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sola vez', { timeout: 90000 }, async () => {
   const probe = createServer().listen(0, '127.0.0.1');
@@ -70,6 +71,20 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     const terminalCard = panel.getByRole('region', { name: 'Máquinas' }).getByRole('listitem')
       .filter({ has: panel.getByRole('heading', { name: 'VLT-05', exact: true }) });
     await terminalCard.getByText('Disponible · bloqueada').waitFor();
+    await terminalCard.getByRole('button', { name: 'Abrir sesión' }).click();
+    await panel.getByRole('link', { name: 'Ir a Contabilidad' }).click();
+    await panel.getByRole('button', { name: 'Agregar cuenta' }).click();
+    await panel.getByLabel('Nombre de la cuenta').fill('Cuenta principal');
+    await panel.getByLabel('Banco o entidad').fill('Banco de prueba');
+    await panel.getByLabel('Tipos de pago').fill('Pago móvil, Transferencia');
+    await panel.getByRole('button', { name: 'Guardar cuenta' }).click();
+    await panel.getByRole('row', { name: /Cuenta principal.*Pago móvil, Transferencia/ }).waitFor();
+    const accountingPath = '/admin/api/accounting';
+    const { accounts: [vesAccount] } = await request(cashier, accountingPath);
+    const usdAccount = await request(cashier, accountingPath + '/accounts', {
+      data: { name: 'Cuenta en dólares', currency: 'USD', methods: ['Zelle'] },
+    });
+    await panel.getByRole('link', { name: 'Terminales' }).click();
 
     await screen.goto('/terminal');
     await screen.getByLabel('Usuario de la agencia').fill(username);
@@ -88,9 +103,17 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     assert.equal(new URL(screen.url()).pathname, '/terminal');
 
     await terminalCard.getByRole('button', { name: 'Abrir sesión' }).click();
-    await checkModalButton(panel.getByRole('button', { name: 'Registrar recarga y generar PIN' }));
+    await checkModalButton(panel.getByRole('button', { name: 'Confirmar cobro y generar PIN' }));
+    await panel.getByLabel('Cuenta receptora').selectOption(usdAccount.id);
+    await panel.getByLabel('Importe recibido en USD').fill('0.40');
+    await panel.getByLabel('Tasa (Bs por USD)').fill('249.9875');
+    await panel.getByRole('status').filter({ hasText: /Recarga de la terminal: Bs 100/ }).waitFor();
+    await panel.getByLabel('Cuenta receptora').selectOption(vesAccount.id);
+    assert.equal(await panel.getByLabel('Tasa (Bs por USD)').isVisible(), false);
+    await panel.getByLabel('Tipo de pago').selectOption('Pago móvil');
     await panel.getByLabel('Importe recibido en Bs').fill('20000');
-    await panel.getByRole('button', { name: 'Registrar recarga y generar PIN' }).click();
+    await panel.getByLabel('Referencia del pago').fill('MOV-01');
+    await panel.getByRole('button', { name: 'Confirmar cobro y generar PIN' }).click();
     await panel.locator('.terminal-pin').waitFor();
     const pin = await panel.locator('.terminal-pin').textContent();
     assert.match(pin, /^\d{4}$/);
@@ -101,10 +124,21 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     const play = terminal.play.id;
     const pay = `/admin/api/play-sessions/${play}/pay`;
     await panel.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    const { payments: [firstPayment] } = await request(cashier, accountingPath);
+    assert.deepEqual(
+      [firstPayment.sessionId, firstPayment.currency, firstPayment.method, firstPayment.amountCents, firstPayment.rateUnits, firstPayment.reference],
+      [play, 'VES', 'Pago móvil', 2_000_000, null, 'MOV-01'],
+    );
 
     await request(other, '/admin/api/register', { data: { username: 'agencia_sur', password: agencyPassword } });
     assert.deepEqual((await request(other, '/admin/api/terminals')).terminals, []);
-    await request(other, '/admin/api/terminals', { data: { name: 'VLT-SUR', password } });
+    const south = await request(other, '/admin/api/terminals', { data: { name: 'VLT-SUR', password } });
+    assert.deepEqual((await request(other, accountingPath)).payments, []);
+    await request(other, accountingPath + '?account=' + vesAccount.id, { status: 404 });
+    await request(other, accountingPath + '/accounts/' + vesAccount.id, { data: {}, status: 404 });
+    await request(other, `/admin/api/terminals/${south.id}/sessions`, {
+      data: { accountId: vesAccount.id, method: 'Pago móvil', amount: 99 }, status: 400,
+    });
     const otherMachine = await browser.newContext({ baseURL: origin });
     await request(otherMachine, '/api/terminal/login', { data: { agency: 'agencia_sur', name: 'VLT-SUR', password } });
     const second = await request(cashier, '/admin/api/terminals', { data: { name: 'VLT-06', password } });
@@ -215,7 +249,16 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     assert.equal(pending.reference, ticket.reference);
     assert.equal('code' in pending, false);
     assert.equal((await request(cashier, '/admin/api/dashboard')).liability, race.balance);
-    const next = await request(cashier, `/admin/api/terminals/${terminal.id}/sessions`, { data: { amount: 100 } });
+    const openSession = `/admin/api/terminals/${terminal.id}/sessions`;
+    const usdPayment = { accountId: usdAccount.id, method: 'Zelle', amount: 0.40, rate: 249.9875, reference: 'ZL-01' };
+    await request(cashier, openSession, { data: { amount: 100 }, status: 400 });
+    await request(cashier, openSession, { data: { ...usdPayment, method: 'Pago móvil' }, status: 400 });
+    await request(cashier, openSession, { data: { ...usdPayment, rate: null }, status: 400 });
+    await request(cashier, openSession, { data: { ...usdPayment, amount: 0.401 }, status: 400 });
+    const responses = await Promise.all([1, 2].map(() => cashier.request.post(openSession, { data: usdPayment })));
+    assert.deepEqual(responses.map((response) => response.status()).sort(), [200, 409]);
+    const next = await responses.find((response) => response.ok()).json();
+    assert.equal(next.initial, 100);
     assert.notEqual(next.pin, pin);
     await screen.getByRole('button', { name: 'Listo', exact: true }).click();
     await screen.getByLabel('PIN de juego').waitFor();
@@ -279,6 +322,28 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     const ledger = await request(cashier, '/admin/api/ledger?type=play_paid');
     assert.equal(ledger.length, 1);
     assert.equal(ledger[0].playerId, play);
+    await panel.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await panel.getByRole('link', { name: 'Contabilidad' }).click();
+    await panel.getByRole('row', { name: /Cuenta en dólares.*Zelle.*ZL-01/ }).waitFor();
+    await panel.getByLabel('Filtrar cobros por cuenta').selectOption(usdAccount.id);
+    await panel.getByRole('row', { name: /MOV-01/ }).waitFor({ state: 'detached' });
+    await panel.getByRole('button', { name: 'Editar Cuenta en dólares (USD)' }).click();
+    await panel.getByLabel('Nombre de la cuenta').fill('Cuenta archivada');
+    await panel.getByLabel('Cuenta activa').uncheck();
+    await panel.getByRole('button', { name: 'Guardar cuenta' }).click();
+    await panel.getByRole('row', { name: /Cuenta archivada.*Inactiva/ }).waitFor();
+    await panel.getByRole('row', { name: /Cuenta en dólares.*Zelle.*ZL-01/ }).waitFor();
+    await request(cashier, `/admin/api/terminals/${second.id}/sessions`, { data: usdPayment, status: 400 });
+    const paymentAccounts = await request(cashier, `/admin/api/terminals/${second.id}/payment-accounts`);
+    assert.deepEqual(paymentAccounts.map((account) => account.id), [vesAccount.id]);
+    const replayed = new Store(dir);
+    assert.equal(replayed.paymentAccounts.get(usdAccount.id).active, false);
+    assert.equal(replayed.paymentTotals.get(vesAccount.id), 2_000_000);
+    assert.equal(replayed.paymentTotals.get(usdAccount.id), 40);
+    assert.equal(replayed.rechargePayments.length, 2);
+    assert.equal(replayed.rechargePayments[1].payment.rateUnits, 2_499_875);
+    assert.equal(replayed.rechargePayments[1].amount, 1_000_000);
+    assert.equal(replayed.ledger.verify().ok, true);
     assert.deepEqual(errors, []);
     const audit = execFileSync(process.execPath, ['tools/verify-ledger.js', path.join(dir, 'ledger.jsonl'), path.join(dir, 'state.json')], { encoding: 'utf8' });
     assert.match(audit, /Rondas reproducidas: 3, discrepancias: 0/);
