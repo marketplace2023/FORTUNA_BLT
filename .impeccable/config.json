@@ -8,6 +8,21 @@
         "value": "inter",
         "createdAt": "2026-12-02T14:06:18.614Z",
         "reason": "Codex: se conserva la tipografia existente del panel operativo por legibilidad en tablas y formularios."
+      },
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-12-02T14:26:04.273Z",
+        "reason": "Alerta en la familia preexistente Arial Rounded MT Bold de la portada de Fiesta Dulce, elegida por su rotulacion redondeada."
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-12-02T14:26:09.731Z",
+        "reason": "La seccion trust es abierta: su unica linea de borde es superior y el texto esta separado por 24 a 56 px de padding."
       }
     ]
   }

@@ -21,6 +21,8 @@ const illustratedCovers = {
 
 const $ = (s) => document.querySelector(s);
 const dlg = $('#authDlg');
+const heroDemo = $('#heroDemo');
+const demoBtn = $('#demoBtn');
 
 async function init() {
   if (terminalPage) {
@@ -44,6 +46,12 @@ async function init() {
 }
 
 function renderAccount() {
+  heroDemo.firstElementChild.textContent = me ? 'Elegir un juego' : 'Jugar en demo';
+  $('.catalog-link').hidden = Boolean(me);
+  $('#demo-note').hidden = Boolean(me);
+  if (me) heroDemo.removeAttribute('aria-describedby');
+  else heroDemo.setAttribute('aria-describedby', 'demo-note');
+  heroDemo.disabled = false;
   const box = $('#account');
   box.replaceChildren();
   if (me?.demo) {
@@ -55,19 +63,27 @@ function renderAccount() {
     );
   }
   box.append(
-    el('a', { class: 'btn btn-ghost btn-sm', href: '/admin' }, 'Agencia'),
-    el('a', { class: 'btn btn-gold btn-sm', href: '/terminal' }, 'Terminal'),
+    el('a', { class: 'btn btn-sm top-link', href: '/admin' }, 'Agencia'),
+    el('a', { class: 'btn btn-ghost btn-sm', href: '/terminal' }, 'Terminal'),
   );
 }
 
 function renderGrid() {
   const grid = $('#grid');
   grid.replaceChildren();
-  if (terminalPage && !games.length) {
-    grid.append(el('p', {}, 'Esta terminal no tiene juegos disponibles.'));
+  const visibleGames = games.filter((game) => filter === 'all' || game.engine === filter);
+  if (!terminalPage) {
+    const count = visibleGames.length;
+    $('#games-count').textContent = count === 1 ? '1 juego' : `${count} juegos`;
+  }
+  if (!visibleGames.length) {
+    const message = terminalPage && !games.length
+      ? 'Esta terminal no tiene juegos disponibles.'
+      : 'No hay juegos disponibles en esta categoría.';
+    grid.append(el('p', { class: 'catalog-status' }, message));
     return;
   }
-  for (const g of games.filter((x) => filter === 'all' || x.engine === filter)) {
+  for (const g of visibleGames) {
     const t = g.theme;
     const [a, b, c, d] = g.cover;
     const cover = g.engine === 'roulette' && t.art
@@ -79,12 +95,12 @@ function renderGrid() {
     grid.append(
       el('a', { class: `card${themeClass}${cover ? ` ${cover.className}` : ''}`, href: `/play/${g.id}`, onclick: terminalPage ? undefined : (e) => go(e, g) },
         el('div', { class: 'cover', style: { background: coverBackground } },
-          el('span', { class: 'play-pill' }, 'Jugar'),
+          el('span', { class: 'play-pill', 'aria-hidden': 'true' }, 'Jugar'),
           art ? el('img', { class: 'slot-cover-art', src: art, alt: '', loading: 'lazy', decoding: 'async' }) : [
-            el('span', { class: 'mini m1' }, b),
-            el('span', { class: 'mini m2' }, c),
-            d ? el('span', { class: 'mini m3' }, d) : null,
-            el('span', { class: 'big' }, a),
+            el('span', { class: 'mini m1', 'aria-hidden': 'true' }, b),
+            el('span', { class: 'mini m2', 'aria-hidden': 'true' }, c),
+            d ? el('span', { class: 'mini m3', 'aria-hidden': 'true' }, d) : null,
+            el('span', { class: 'big', 'aria-hidden': 'true' }, a),
           ],
           g.id === 'frutas-neon' ? el('span', { class: 'neon-cover-star', 'aria-hidden': 'true' }) : null,
           el('span', { class: 'title' }, g.name),
@@ -129,18 +145,42 @@ async function logout() {
 }
 
 async function demo() {
-  try { afterAuth(await api('/api/auth/demo', { method: 'POST', body: {} })); toast('Cuenta demo creada con 2.000 créditos'); }
-  catch (e) { toast(e.message, 'error'); }
+  if (demoBtn.disabled) return false;
+  demoBtn.disabled = heroDemo.disabled = true;
+  try {
+    afterAuth(await api('/api/auth/demo', { method: 'POST', body: {} }));
+    toast('Cuenta demo creada con 2.000 créditos');
+    return true;
+  } catch (e) {
+    toast(e.message, 'error');
+    return false;
+  } finally {
+    demoBtn.disabled = heroDemo.disabled = false;
+  }
 }
 
-$('#demoBtn').addEventListener('click', demo);
-$('#heroDemo').addEventListener('click', () => (me ? document.getElementById('juegos').scrollIntoView() : demo()));
+demoBtn.addEventListener('click', demo);
+heroDemo.addEventListener('click', async () => {
+  sessionStorage.removeItem('after-login');
+  if (me || await demo()) {
+    const catalog = $('#juegos');
+    catalog.focus({ preventScroll: true });
+    catalog.scrollIntoView();
+  }
+});
 $('#chips').addEventListener('click', (e) => {
   const b = e.target.closest('.chip');
   if (!b) return;
   filter = b.dataset.f;
-  document.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === b));
+  document.querySelectorAll('.chip').forEach((chip) => {
+    chip.classList.toggle('on', chip === b);
+    chip.setAttribute('aria-pressed', String(chip === b));
+  });
   renderGrid();
 });
 
-init().catch((e) => toast(e.message, 'error'));
+init().catch((e) => {
+  const status = $('#grid .catalog-status');
+  if (!terminalPage && status) status.textContent = 'No se pudo cargar el catálogo. Recarga la página para intentarlo de nuevo.';
+  toast(e.message, 'error');
+});
