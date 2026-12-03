@@ -1,131 +1,300 @@
-import { Application, Assets, ImageSource, Texture, VideoSource } from 'pixi.js';
+import { Application, ImageSource, Texture, VideoSource } from 'pixi.js';
 import 'pixi.js/accessibility';
-import { api, money } from './api.js';
+import { api } from './api.js';
 import { createRaceCabinet } from './recta-final-view.js';
 
 const $ = id => document.getElementById(id);
 const cabinet = $('cabinet');
-const gameId = 'recta-final';
-const ground = '/assets/racing/grounds.png';
-const credits = new Intl.NumberFormat('es', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
-const names = ['Brisa del Valle', 'Rayo de Oro', 'Azabache', 'Flor de Sal',
-  'Luna Canela', 'Café Negro', 'Viento Norte', 'Rey del Sur'];
-const state = { player: null, bets: [], payouts: [], betIndex: 0, horse: null, pending: null, sound: false };
-const phase = () => cabinet.dataset.phase;
-let app, view, video, videoTexture, finishTexture, playbackTimeout, round, resumePlayback;
-let titleText = 'Abriendo Recta Final…';
-let detailText = '';
-let playing = false;
+const print = new Intl.NumberFormat('es', { maximumFractionDigits: 4 });
+const amount = value => print.format(value);
+const short = n => String(n).slice(-6);
+let app, view, player, snapshot, offset = 0, quotes = new Map(), chip;
+let page = 'board', sound = false, status = '', busy = false, refreshing = false;
+let history = [], selection = null, index = 0;
+let video, texture, mediaKey, resume, endedProgram, suppressAuto;
 
-function assignNames() {
+function entrantNames() {
+  const names = ['Relámpago', 'Brisa', 'Azabache', 'Canela', 'Vértigo', 'Centella', 'Cometa', 'Trueno'];
+  const key = 'recta-final:participantes';
   try {
-    const saved = JSON.parse(sessionStorage.getItem(`${gameId}:caballos`));
-    if (Array.isArray(saved) && saved.length === names.length && names.every(name => saved.includes(name))) return saved;
-  } catch { /* Use a new draw if storage is unavailable. */ }
-
-  const shuffled = [...names];
-  for (let i = shuffled.length - 1; i > 0; i--) {
+    const previous = JSON.parse(sessionStorage.getItem(key));
+    if (previous?.length === names.length && names.every(name => previous.includes(name))) return previous;
+  } catch { /* Rendering does not depend on storage. */ }
+  for (let i = names.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    [names[i], names[j]] = [names[j], names[i]];
   }
-  try { sessionStorage.setItem(`${gameId}:caballos`, JSON.stringify(shuffled)); } catch { /* Keep names for this page. */ }
-  return shuffled;
+  try { sessionStorage.setItem(key, JSON.stringify(names)); } catch { /* Keep the current names. */ }
+  return names;
 }
 
-const entrants = assignNames();
-const horseName = horse => `#${horse} ${entrants[horse - 1]}`;
+const horseNames = entrantNames();
 
-function sessionValue(value) {
-  const key = `${gameId}:pendiente:${state.player.id}`;
-  try {
-    if (value === undefined) return JSON.parse(sessionStorage.getItem(key));
-    if (value === null) sessionStorage.removeItem(key);
-    else sessionStorage.setItem(key, JSON.stringify(value));
-  } catch { /* A retry is still available while this page stays open. */ }
-  return null;
-}
+const now = () => Date.now() + offset;
+const resultFor = race => race && ({ ...race, win: race.ticket?.win ?? race.win ?? 0 });
+const finished = () => snapshot?.current && (endedProgram === snapshot.current.program || now() >= snapshot.current.endsAt);
+const currentResult = () => finished() ? resultFor(snapshot.current) : null;
+const editable = () => snapshot && now() < snapshot.closesAt && !busy;
+const total = tickets => tickets.reduce((sum, ticket) => sum + ticket.units, 0) / 10000;
+const boardReady = () => editable() && snapshot.enabled && Boolean(chip);
+const activeRace = () => selection && page === 'video' ? selection : snapshot?.current;
 
-function canBet() {
-  const bet = state.bets[state.betIndex];
-  return phase() === 'ready' && Boolean(state.player && state.horse) && bet !== undefined && state.player.balance >= bet;
+function note(value) {
+  status = value;
+  if ($('status').textContent !== value) $('status').textContent = value;
 }
 
 function render() {
-  const bet = state.bets[state.betIndex];
-  const amount = state.player ? credits.format(state.player.balance) : '—';
-  $('balance').textContent = amount;
-  view?.update({
-    phase: phase(), names: entrants, player: Boolean(state.player), selected: state.horse,
-    amount, bet: bet === undefined ? '—' : money(bet), titleText, detailText,
-    result: round?.result, soundOn: state.sound, playing, canResume: Boolean(resumePlayback),
-    canLess: state.betIndex > 0, canMore: state.betIndex < state.bets.length - 1,
-    canStart: canBet() || phase() === 'retry',
+  const current = snapshot?.current;
+  const result = page === 'receipt' || page === 'results' ? resultFor(selection)
+    : page === 'video' ? (selection ? resultFor(selection) : currentResult()) : null;
+  const tickets = snapshot?.tickets ?? [];
+  const visibleTickets = ['video', 'receipt', 'results'].includes(page)
+    ? (selection ?? current)?.ticket?.result.tickets ?? [] : tickets;
+  const marked = new Map();
+  for (const { first, second, units } of visibleTickets) {
+    const key = `${first}:${second}`;
+    marked.set(key, (marked.get(key) ?? 0) + units / 10000);
+  }
+  const shownBalance = snapshot?.balance - total(tickets) - (finished() ? 0 : current?.ticket?.win ?? 0);
+  const visibleStatus = status || (result
+    ? `Ronda ${short(result.program)}  ·  Llegada ${result.winner} → ${result.place}${result.multiplier > 1 ? `  ·  BONO ×${result.multiplier}` : ''}`
+    : page === 'video' ? 'En carrera' : snapshot ? 'Turquesa: ganador  ·  Resto: exacta' : 'Abre una sesión para apostar');
+  cabinet.dataset.phase = !snapshot ? 'ready' : result ? 'result' : page === 'video' ? 'running' : 'open';
+  cabinet.dataset.page = page;
+  $('detail').textContent = result ? `Ronda ${short(result.program)}. Premio ${amount(result.win)}` : '';
+  $('balance').textContent = Number.isFinite(shownBalance) ? amount(shownBalance) : '—';
+  $('podium').hidden = !result;
+  if (result) for (const position of ['winner', 'place', 'show']) $(position).textContent = `#${result[position]}`;
+  const receiptTickets = selection?.ticket?.result.tickets ?? [];
+  const receiptRows = selection ? [
+    { text: `Ganador #${selection.winner}  ·  Segundo #${selection.place}${selection.multiplier > 1 ? `  ·  Bono ×${selection.multiplier}` : ''}` },
+    { text: selection.ticket ? `Apuesta ${amount(selection.ticket.bet)}  ·  Premio ${amount(selection.ticket.win)}` : 'Sin apuestas en esta ronda' },
+    { text: 'Ver cuotas ganadoras', action: () => showPage('results') },
+    ...receiptTickets.map(t => ({
+      text: `${t.first === t.second ? 'Ganador ' + t.first : 'Exacta ' + t.first + ' → ' + t.second}  ·  Ficha ${amount(t.units / 10000)}  ·  Pago ${amount(t.paid / 10000)}`,
+    })),
+  ] : [];
+  const rows = page === 'receipt' ? receiptRows : history;
+  view.update({
+    snapshot, ready: page === 'board' && boardReady(), status: visibleStatus, chip, quotes, page, result, ticketTotal: total(visibleTickets), horseNames,
+    balance: snapshot?.balance, now, shownBalance, marked, sound, receipt: selection, resume: Boolean(resume),
+    prev: index > 0 ? () => { index -= 5; render(); } : null,
+    next: index + 5 < rows.length ? () => { index += 5; render(); } : null,
+    receiptRows: receiptRows.slice(index, index + 5),
+    recentRows: (snapshot?.recent ?? []).map(race => ({
+      text: `${short(race.program)}  ·  ${race.winner} → ${race.place}${race.multiplier > 1 ? `  ·  Bono ×${race.multiplier}` : ''}`,
+      action: async () => {
+        await getHistory();
+        inspect({ ...race, ticket: history.find(t => t.program === race.program) });
+      },
+    })),
+    historyRows: history.slice(index, index + 5).map(ticket => ({
+      text: `${short(ticket.program)}  ·  ${ticket.result.winner} → ${ticket.result.place}  ·  Premio ${amount(ticket.win)}`,
+      action: () => inspect({ ...ticket.result, program: ticket.program, ticket }),
+    })),
+    actions: {
+      add: (first, second) => change([...snapshot.tickets, { first, second, units: Math.round(chip * 10000) }], 'Ficha colocada'),
+      undo: page === 'board' && editable() && tickets.length ? () => change(tickets.slice(0, -1), 'Última ficha retirada') : null,
+      clear: page === 'board' && editable() && tickets.length ? () => change([], 'Boleto vacío') : null,
+      chip: value => { chip = value; note(`Ficha de ${amount(value)} créditos`); render(); },
+      lobby: leave, help: () => showPage(page === 'help' ? 'board' : 'help'),
+      sound: () => { sound = !sound; if (video) video.muted = !sound; render(); },
+      video: page === 'video' ? () => {
+        suppressAuto = current?.program;
+        if (!selection && finished()) selection = current;
+        showPage(selection ? 'receipt' : 'board');
+      } : ['receipt', 'results'].includes(page) || current ? () => showPage('video') : null,
+      resume: () => resume?.(),
+      board: () => { selection = null; showPage('board'); },
+      recent: async race => {
+        await getHistory();
+        inspect({ ...race, ticket: history.find(t => t.program === race.program) });
+      },
+      history: async () => { await getHistory(); selection = null; showPage('history'); },
+      arrivals: () => { selection = null; showPage('arrivals'); },
+    },
   });
 }
 
-function message(title, detail = '') {
-  titleText = title;
-  detailText = detail;
-  $('status').textContent = title;
-  $('detail').textContent = detail;
+function inspect(race) {
+  selection = race;
+  showPage('receipt');
+}
+
+function showPage(next) {
+  page = next;
+  if (next === 'board') selection = null;
+  index = 0;
+  note('');
+  syncMedia();
   render();
 }
 
-function updateTicket() {
-  const bet = state.bets[state.betIndex];
-  if (!state.player) return message('Abre una sesión desde el lobby');
-  if (bet === undefined) return message('Elige tu caballo', 'Apuestas no disponibles.');
-  if (!state.horse) return message('Elige tu caballo');
-  if (state.player.balance < bet) return message(horseName(state.horse), 'Saldo insuficiente. Reduce la apuesta.');
-  const odds = state.payouts[state.horse - 1];
-  message(horseName(state.horse), `Pago si gana: ${credits.format(bet * odds)} créditos`);
+async function getHistory() {
+  if (!player) return;
+  try { history = await api('/api/recta-final/history'); }
+  catch (error) { note(error.message); render(); }
+}
+
+function apply(next) {
+  offset = next.now - Date.now();
+  const previous = snapshot;
+  const changedRace = previous?.program !== next.program;
+  snapshot = next;
+  if (!next.chips.includes(chip)) chip = next.chips.includes(1) ? 1 : next.chips[0];
+  if (changedRace) {
+    if (page === 'video' && !selection) page = 'board';
+    note('');
+  }
+  if (changedRace && next.current.ticket && !finished() && page === 'board' && suppressAuto !== next.current.program) page = 'video';
+  syncMedia();
+  const changed = !previous || changedRace || previous.recent[0]?.program !== next.recent[0]?.program || previous.revision !== next.revision
+    || previous.balance !== next.balance || previous.enabled !== next.enabled
+    || String(previous.chips) !== String(next.chips);
+  if (changed) render();
+}
+
+async function refresh() {
+  if (!player || refreshing || busy) return;
+  refreshing = true;
+  try {
+    const next = await api('/api/recta-final/program');
+    if (!busy && (!snapshot || next.now >= snapshot.now)) apply(next);
+  } catch (error) {
+    note(error.message);
+    render();
+  } finally {
+    refreshing = false;
+  }
+}
+
+async function change(tickets, message) {
+  if (!editable()) return false;
+  busy = true;
+  render();
+  try {
+    const next = await api('/api/recta-final/ticket', { method: 'POST', body: {
+      program: snapshot.program, revision: snapshot.revision, tickets,
+    }, signal: AbortSignal.timeout(8000) });
+    apply(next);
+    note(message);
+    return true;
+  } catch (error) {
+    note(error.message);
+    return false;
+  } finally {
+    busy = false;
+    render();
+    refresh();
+  }
+}
+
+async function leave() {
+  if (busy) return;
+  if (editable() && snapshot.tickets.length) {
+    if (!window.confirm('¿Cancelar las fichas de la ronda abierta y volver al lobby?')) return;
+    if (!await change([], 'Boleto cancelado')) return;
+  }
+  location.assign(player?.sessionId ? '/terminal' : '/');
 }
 
 function clearMedia() {
-  view?.setMedia(null);
-  finishTexture?.destroy(true);
-  finishTexture = null;
+  resume = null;
+  view.media(null);
+  if (video) {
+    if (texture) texture.source.autoUpdate = false;
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    video = null;
+    app.stop();
+  }
+  texture?.destroy(true);
+  texture = null;
 }
 
-function selectAgain() {
-  cabinet.dataset.phase = 'ready';
-  round = null;
-  state.horse = null;
-  $('podium').hidden = true;
+function syncMedia() {
+  const race = activeRace();
+  const showMedia = page === 'video' && race;
+  const photo = showMedia && (selection || finished());
+  const key = showMedia ? `${race.program}:${photo ? 'photo' : 'movie'}` : null;
+  if (key === mediaKey) return;
+  mediaKey = key;
   clearMedia();
-  updateTicket();
+  if (!showMedia) return;
+  if (photo) {
+    const still = new Image();
+    still.onload = () => {
+      if (key !== mediaKey) return;
+      texture = new Texture({ source: new ImageSource({ resource: still }) });
+      view.media(texture);
+    };
+    still.onerror = () => { if (key === mediaKey) { note('Foto de llegada no disponible'); render(); } };
+    still.src = `/assets/recta-final/${race.raceId}.webp`;
+    return;
+  }
+  const active = document.createElement('video');
+  active.playsInline = true;
+  active.muted = !sound;
+  active.preload = 'auto';
+  video = active;
+  const failure = () => {
+    if (video !== active) return;
+    note('Video no disponible. El resultado se mostrará al final.');
+    render();
+  };
+  active.addEventListener('loadedmetadata', () => {
+    const position = Math.max(0, (now() - snapshot.openedAt) / 1000);
+    active.currentTime = Math.min(position, Math.max(0, active.duration - .1));
+  }, { once: true });
+  active.addEventListener('playing', () => {
+    if (video !== active) return;
+    resume = null;
+    if (!texture) {
+      const source = new VideoSource({ resource: active, autoLoad: false, autoPlay: false,
+        width: active.videoWidth, height: active.videoHeight });
+      texture = new Texture({ source });
+      view.media(texture);
+      app.start();
+      source.load().catch(failure);
+    }
+    note('En carrera');
+    render();
+  });
+  active.addEventListener('error', failure, { once: true });
+  active.addEventListener('ended', () => {
+    if (video === active) {
+      endedProgram = race.program;
+      note('');
+      syncMedia();
+      render();
+    }
+  }, { once: true });
+  const play = async () => {
+    try { await active.play(); }
+    catch (error) {
+      if (video !== active) return;
+      if (error.name !== 'NotAllowedError') return failure();
+      resume = play;
+      note('Pulsa Reproducir para ver la carrera');
+      render();
+    }
+  };
+  active.src = `/video/recta-final/${race.raceId}.mp4`;
+  play();
 }
 
-async function initPicture() {
+async function init() {
   app = new Application();
   await app.init({
-    background: '#081c17', preference: ['webgl', 'canvas'], autoDensity: true, antialias: true,
+    background: '#08132c', preference: ['webgl', 'canvas'], autoDensity: true, antialias: true,
     resolution: Math.min(window.devicePixelRatio || 1, 2),
     accessibilityOptions: { enabledByDefault: true, deactivateOnMouseMove: false },
   });
   app.stop();
   cabinet.prepend(app.canvas);
-  view = createRaceCabinet(app, await Assets.load(ground).catch(() => Texture.WHITE), {
-    lobby: () => location.assign(state.player?.sessionId ? '/terminal' : '/'),
-    sound: () => {
-      state.sound = !state.sound;
-      if (video) video.muted = !state.sound;
-      render();
-    },
-    choose: horse => {
-      if (phase() !== 'ready' || !state.player) return;
-      state.horse = horse;
-      updateTicket();
-    },
-    bet: offset => {
-      const index = state.betIndex + offset;
-      if (phase() !== 'ready' || !state.bets[index]) return;
-      state.betIndex = index;
-      updateTicket();
-    },
-    start: () => phase() === 'result' ? selectAgain() : submit(),
-    resume: () => resumePlayback?.(),
-  });
+  view = createRaceCabinet(app);
   const resize = () => {
     app.renderer.resize(cabinet.clientWidth, cabinet.clientHeight);
     view.resize();
@@ -134,164 +303,26 @@ async function initPicture() {
   resize();
   $('loading').hidden = true;
   render();
-}
-
-function stopVideo() {
-  clearTimeout(playbackTimeout);
-  resumePlayback = null;
-  playing = false;
-  if (!video) return;
-  const active = video;
-  video = null;
-  app.stop();
-  view.setMedia(null);
-  if (videoTexture) {
-    videoTexture.source.autoUpdate = false;
-    videoTexture.destroy(true);
-    videoTexture = null;
-  }
-  active.pause();
-  active.removeAttribute('src');
-  active.load();
-}
-
-function reveal(current, videoWarning = '') {
-  if (round !== current || phase() === 'result') return;
-  stopVideo();
-  const { result, balance, win } = current;
-  const headline = win ? `Premio: ${credits.format(win)} créditos` : 'Sin premio';
-  const photo = new Image();
-  photo.onload = () => {
-    if (round !== current || phase() !== 'result') return;
-    finishTexture = new Texture({ source: new ImageSource({ resource: photo }) });
-    view.setMedia(finishTexture);
-  };
-  photo.onerror = () => {
-    if (round === current) message(headline, 'Foto no disponible. Consulta el podio.');
-  };
-  state.player.balance = balance;
-  state.pending = null;
-  sessionValue(null);
-  for (const position of ['winner', 'place', 'show']) $(position).textContent = `#${result[position]}`;
-  $('podium').hidden = false;
-  cabinet.dataset.phase = 'result';
-  message(headline, videoWarning || `Elegiste a ${horseName(result.selected)}`);
-  photo.src = `/assets/${gameId}/${result.raceId}.webp`;
-}
-
-function playRace(current) {
-  const active = document.createElement('video');
-  active.playsInline = true;
-  active.muted = !state.sound;
-  active.preload = 'auto';
-  video = active;
-  round = current;
-  cabinet.dataset.phase = 'playing';
-  view.setProgress(0);
-  message('Cargando carrera…', horseName(current.result.selected));
-
-  const fail = () => {
-    if (video === active) reveal(current, 'Video no disponible. Consulta el resultado.');
-  };
-  const waitForMedia = () => {
-    clearTimeout(playbackTimeout);
-    playbackTimeout = setTimeout(fail, 20000);
-  };
-  active.addEventListener('waiting', waitForMedia);
-  active.addEventListener('playing', () => {
-    if (video !== active) return;
-    clearTimeout(playbackTimeout);
-    resumePlayback = null;
-    playing = true;
-    if (!videoTexture) {
-      const source = new VideoSource({ resource: active, autoLoad: false, autoPlay: false,
-        width: active.videoWidth, height: active.videoHeight });
-      videoTexture = new Texture({ source });
-      view.setMedia(videoTexture);
-      app.start();
-      source.load().catch(fail);
+  player = await api('/api/me');
+  const info = await api('/api/games/recta-final');
+  quotes = new Map(info.quotes.map(({ first, second, payout }) => [`${first}:${second}`, payout]));
+  if (!player) return render();
+  await refresh();
+  let resultWasVisible = Boolean(finished());
+  setInterval(() => {
+    if (Boolean(finished()) !== resultWasVisible
+      || (snapshot && now() >= snapshot.closesAt && cabinet.dataset.phase === 'open')) {
+      resultWasVisible = Boolean(finished());
+      if (resultWasVisible && status === 'En carrera') note('');
+      syncMedia();
+      render();
     }
-    message('En carrera', horseName(current.result.selected));
-  });
-  active.addEventListener('timeupdate', () => {
-    if (video === active && Number.isFinite(active.duration) && active.duration > 0) {
-      view.setProgress(active.currentTime / active.duration);
-    }
-  });
-  active.addEventListener('error', fail, { once: true });
-  active.addEventListener('ended', () => {
-    if (video === active) reveal(current);
-  }, { once: true });
-
-  const startPlayback = async () => {
-    waitForMedia();
-    try {
-      await active.play();
-    } catch (error) {
-      if (video !== active) return;
-      if (error.name !== 'NotAllowedError') return fail();
-      clearTimeout(playbackTimeout);
-      resumePlayback = startPlayback;
-      message('Carrera preparada', 'Reproduce el video para continuar.');
-    }
-  };
-  active.src = `/video/${gameId}/${current.result.raceId}.mp4`;
-  startPlayback();
-}
-
-async function submit(recover = false) {
-  if (!recover && !canBet() && phase() !== 'retry') return;
-  if (!state.pending) {
-    const requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
-    state.pending = { gameId, requestId, horseId: state.horse, bet: state.bets[state.betIndex] };
-    sessionValue(state.pending);
-  }
-  cabinet.dataset.phase = 'submitting';
-  message('Confirmando apuesta…');
-  try {
-    const receipt = await api('/api/spin', {
-      method: 'POST', body: state.pending, signal: AbortSignal.timeout(15000),
-    });
-    playRace(receipt);
-  } catch (error) {
-    if (error.status >= 400 && error.status < 500) {
-      state.pending = null;
-      sessionValue(null);
-      if (error.status === 402) {
-        const player = await api('/api/me').catch(() => null);
-        if (player?.id === state.player.id) state.player = player;
-      }
-      cabinet.dataset.phase = 'ready';
-      message('Apuesta rechazada', error.message);
-    } else {
-      cabinet.dataset.phase = 'retry';
-      message('No se pudo confirmar la carrera', error.status === 503 ? error.message : 'Consulta de nuevo esta apuesta.');
-    }
-  }
-}
-
-async function init() {
-  await initPicture();
-  state.player = await api('/api/me');
-  const info = await api(`/api/games/${gameId}`);
-  state.bets = info.bets;
-  state.payouts = info.payouts;
-  state.betIndex = Math.max(0, state.bets.indexOf(1));
-  if (state.player) {
-    state.pending = sessionValue();
-    if (state.pending?.gameId === gameId && info.payouts[state.pending.horseId - 1]) {
-      state.horse = state.pending.horseId;
-      if (state.bets.includes(state.pending.bet)) state.betIndex = state.bets.indexOf(state.pending.bet);
-      await submit(true);
-      return;
-    }
-    state.pending = null;
-  }
-  selectAgain();
+    view.tick();
+    refresh();
+  }, 800);
 }
 
 init().catch(error => {
-  cabinet.dataset.phase = 'error';
-  if (view) message('No se pudo abrir el juego', error.message);
+  if (view) { note(error.message); render(); }
   else $('loading').textContent = 'No se pudo iniciar el gabinete de Recta Final.';
 });

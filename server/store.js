@@ -51,6 +51,8 @@ export class Store {
     this.rounds = new Map();
     this.roundRequests = new Map();
     this.raceOffers = new Map();
+    this.rectaTickets = new Map();
+    this.rectaHistory = new Map();
     this.playSessions = new Map();
     this.currentPlays = new Map();
     this.lastPayouts = new Map();
@@ -75,6 +77,14 @@ export class Store {
       this.rounds.set(e.roundId, e);
       if (e.requestId) this.roundRequests.set(`${e.playerId}:${e.requestId}`, e);
       if (e.gameId === 'hipodromo-royale' && e.input?.offerId) this.raceOffers.set(`${e.playerId}|${e.input.offerId}`, e);
+      if (e.gameId === 'recta-final' && e.input?.program) {
+        this.rectaTickets.delete(e.playerId);
+        const history = this.rectaHistory.get(e.playerId) ?? [];
+        history.push(e);
+        this.rectaHistory.set(e.playerId, history);
+      }
+    } else if (e.type === 'recta_ticket') {
+      this.rectaTickets.set(e.playerId, e);
     } else if (e.type === 'credit') {
       this.balances.set(e.playerId, (this.balances.get(e.playerId) || 0) + e.amount);
     } else if (e.type === 'play_open') {
@@ -134,6 +144,10 @@ export class Store {
     const e = this.ledger.append(entry);
     this.apply(e);
     return e;
+  }
+
+  availableBalance(playerId) {
+    return this.balance(playerId) - (this.rectaTickets.get(playerId)?.bet ?? 0);
   }
 
   balance(playerId) { return this.balances.get(playerId) || 0; }

@@ -14,6 +14,7 @@ import { Ledger } from '../server/ledger.js';
 import { buildGame, settleRound, ROOT } from '../server/games/index.js';
 import { Drbg } from '../server/rng.js';
 import { canonical, sha256, toCredits } from '../server/util.js';
+import { OPEN_MS, ROUND_MS } from '../server/recta-final-rounds.js';
 
 const ledgerFile = process.argv[2] || path.join(ROOT, 'data', 'ledger.jsonl');
 const stateFile = process.argv[3] || path.join(ROOT, 'data', 'state.json');
@@ -33,6 +34,7 @@ const gameFor = (hash) => {
 const bal = new Map();
 const plays = new Map();
 const occupied = new Map();
+const rectaTickets = new Map();
 let rounds = 0, bad = 0, balBad = 0;
 function badBalance(e, reason) {
   balBad++;
@@ -52,11 +54,26 @@ for (const e of ledger.entries) {
   }
   const play = plays.get(e.playerId);
   const sameTerminal = play && play.terminalId === e.terminalId && play.agencyId === e.agencyId;
+  if (e.type === 'recta_ticket') {
+    const valid = Array.isArray(e.tickets) && e.tickets.every(ticket =>
+      [ticket.first, ticket.second].every(n => Number.isInteger(n) && n >= 1 && n <= 8)
+      && Number.isSafeInteger(ticket.units) && ticket.units > 0);
+    if (!valid || e.bet !== e.tickets.reduce((sum, ticket) => sum + ticket.units, 0)
+      || e.bet > (bal.get(e.playerId) ?? 0)
+      || (e.bet && (Date.parse(e.ts) < e.program * ROUND_MS || Date.parse(e.ts) >= e.program * ROUND_MS + OPEN_MS))
+      || ((play || e.terminalId) && !(sameTerminal && play.status === 'active'))) {
+      badBalance(e, 'boleto de Recta Final inválido');
+    }
+    if (e.bet) rectaTickets.set(e.playerId, e);
+    else rectaTickets.delete(e.playerId);
+    continue;
+  }
   if (e.type === 'play_activate' || e.type === 'play_pin') {
     if (!(sameTerminal && play.status === 'waiting')) badBalance(e, 'la sesión no estaba esperando PIN');
     else if (e.type === 'play_activate') play.status = 'active';
   } else if (e.type === 'play_cashout') {
-    if (!(sameTerminal && occupied.get(e.terminalId) === e.playerId && e.amount >= 0 && e.amount === bal.get(e.playerId))) {
+    if (!(sameTerminal && occupied.get(e.terminalId) === e.playerId && e.amount >= 0
+        && e.amount === bal.get(e.playerId) && !rectaTickets.has(e.playerId))) {
       badBalance(e, 'retiro inválido o distinto del saldo disponible');
     } else {
       play.status = e.amount > 0 ? 'pending' : 'closed';
@@ -83,6 +100,17 @@ for (const e of ledger.entries) {
     else play.status = 'paid';
   }
   if (e.type !== 'round') continue;
+  const booked = rectaTickets.get(e.playerId);
+  if (e.gameId === 'recta-final' && e.input?.program) {
+    if (!booked || booked.program !== e.input.program || booked.cfg !== e.cfg || booked.bet !== e.bet
+      || canonical(booked.tickets) !== canonical(e.input.tickets)
+      || Date.parse(e.ts) < booked.program * ROUND_MS + OPEN_MS) {
+      badBalance(e, 'la liquidación no coincide con un boleto cerrado');
+    }
+    rectaTickets.delete(e.playerId);
+  } else if (booked && e.bet + booked.bet > (bal.get(e.playerId) ?? 0)) {
+    badBalance(e, 'la apuesta utilizó créditos reservados por Recta Final');
+  }
   if ((play || e.terminalId) && !(sameTerminal && play.status === 'active' && bal.get(e.playerId) >= e.bet)) {
     badBalance(e, 'ronda sin sesión activa o con saldo insuficiente');
   }

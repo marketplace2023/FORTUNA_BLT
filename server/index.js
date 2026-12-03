@@ -11,6 +11,7 @@ import { Drbg, newSeed } from './rng.js';
 import { UNIT, toUnits, toCredits, canonical, sha256, randomId } from './util.js';
 import { RACING_ID, RACING_PLACES, raceCard } from './games/racing.js';
 import { RECTA_FINAL_ID, RECTA_FINAL_ASSETS, RECTA_FINAL_VIDEOS } from './games/recta-final.js';
+import { setupRectaFinal } from './recta-final-rounds.js';
 import { setupTerminals, agencyId, isOwner, visibleTo, catalogVersion } from './terminals.js';
 import { setupAccounting } from './accounting.js';
 import { setupCurrency } from './currency.js';
@@ -170,6 +171,7 @@ const accounting = setupAccounting({ store, route, fail, requireAdmin, currency 
 const terminals = setupTerminals({
   accounting,
   store, catalog: CATALOG, route, fail, sessionCookies, requireAdmin, loginLimit, ip,
+  beforeCashout: playerId => recta.cancel(playerId),
 });
 const roundAccount = (p) => ({ playerId: p.id, terminalId: p.terminalId, agencyId: p.agencyId, demo: p.demo || undefined });
 function roundName(e) {
@@ -212,6 +214,14 @@ const roundView = (e) => ({
 const spinView = (e, result) => ({
   roundId: e.roundId, seq: e.seq, hash: e.hash, configHash: e.cfg, seed: e.seed, resultHash: e.rh,
   bet: toCredits(e.bet), win: toCredits(e.win), balance: toCredits(e.bal), result, ts: e.stakes ? e.ts : undefined,
+});
+
+const mediaAvailable = g => g.def.recordedRace.races.every(({ id }) =>
+  fs.existsSync(path.join(PUBLIC_DIR, RECTA_FINAL_VIDEOS, `${id}.mp4`))
+  && fs.existsSync(path.join(PUBLIC_DIR, RECTA_FINAL_ASSETS, `${id}.webp`)));
+const recta = setupRectaFinal({
+  store, game: cfg => cfg ? gameForHash(RECTA_FINAL_ID, cfg) : games.get(RECTA_FINAL_ID),
+  route, fail, requirePlayer, requireTerminalGame, mediaReady: mediaAvailable, replay, spinView, chips: BETS,
 });
 
 // ───────────── API pública ─────────────
@@ -279,6 +289,8 @@ route('POST', '/api/auth/demo', async (req, _p, _b, res) => {
 });
 
 route('POST', '/api/auth/logout', (req, _p, _b, res) => {
+  const p = currentPlayer(req);
+  if (p) recta.cancel(p.id);
   sessionCookies.end(req, res, 'sid');
   return { ok: true };
 });
@@ -335,32 +347,28 @@ route('POST', '/api/spin', async (req, _p, body) => {
         if (!receipt.ok) fail(500, 'No se pudo recuperar la carrera');
         return { ...spinView(previous, receipt.result), balance: toCredits(store.balance(p.id)) };
       }
+      fail(400, 'Coloca las fichas en el tablero de Recta Final');
     }
     if (!BETS.includes(betC) || betC < s.minBet || betC > s.maxBet) fail(400, 'Apuesta no permitida');
     bet = toUnits(betC);
   }
   if (!s.enabled) fail(403, 'Juego deshabilitado');
   requireTerminalGame(p.terminalId, g.def.id);
-  const before = store.balance(p.id);
+  const before = store.availableBalance(p.id);
   if (before < bet) fail(402, 'Saldo insuficiente');
-  if (recorded && !recorded.races.every(({ id }) =>
-    fs.existsSync(path.join(PUBLIC_DIR, RECTA_FINAL_VIDEOS, `${id}.mp4`))
-      && fs.existsSync(path.join(PUBLIC_DIR, RECTA_FINAL_ASSETS, `${id}.webp`)))) {
-    fail(503, 'Faltan archivos de las carreras. Intenta más tarde');
-  }
   if (stakes && !Number.isSafeInteger(before - bet + bet * g.par.maxWin)) {
     fail(400, 'El importe supera la precisión admitida para liquidar la ronda');
   }
 
   const seed = newSeed();
   const { result, win } = settleRound(g, new Drbg(seed), bet, stakes ?? input);
-  if (!Number.isSafeInteger(before - bet + win)) fail(400, 'El saldo supera la precisión admitida para liquidar la ronda');
+  if (!Number.isSafeInteger(store.balance(p.id) - bet + win)) fail(400, 'El saldo supera la precisión admitida para liquidar la ronda');
   const rh = sha256(canonical(result));
   const feat = result.free ? 'free' : result.feature ? result.feature.type : undefined;
   const roundId = 'R' + Date.now().toString(36).toUpperCase() + randomId(3).toUpperCase();
   const e = store.append({
     type: 'round', roundId, ...roundAccount(p), gameId: g.def.id, cfg: g.configHash,
-    bet, win, bal: before - bet + win, seed, rh, feat, stakes, input, requestId, number: result.number,
+    bet, win, bal: store.balance(p.id) - bet + win, seed, rh, feat, stakes, input, requestId, number: result.number,
   });
   return spinView(e, result);
 });
@@ -409,7 +417,7 @@ route('POST', '/api/racing/bet', (req, _params, body) => {
   if (typeof body.horseId !== 'number' || !Number.isInteger(horseId) || !g.def.model.horses.some(h => h.id === horseId)) fail(400, 'Caballo inválido');
   if (typeof body.bet !== 'number' || !BETS.includes(betC) || betC < s.minBet || betC > s.maxBet) fail(400, 'Apuesta no permitida');
   const bet = toUnits(betC), before = store.balance(p.id);
-  if (before < bet) fail(402, 'Saldo insuficiente');
+  if (store.availableBalance(p.id) < bet) fail(402, 'Saldo insuficiente');
   const seed = newSeed(), input = { offerSeed: offer.offerSeed, offerId, horseId, betType };
   const result = g.play(new Drbg(seed), input);
   const win = Math.floor(result.win * bet + 1e-6);
@@ -774,6 +782,7 @@ const server = http.createServer(async (req, res) => {
         if (!m) continue;
         const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
         const body = await readJson(req);
+        recta.settleDue();
         const out = await r.handler(req, params, body, res);
         if (out !== undefined && !res.headersSent) send(res, 200, out ?? null);
         else if (out === undefined && !res.headersSent) send(res, 200, null);
@@ -800,7 +809,13 @@ if (mode === '--dev') {
 
 server.listen(PORT, () => {
   const currencyTimer = currency.start();
-  server.once('close', () => clearInterval(currencyTimer));
+  const rectaTimer = setInterval(() => {
+    try { recta.settleDue(); } catch (error) { console.error(error); }
+  }, 1000);
+  server.once('close', () => {
+    clearInterval(currencyTimer);
+    clearInterval(rectaTimer);
+  });
   console.log(`${SITE_NAME} en http://localhost:${PORT}`);
   console.log(`  Panel:   http://localhost:${PORT}/admin`);
   console.log(`  Libro:   ${store.ledger.seq} asientos · cabeza ${store.ledger.lastHash.slice(0, 16)}…`);

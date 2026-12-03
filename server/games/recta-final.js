@@ -9,38 +9,55 @@ export const RECTA_FINAL_DEF = {
   id: RECTA_FINAL_ID,
   name: 'Recta Final',
   engine: 'race',
-  tag: '8 caballos · Carreras grabadas',
-  blurb: 'Elige el número ganador y sigue la carrera hasta la foto de llegada.',
+  tag: '8 caballos · Ganador y Exacta',
+  blurb: 'Coloca fichas a ganador o acierta los dos primeros en orden.',
   theme: {
-    bg1: '#09241e', bg2: '#214638', accent: '#e4bc77', ink: '#fff2d6',
+    bg1: '#08132c', bg2: '#244888', accent: '#71f6ef', ink: '#effaff',
     art: `${RECTA_FINAL_ASSETS}/portada.webp`,
   },
   cover: [],
-  recordedRace: { version: 1, returnBps: 9600, races },
+  recordedRace: { version: 2, returnBps: 9600, bonus: { double: 400, triple: 100 }, races },
 };
 
 export function buildRecordedRace(def) {
-  const { races, returnBps } = def.recordedRace;
+  const { races, returnBps, bonus } = def.recordedRace;
   const math = { id: def.id, engine: def.engine, recordedRace: def.recordedRace };
-  const rows = Array.from({ length: 8 }, (_, index) => {
-    const horse = index + 1;
-    const wins = races.filter(race => race.winner === horse).length;
-    if (!wins) throw new Error(`El caballo ${horse} no figura como ganador en ninguna carrera`);
-    const cents = Math.floor(returnBps * races.length / (100 * wins));
-    return { horse, label: `Caballo ${horse} · Ganador`, payout: cents / 100,
-      hitRate: 100 * wins / races.length, rtp: cents * wins / races.length };
-  });
+  const horses = Array.from({ length: 8 }, (_, index) => index + 1);
+  const bonusWeight = 10000 + (bonus ? bonus.double + 2 * bonus.triple : 0);
+  const rows = horses.flatMap(horse => (bonus ? horses : [horse]).map(second => {
+    const exact = second !== horse;
+    const wins = races.filter(race => race.winner === horse && (!exact || race.place === second)).length;
+    if (!wins) throw new Error(`La selección ${horse} → ${second} no figura en el archivo`);
+    const cents = Math.floor(returnBps * races.length * 100 / (wins * bonusWeight));
+    return { horse, second, label: exact ? `Exacta ${horse} → ${second}` : `Ganador · Caballo ${horse}`,
+      payout: cents / 100, cents, hitRate: 100 * wins / races.length,
+      rtp: cents * wins * bonusWeight / (races.length * 10000) };
+  }));
+  const quotes = new Map(rows.map(row => [`${row.horse}:${row.second}`, row]));
   const par = {
     rows, rtp: Math.min(...rows.map(row => row.rtp)), maxRtp: Math.max(...rows.map(row => row.rtp)),
-    maxWin: Math.max(...rows.map(row => row.payout)),
+    maxWin: Math.max(...rows.map(row => row.payout)) * (bonus ? 3 : 1),
   };
 
   return {
     def, math, par, scale: 1, configHash: sha256(canonical(math)),
     play(rng, input) {
       const selected = input?.horseId;
-      if (!Number.isInteger(selected) || !rows[selected - 1]) throw new Error('Caballo inválido');
+      if (!bonus && (!Number.isInteger(selected) || !rows[selected - 1])) throw new Error('Caballo inválido');
       const { id, winner, place, show } = races[rng.int(races.length)];
+      if (bonus) {
+        const draw = rng.int(10000);
+        const multiplier = draw < bonus.triple ? 3 : draw < bonus.triple + bonus.double ? 2 : 1;
+        const tickets = (input?.tickets ?? []).map(ticket => {
+          const quote = quotes.get(`${ticket.first}:${ticket.second}`);
+          if (!quote) throw new Error('Selección inválida');
+          const hit = ticket.first === winner && (ticket.second === ticket.first || ticket.second === place);
+          const paid = hit ? Math.floor(ticket.units * quote.cents * multiplier / 100) : 0;
+          return { ...ticket, payout: quote.payout, paid };
+        });
+        return { engine: 'race', raceId: id, winner, place, show, multiplier, tickets,
+          paid: tickets.reduce((sum, ticket) => sum + ticket.paid, 0) };
+      }
       return {
         engine: 'race', raceId: id, selected, winner, place, show,
         win: selected === winner ? rows[selected - 1].payout : 0,
@@ -55,6 +72,7 @@ export function recordedRaceInfo(game, settings, bets) {
     id, name, engine, tag, blurb, theme, cover, configHash: game.configHash,
     rtp: game.par.rtp, maxRtp: game.par.maxRtp, maxWin: game.par.maxWin, rtpSource: 'exact',
     bets: bets.filter(bet => bet >= settings.minBet && bet <= settings.maxBet),
-    payouts: game.par.rows.map(row => row.payout),
+    payouts: game.par.rows.filter(row => row.horse === row.second).map(row => row.payout),
+    quotes: game.par.rows.map(({ horse, second, payout }) => ({ first: horse, second, payout })),
   };
 }

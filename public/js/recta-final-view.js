@@ -1,235 +1,313 @@
 import { Container, FillGradient, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 
-const cream = 0xffefd2;
-const muted = 0xc6d2bd;
-const gold = 0xe8c381;
-const bronze = 0x91744c;
-const metal = new FillGradient({
-  end: { x: 0, y: 1 },
-  colorStops: [{ offset: 0, color: 0xf4d69b }, { offset: 1, color: 0xb57b42 }],
+const ice = 0xeaf9ff;
+const cyan = 0x66faec;
+const ink = 0x0c1b37;
+const gold = 0xffd470;
+const muted = 0xb7d1ed;
+const lane = [0xc43c61, 0x315baf, 0x007c81, 0x995217, 0x408037, 0x592fa2, 0xb32c31, 0x315d6f];
+const chipColors = [0x2366a9, 0x7536a7, 0xc04255, 0x1a8472, 0xab561f, 0x465970, 0x9d2c73, 0x2b7039, 0x6d5016];
+const gradient = (...colors) => new FillGradient({
+  end: { x: 0, y: 1 }, colorStops: colors.map((color, i) => ({ color, offset: i / (colors.length - 1) })),
 });
-const lanes = [0xa63d35, 0x345caa, 0x6d428f, 0x98702b, 0x347657, 0x454d59, 0xa8532c, 0xa44467];
+const alloy = gradient(0xd8e9fc, 0x516581, 0x2e405e);
+const night = gradient(0x1c3965, 0x142647, 0x0b162d);
+const cells = gradient(0xd7f2fb, 0x9cbcd8);
+const winnerCells = gradient(0xb0f9fd, 0x62b5c7);
+const hitCells = gradient(0xffeca2, 0xe19d36);
+const buttonFace = gradient(0x3b5c8c, 0x142a4e);
+const sky = gradient(0x182f58, 0x080f24);
 
-function plaque(graphics, x, y, w, h, fill, border, radius = 10) {
-  graphics.roundRect(x, y, w, h, radius).fill(fill);
-  if (border) graphics.stroke({ color: border, width: 1 });
+function plate(g, x, y, w, h, fill, stroke, radius = 7) {
+  g.roundRect(x, y, w, h, radius).fill(fill);
+  if (stroke) g.stroke({ color: stroke, width: 1 });
 }
 
-function label(parent, { serif = false, align = 0.5 } = {}) {
-  const text = new Text({
-    style: { fontFamily: serif ? 'Georgia, serif' : 'Segoe UI, sans-serif', fontWeight: '700', fill: cream },
-  });
-  text.anchor.set(align, 0.5);
-  parent.addChild(text);
-  return text;
-}
-
-function caption(node, value, x, y, size, color = cream, maxWidth = Infinity) {
-  node.text = value;
-  node.style.fontSize = size;
-  node.style.fill = color;
-  node.position.set(x, y);
-  node.scale.set(1);
-  if (node.width > maxWidth) node.scale.set(maxWidth / node.width);
-}
-
-function key(parent, app, action, lane) {
-  const node = new Container();
-  const shape = new Graphics();
-  const name = label(node);
-  const number = lane ? label(node, { serif: true }) : null;
-  node.addChildAt(shape, 0);
-  node.accessibleType = 'button';
-  node.accessiblePointerEvents = 'none';
-  node.on('pointertap', event => { if (!event.button && node.eventMode === 'static') action(); });
-  let hovered = false;
-  let focused = false;
-  let paint = () => {};
-  for (const [event, active] of [['pointerover', true], ['pointerout', false]]) {
-    node.on(event, () => { hovered = active; paint(); app.render(); });
+function drawChip(g, x, y, radius, color, selected) {
+  g.circle(x, y + 2, radius).fill(0x071126);
+  g.circle(x, y, radius).fill(color).stroke({ color: selected ? cyan : 0xd8e9fc, width: selected ? 2 : 1 });
+  for (let i = 0; i < 6; i++) {
+    const angle = i * Math.PI / 3;
+    const edge = radius * .84;
+    const start = angle - .13;
+    g.moveTo(x + Math.cos(start) * edge, y + Math.sin(start) * edge)
+      .arc(x, y, edge, start, angle + .13).stroke({ color: ice, width: radius * .19 });
   }
-  for (const [event, active] of [['mouseover', true], ['mouseout', false]]) {
-    // Pixi accessibility emits these events when its keyboard proxy gains or loses focus.
-    node.on(event, () => { focused = active; paint(); app.render(); });
-  }
-  parent.addChild(node);
-  return {
-    place(text, x, y, w, h, { visible = true, enabled = true, selected = false, primary = false, hint = text } = {}) {
-      node.visible = visible;
-      node.accessible = visible && enabled;
-      node.accessibleTitle = hint;
-      node.accessibleHint = hint;
-      node.eventMode = visible && enabled ? 'static' : 'none';
-      node.cursor = enabled ? 'pointer' : 'default';
-      node.position.set(x, y);
-      node.hitArea = new Rectangle(0, 0, w, h);
-      if (!visible) return;
-      paint = () => {
-        const hot = enabled && (hovered || focused);
-        const fill = primary ? metal : selected ? 0x365b43 : hot ? 0x25483a : 0x163328;
-        shape.clear();
-        plaque(shape, 0, 0, w, h, enabled ? fill : 0x172922, hot ? cream : selected || primary ? gold : 0x54705b, 8);
-        if (lane) {
-          const side = Math.min(50, h - 14, Math.max(33, w * 0.28));
-          const cx = side / 2 + 8;
-          plaque(shape, 8, (h - side) / 2, side, side, lanes[lane - 1], null, 6);
-          caption(number, String(lane), cx, h / 2, side * 0.63);
-          const start = side + 15;
-          caption(name, text, (start + w - 7) / 2, h / 2, Math.min(20, w * .115), cream, w - start - 8);
-        } else {
-          caption(name, text, w / 2, h / 2, Math.min(17, h * .35), enabled && primary ? 0x24180e : cream, w - 10);
-        }
-      };
-      paint();
-    },
-  };
+  g.circle(x, y, radius * .68).stroke({ color: ice, width: 1, alpha: .65 });
 }
 
-function fit(sprite, x, y, w, h, cover = false) {
-  sprite.position.set(x + w / 2, y + h / 2);
-  sprite.scale.set((cover ? Math.max : Math.min)(w / sprite.texture.width, h / sprite.texture.height));
-}
+const format = new Intl.NumberFormat('es', { maximumFractionDigits: 4 });
+const amount = n => format.format(n ?? 0);
+const roundLabel = n => String(n).slice(-6);
 
-export function createRaceCabinet(app, ground, actions) {
-  const background = new Sprite(ground);
-  const artwork = new Sprite(Texture.EMPTY);
-  artwork.anchor.set(0.5);
-  background.anchor.set(0.5);
-  const backdrop = new Graphics();
-  const frames = new Graphics();
-  const decoration = new Graphics();
-  const front = new Container();
-  app.stage.addChild(background, backdrop, frames, artwork, decoration, front);
-
-  const title = label(front, { serif: true });
-  const balance = label(front);
-  const heading = label(front, { serif: true });
-  const detail = label(front);
-  const stake = label(front);
-  const payout = label(front);
-  const podium = label(front);
-  const horses = Array.from({ length: 8 }, (_, index) =>
-    key(front, app, () => actions.choose(index + 1), index + 1));
-  const lobby = key(front, app, actions.lobby);
-  const sound = key(front, app, actions.sound);
-  const less = key(front, app, () => actions.bet(-1));
-  const more = key(front, app, () => actions.bet(1));
-  const start = key(front, app, actions.start);
-  const resume = key(front, app, actions.resume);
+export function createRaceCabinet(app) {
+  const chrome = new Graphics();
+  const media = new Sprite(Texture.EMPTY);
+  media.anchor.set(.5);
+  const face = new Graphics();
+  const clockPaint = new Graphics();
+  const items = new Container();
+  app.stage.addChild(chrome, media, face, clockPaint, items);
+  const pool = new Map();
+  let focused;
   let model;
-  let progress = 0;
-  let progressBounds;
+  let timerBounds;
+  let showFocus = false;
 
-  function drawProgress() {
-    decoration.clear();
-    if (!progressBounds) return;
-    const { x, y, w } = progressBounds;
-    decoration.rect(x, y, w, 3).fill(0x20352a);
-    if (progress) decoration.rect(x, y, w * progress, 3).fill(gold);
+  function caption(key, value, x, y, size, color = ice, limit = Infinity, anchor = .5) {
+    const id = 'label:' + key;
+    if (!pool.has(id)) {
+      const node = new Text({ style: { fontFamily: 'Inter, system-ui, sans-serif', fontWeight: '700' } });
+      pool.set(id, node);
+      items.addChild(node);
+    }
+    const node = pool.get(id);
+    node.visible = true;
+    node.text = value;
+    node.anchor.set(anchor, .5);
+    node.style.fontSize = size;
+    node.style.fill = color;
+    node.position.set(x, y);
+    node.scale.set(1);
+    if (node.width > limit) node.scale.set(limit / node.width);
+  }
+
+  function target(key, aria, x, y, w, h, action) {
+    const id = 'button:' + key;
+    if (!pool.has(id)) {
+      const node = new Container();
+      node.accessibleType = 'button';
+      node.accessiblePointerEvents = 'none';
+      node.on('pointertap', event => { if (!event.button && node.eventMode === 'static') node.activate(); });
+      node.on('pointerover', () => { if (!showFocus) { focused = key; draw(); } });
+      node.on('pointerout', () => { if (!showFocus) { focused = null; draw(); } });
+      node.on('mouseover', () => { showFocus = true; focused = key; draw(); });
+      node.on('mouseout', () => { showFocus = false; focused = null; draw(); });
+      pool.set(id, node);
+      items.addChild(node);
+    }
+    const node = pool.get(id);
+    node.visible = true;
+    node.accessible = Boolean(action);
+    node.eventMode = action ? 'static' : 'none';
+    node.cursor = action ? 'pointer' : 'default';
+    node.hitArea = new Rectangle(0, 0, w, h);
+    node.position.set(x, y);
+    node.accessibleHint = aria;
+    node.activate = action;
+  }
+
+  function button(key, text, x, y, w, h, action, active = false, aria = text) {
+    plate(face, x, y, w, h, active ? winnerCells : action ? buttonFace : 0x263957,
+      action && (active || focused === key) ? cyan : 0x63809e, 6);
+    if (action) face.moveTo(x + 7, y + 3).lineTo(x + w - 7, y + 3).stroke({ color: ice, alpha: .24 });
+    caption(key, text, x + w / 2, y + h / 2, Math.min(16, h * .42), active ? ink : action ? ice : muted, w - 8);
+    target(key, aria, x, y, w, h, action);
+  }
+
+  function drawClock() {
+    if (!timerBounds) return;
+    const { x, y, w, h } = timerBounds;
+    const { snapshot, now } = model;
+    const remaining = snapshot ? Math.max(0, snapshot.closesAt - now()) : 0;
+    const span = snapshot ? snapshot.closesAt - snapshot.openedAt : 100000;
+    const value = Math.min(1, remaining / span);
+    clockPaint.clear();
+    plate(clockPaint, x, y, w, h, 0x070f22, 0x546d8a, 5);
+    if (value > .01) clockPaint.roundRect(x + 2, y + 2, (w - 4) * value, h - 4, 3).fill(0x00766e);
+    caption('clock', `CIERRE · ${Math.ceil(remaining / 1000)} s`,
+      x + w / 2, y + h / 2, Math.min(15, h * .56), ice, w - 6);
   }
 
   function draw() {
     if (!model) return;
-    const { width, height } = app.screen;
-    const portrait = width <= 600 && width < height;
-    const compact = height < 480 || portrait;
-    const margin = width < 380 ? 8 : compact ? 12 : 24;
-    const w = Math.min(width - margin * 2, 1060);
-    const x = (width - w) / 2;
-    const headerH = compact ? 50 : 66;
-    const baseTop = margin + headerH + (compact ? 8 : 16);
-    const { phase, names, selected, player, bet, amount, titleText, detailText, result, soundOn,
-      canStart, canLess, canMore, playing, canResume } = model;
-    const selecting = phase === 'ready' || phase === 'retry';
-    const isResult = phase === 'result';
-    const withTicket = selecting && (selected || phase === 'retry') && player;
-    const isMedia = phase === 'playing' || isResult;
-    const availableHeight = height - baseTop - margin;
-    const h = selecting && !portrait ? Math.min(availableHeight, withTicket ? 416 : 344) : availableHeight;
-    const top = baseTop + (availableHeight - h) * .56;
-    fit(background, 0, 0, width, height, true);
-    backdrop.clear().rect(0, 0, width, height).fill({ color: 0x071e15, alpha: selecting ? .26 : .46 });
-    frames.clear();
-    plaque(frames, x, margin, w, headerH, 0x0b241b, bronze, 10);
-    caption(title, 'Recta Final', width / 2, margin + headerH / 2, width < 420 ? 23 : compact ? 31 : 43, cream, w - 168);
-    const left = width < 420 ? 54 : 75;
-    const right = width < 420 ? 72 : 117;
-    lobby.place('Lobby', x + 7, margin + (headerH - 44) / 2, left, 44, { hint: 'Volver al lobby' });
-    sound.place(soundOn ? 'Con sonido' : 'Sin sonido', x + w - right - 7, margin + (headerH - 44) / 2, right, 44, {
-      hint: 'Cambiar sonido',
-    });
-
-    const inner = compact ? 10 : 20;
-    const ticketH = portrait ? 103 : 64;
-    const mediaFooter = isResult ? 137 : (compact ? 54 : 68);
-    plaque(frames, x, top, w, h, { color: 0x0b241b, alpha: selecting ? 0.91 : 1 }, bronze, 12);
-    artwork.visible = isMedia && artwork.texture !== Texture.EMPTY;
-    if (isMedia) {
-      const videoH = h - mediaFooter - inner;
-      plaque(frames, x + inner, top + inner, w - inner * 2, videoH, 0x061410, null, 7);
-      if (artwork.visible) fit(artwork, x + inner, top + inner, w - inner * 2, videoH);
-      progressBounds = playing ? { x: x + inner, y: top + inner + videoH - 3, w: w - inner * 2 } : null;
-      resume.place('Reproducir carrera', width / 2 - 95, top + inner + videoH / 2 - 22, 190, 44, { visible: canResume, primary: true });
-    } else {
-      progressBounds = null;
-      resume.place('', 0, 0, 0, 0, { visible: false });
+    for (const node of pool.values()) {
+      node.visible = false;
+      node.accessible = false;
+      node.eventMode = 'none';
     }
-    drawProgress();
+    const { width: W, height: H } = app.screen;
+    const narrow = W < 650;
+    const compact = H < 490;
+    const pad = narrow || compact ? 7 : 16;
+    const w = Math.min(W - pad * 2, 1520);
+    const x = (W - w) / 2;
+    const header = compact || narrow ? 67 : 88;
+    const stackedDeck = W < 500;
+    const footer = stackedDeck ? 103 : compact || narrow ? 70 : 90;
+    const bottom = H - pad;
+    const top = pad + header + 5;
+    const midH = bottom - footer - top - (narrow ? 18 : 5);
+    const { snapshot, ready, status, chip, quotes, page, result, ticketTotal, shownBalance, actions, horseNames } = model;
 
-    const headH = compact ? 58 : 86;
-    const cols = portrait ? 2 : 4;
-    const rows = 8 / cols;
-    const spacing = compact ? 7 : 12;
-    const available = h - headH - inner - (withTicket ? ticketH + spacing : 0);
-    const cellW = (w - 2 * inner - (cols - 1) * spacing) / cols;
-    const cellH = Math.max(44, Math.min((available - (rows - 1) * spacing) / rows, compact ? 85 : 106));
-    const gridH = rows * cellH + (rows - 1) * spacing;
-    const gridTop = top + headH + Math.max(0, (available - gridH) / 2);
-    for (const [index, horse] of horses.entries()) {
-      horse.place(names[index], x + inner + (index % cols) * (cellW + spacing),
-        gridTop + Math.floor(index / cols) * (cellH + spacing), cellW, cellH, {
-          visible: selecting, enabled: player && phase === 'ready',
-          selected: selected === index + 1,
-          hint: `Caballo ${index + 1}, ${names[index]}`,
-        });
+    chrome.clear().rect(0, 0, W, H).fill(sky);
+    plate(chrome, x, pad, w, H - pad * 2, alloy, 0xccdef4, 14);
+    plate(chrome, x + 4, pad + 4, w - 8, H - pad * 2 - 8, night, 0x0a1328, 11);
+    chrome.moveTo(x + 17, pad + 4).lineTo(x + w - 17, pad + 4).stroke({ color: ice, alpha: .55 });
+    face.clear();
+    const headerY = pad + 23;
+    const serviceH = compact || narrow ? 27 : 33;
+    const serviceW = narrow ? 49 : 76;
+    caption('title', 'RECTA FINAL', x + 13, headerY, narrow ? 21 : Math.min(38, w * .042), ice, w - serviceW * 3 - 42, 0);
+    button('lobby', 'Salir', x + w - serviceW - 9, headerY - serviceH / 2, serviceW, serviceH, actions.lobby);
+    button('sound', model.sound ? 'Audio sí' : 'Audio no', x + w - (serviceW + 4) * 2 - 5,
+      headerY - serviceH / 2, serviceW, serviceH, actions.sound, false, 'Cambiar sonido');
+    button('help', 'Reglas', x + w - (serviceW + 4) * 3 - 5,
+      headerY - serviceH / 2, serviceW, serviceH, actions.help);
+    const barY = pad + (compact || narrow ? 40 : 51);
+    const barH = header - (barY - pad) - 4;
+    const section = Math.min(150, (w - 28) / 3);
+    timerBounds = { x: x + section + 13, y: barY, w: w - section * 2 - 26, h: barH };
+    button('board', snapshot ? `RONDA ${roundLabel(snapshot.program)}` : 'TABLERO',
+      x + 9, barY, section, barH, actions.board, page === 'board', 'Ver tablero');
+    button('video', page === 'video' ? 'Ocultar video' : 'Ver video', x + w - section - 9, barY, section, barH,
+      actions.video, page === 'video', 'Alternar video');
+    drawClock();
+
+    const side = narrow ? 0 : Math.min(174, w * .16);
+    const boardX = x + 9;
+    const boardW = w - 18 - (side ? side + 7 : 0);
+    const boardH = midH;
+    plate(chrome, boardX, top, boardW, boardH, 0x0c1b35, 0x7e9ab8, 9);
+    media.visible = page === 'video' && media.texture !== Texture.EMPTY;
+    if (media.visible) {
+      media.position.set(boardX + boardW / 2, top + boardH / 2);
+      media.scale.set(Math.min((boardW - 12) / media.texture.width, (boardH - 10) / media.texture.height));
+    }
+    if (side) {
+      const railX = boardX + boardW + 7;
+      plate(chrome, railX, top, side, boardH, 0x13294d, 0x7e9ab8, 8);
+      caption('rail', 'Llegadas', railX + side / 2, top + 18, 15);
+      const step = Math.min(61, (boardH - 70) / 5);
+      for (const [i, race] of (snapshot?.recent ?? []).entries()) {
+        button(`recent${i}`, `${roundLabel(race.program)}  ·  ${race.winner} → ${race.place}`, railX + 6,
+          top + 34 + i * step, side - 12, step - 3, () => actions.recent(race));
+      }
+      button('history', 'Historial', railX + 6, top + boardH - 33, side - 12, 27, actions.history);
     }
 
-    const headingY = selecting ? top + (compact ? 20 : 30) : isMedia ? top + h - mediaFooter + 16 : top + h / 2 - 13;
-    caption(heading, selecting && phase === 'ready' ? 'Elige tu caballo' : titleText,
-      width / 2, headingY, compact ? 23 : 34, isResult && result?.win ? gold : cream, w - 24);
-    const subtitle = selecting && phase === 'ready'
-      ? (withTicket || !detailText ? (player ? `Saldo  ${amount} créditos` : titleText) : detailText)
-      : phase === 'retry' ? '' : detailText;
-    caption(detail, subtitle, width / 2, headingY + (compact ? 21 : 29), compact ? 12 : 15, muted, w - 24);
-    caption(balance, isResult ? `Saldo  ${amount}` : '', x + inner + Math.min(66, (w - 2 * inner - 174) / 2),
-      top + h - 30, 13, muted, w - 2 * inner - 183);
-    caption(podium, isResult ? `1.º  #${result.winner}    ·    2.º  #${result.place}    ·    3.º  #${result.show}` : '',
-      width / 2, top + h - 66, 15, gold, w - 24);
+    if (page === 'board' || page === 'results') {
+      const gx = boardX + 5;
+      const gy = top + 4;
+      const dx = (boardW - 10) / 9;
+      const dy = (boardH - 8) / 9;
+      plate(face, gx, gy, dx - 2, dy - 2, 0x233d65, 0x779ec0);
+      caption('axis', '1.º ↓  2.º →', gx + dx / 2, gy + dy / 2, Math.min(14, dy * .42), ice, dx - 5);
+      for (let i = 1; i <= 8; i++) {
+        for (const [name, col, row] of [['column', i, 0], ['row', 0, i]]) {
+          const tx = gx + col * dx;
+          const ty = gy + row * dy;
+          plate(face, tx, ty, dx - 2, dy - 2, lane[i - 1], 0xb6cae0);
+          face.moveTo(tx + 4, ty + 3).lineTo(tx + dx - 6, ty + 3).stroke({ color: ice, alpha: .38 });
+          const showNames = name === 'column' && dy > 42 && dx > 55;
+          caption(name + i, String(i), tx + dx / 2 - 1, ty + dy * (showNames ? .38 : .5), Math.min(31, dy * .65, dx * .61));
+          if (showNames) caption('name' + i, horseNames[i - 1], tx + dx / 2, ty + dy * .78, 11, ice, dx - 6);
+        }
+      }
+      for (let first = 1; first <= 8; first++) {
+        for (let second = 1; second <= 8; second++) {
+          const key = `${first}:${second}`;
+          const diagonal = first === second;
+          const won = result?.winner === first && (diagonal || result.place === second);
+          const tx = gx + second * dx;
+          const ty = gy + first * dy;
+          const total = model.marked.get(key);
+          const action = ready ? () => actions.add(first, second) : null;
+          plate(face, tx, ty, dx - 2, dy - 2, won ? hitCells : diagonal ? winnerCells : cells,
+            focused === key || total ? 0x137a81 : 0x7393b1, dx < 43 ? 4 : 7);
+          if (total) {
+            if (dx >= 54) drawChip(face, tx + 11, ty + dy / 2, Math.min(10, dy * .32), 0x2d4484);
+            else face.circle(tx + 4, ty + 5, 2.5).fill(0x334282);
+          }
+          const value = quotes.get(key);
+          const sub = total && dy > 35;
+          caption(key, value ? amount(value) : '—', tx + dx / 2 + (total && dx >= 54 ? 6 : 0),
+            ty + dy * (sub ? .37 : .5), Math.min(25, dy * .53, dx * .4), ink, dx - (total && dx >= 54 ? 23 : 6));
+          if (sub) caption('stake:' + key, amount(total), tx + dx / 2, ty + dy * .78, 10, ink, dx - 7);
+          const aria = diagonal ? `Ganador ${first}, ${horseNames[first - 1]}` : `Exacta ${first} a ${second}`;
+          target(key, aria, tx, ty, dx - 2, dy - 2, action);
+        }
+      }
+    } else if (['history', 'receipt', 'arrivals'].includes(page)) {
+      caption('history-title', page === 'receipt' ? `Ronda ${roundLabel(model.receipt.program)}`
+        : page === 'arrivals' ? 'Últimas llegadas' : 'Historial de sesión',
+        boardX + boardW / 2, top + 20, 19);
+      const rows = page === 'receipt' ? model.receiptRows : page === 'arrivals' ? model.recentRows : model.historyRows;
+      const step = Math.min(51, (boardH - 78) / 5);
+      for (const [i, row] of rows.entries()) {
+        if (row.action) button('row:' + i, row.text, boardX + 9, top + 35 + i * step, boardW - 18, step - 3, row.action);
+        else caption('row:' + i, row.text, boardX + boardW / 2, top + 35 + (i + .5) * step, Math.min(16, step * .6), ice, boardW - 20);
+      }
+      if (!rows.length) caption('empty', 'Aún no hay apuestas liquidadas.', boardX + boardW / 2, top + boardH / 2, 16, muted, boardW - 22);
+      button('history-prev', 'Anterior', boardX + 8, top + boardH - 34, 78, 27, page === 'arrivals' ? null : model.prev);
+      button('history-next', 'Siguiente', boardX + boardW - 86, top + boardH - 34, 78, 27, page === 'arrivals' ? null : model.next);
+      button('history-switch', page === 'history' ? 'Llegadas' : 'Mis fichas', boardX + boardW / 2 - 36,
+        top + boardH - 34, 72, 27, page === 'history' ? actions.arrivals : actions.history);
+    } else if (page === 'help') {
+      const lines = [
+        'Elige el valor de la ficha y toca una cuota.',
+        'Diagonal turquesa · apuesta al ganador.',
+        'Exacta · primero en la fila y segundo en la columna.',
+        'Puedes retirar fichas hasta el cierre de la ronda.',
+        'En una ronda de bono, los pagos acertados se duplican o triplican.',
+      ];
+      caption('help-title', 'Cómo apostar', boardX + boardW / 2, top + 27, 24, cyan, boardW - 16);
+      for (const [i, line] of lines.entries()) caption('help:' + i, line, boardX + boardW / 2,
+        top + 54 + i * Math.min(38, (boardH - 61) / 5), narrow ? 13 : 17, ice, boardW - 20);
+    } else if (!media.visible || model.resume) {
+      caption('video-status', status, boardX + boardW / 2, top + boardH * .4, 18, ice, boardW - 22);
+      if (model.resume) button('resume', 'Reproducir', boardX + boardW / 2 - 64, top + boardH * .52, 128, 40, actions.resume, true);
+    }
 
-    const ticketY = top + h - inner - ticketH;
-    if (withTicket) plaque(frames, x + inner, ticketY, w - inner * 2, ticketH, 0x081d16, 0x57705b, 8);
-    const ticketLeft = x + inner + 7;
-    const controlsY = ticketY + (portrait ? 52 : 10);
-    const startW = portrait ? w - 2 * inner - 138 : Math.min(216, w * .31);
-    const changing = Boolean(withTicket) && phase !== 'retry';
-    less.place('−', ticketLeft, controlsY, 44, 44, { visible: changing, enabled: canLess, hint: 'Reducir apuesta' });
-    more.place('+', ticketLeft + 75, controlsY, 44, 44, { visible: changing, enabled: canMore, hint: 'Aumentar apuesta' });
-    caption(stake, changing ? bet : '', ticketLeft + 59, controlsY + 22, 13, gold, 31);
-    const offerX = portrait ? width / 2 : (ticketLeft + 119 + x + w - inner - startW) / 2;
-    caption(payout, withTicket ? detailText : '', offerX, ticketY + (portrait ? 25 : 32),
-      compact ? 12 : 15, muted, portrait ? w - 2 * inner - 10 : w - startW - 2 * inner - 142);
-    const startX = x + w - inner - startW - 6;
-    const resultY = top + h - 52;
-    start.place(isResult ? 'Elegir otro caballo' : phase === 'retry' ? 'Reintentar' : 'Iniciar carrera',
-      isResult ? x + w - inner - 172 : startX, isResult ? resultY : controlsY, isResult ? 172 : startW, 44,
-      { visible: Boolean(withTicket) || isResult, enabled: canStart || isResult, primary: true });
+    const deckY = bottom - footer;
+    const meterWidth = narrow ? w / 3 - 6 : Math.min(145, w * .14);
+    const meterH = narrow || compact ? 24 : 31;
+    const meterY = deckY;
+    const meters = [
+      ['stake', `APUESTA  ${amount(ticketTotal)}`],
+      ['win', result ? `PREMIO  ${amount(result.win)}${result.multiplier > 1 ? `  ×${result.multiplier}` : ''}` : 'PREMIO  —'],
+      ['credit', `SALDO  ${snapshot ? amount(shownBalance) : '—'}`],
+    ];
+    let offset = x + 9;
+    for (const [key, title] of meters) {
+      plate(face, offset, meterY, meterWidth - 3, meterH, 0x0b1933, key === 'credit' ? 0x2ab6a9 : 0x5a7399, 4);
+      caption(key, title, offset + (meterWidth - 3) / 2, meterY + meterH / 2,
+        narrow ? 11 : 15, key === 'credit' ? cyan : result?.win && key === 'win' ? gold : ice, meterWidth - 9);
+      offset += meterWidth;
+    }
+    if (!narrow) caption('status', status, offset + (x + w - 12 - offset) / 2, meterY + meterH / 2, 14,
+      result?.multiplier > 1 ? gold : muted, x + w - 18 - offset);
+    else caption('status', status, x + w / 2, deckY - 9, 11, result?.multiplier > 1 ? gold : muted, w - 19);
+
+    const chipX = x + 9;
+    const chipY = deckY + meterH + 3;
+    const chipH = (stackedDeck ? footer - 33 : footer) - meterH - 8;
+    const denominations = snapshot?.chips ?? [];
+    const railW = (w - 18) * (stackedDeck ? 1 : narrow ? .62 : .61);
+    const step = Math.min(74, railW / Math.max(1, denominations.length));
+    const radius = Math.min(step / 2 - 2, chipH / 2 - 2, 23);
+    for (const [i, value] of denominations.entries()) {
+      const cx = chipX + step * (i + .5);
+      const cy = chipY + chipH / 2;
+      drawChip(face, cx, cy, radius, chipColors[i % chipColors.length], chip === value);
+      caption('chip' + value, amount(value), cx, cy, Math.min(16, radius * .82), ice, radius * 1.42);
+      target('chip' + value, `Ficha ${amount(value)}`, cx - step / 2, chipY, step, chipH,
+        page === 'board' && snapshot ? () => actions.chip(value) : null);
+    }
+    const commandX = stackedDeck ? chipX : chipX + railW + 3;
+    const commandY = stackedDeck ? chipY + chipH + 3 : chipY;
+    const commandH = stackedDeck ? 30 : chipH;
+    const commandW = (x + w - 9 - commandX) / (narrow ? 3 : 2);
+    button('undo', narrow ? 'Quitar' : 'Quitar última', commandX, commandY, commandW - 3, commandH, actions.undo);
+    button('clear', narrow ? 'Borrar' : 'Borrar todo', commandX + commandW, commandY, commandW - 3, commandH, actions.clear);
+    if (narrow) button('history', 'Hist.', commandX + commandW * 2, commandY, commandW - 3, commandH, actions.history, false, 'Historial');
     app.render();
   }
 
   return {
     update(next) { model = next; draw(); },
     resize: draw,
-    setMedia(texture) { artwork.texture = texture ?? Texture.EMPTY; draw(); },
-    setProgress(value) { progress = value; drawProgress(); },
+    tick() { if (model) { drawClock(); app.render(); } },
+    media(texture) { media.texture = texture ?? Texture.EMPTY; draw(); },
   };
 }

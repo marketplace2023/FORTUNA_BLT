@@ -42,7 +42,7 @@ const isOpen = (play) => play?.status === 'waiting' || play?.status === 'active'
 const reference = (seq) => `R-${seq}`;
 const activation = (p) => p.activation ?? p.seq;
 
-export function setupTerminals({ store, accounting, catalog, route, fail, sessionCookies, requireAdmin, loginLimit, ip }) {
+export function setupTerminals({ store, accounting, catalog, route, fail, sessionCookies, requireAdmin, loginLimit, ip, beforeCashout }) {
   migrateTerminalNames(store);
   const gameIds = new Set(catalog.map((game) => game.id));
   // La vinculación sobrevive al reinicio, pero el jugador vuelve a introducir su PIN o ticket.
@@ -208,6 +208,7 @@ export function setupTerminals({ store, accounting, catalog, route, fail, sessio
     if (!d.accessId || d.accessId !== body.sessionId) fail(409, 'La sesión de juego cambió');
     const p = grant(d);
     if (p) {
+      beforeCashout?.(p.playerId);
       const amount = store.balance(p.playerId);
       const e = store.append({
         type: 'play_cashout', ...eventsFor(p), by: d.terminalId, amount,
@@ -340,7 +341,10 @@ export function setupTerminals({ store, accounting, catalog, route, fail, sessio
     const a = requireAdmin(req);
     const p = ownedPlay(a, id);
     if (body.activation !== activation(p)) fail(409, 'La sesión cambió. Actualiza el panel de terminales.');
-    if (isOpen(p)) store.append({ type: 'play_cashout', ...eventsFor(p), by: a.username, amount: store.balance(p.playerId) });
+    if (isOpen(p)) {
+      beforeCashout?.(p.playerId);
+      store.append({ type: 'play_cashout', ...eventsFor(p), by: a.username, amount: store.balance(p.playerId) });
+    }
     return playView(p);
   });
 

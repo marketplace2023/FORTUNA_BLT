@@ -197,6 +197,13 @@ export function publicInfo(game, settings) {
 
 /** Liquida una ronda o reproduce un asiento registrado, en unidades del libro. */
 export function settleRound(game, rng, bet, input) {
+  if (game.def.recordedRace?.bonus) {
+    if (!input?.tickets?.length || input.tickets.reduce((total, ticket) => total + ticket.units, 0) !== bet) {
+      throw new Error('Total de fichas incoherente');
+    }
+    const result = game.play(rng, input);
+    return { result, win: result.paid };
+  }
   if (game.def.engine === 'roulette') {
     const stakes = input;
     if (!stakes?.length || stakes.reduce((total, s) => total + s.units, 0) !== bet) throw new Error('Apuesta de ruleta incoherente');

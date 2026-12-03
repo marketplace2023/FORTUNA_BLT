@@ -88,7 +88,9 @@ Pruebas: `node tools/test-racing.mjs` (requiere Playwright y Microsoft Edge; ins
 
 ## Recta Final
 
-`/play/recta-final` ofrece 93 carreras grabadas. Elige uno de ocho caballos y confirma la apuesta. El servidor sortea la carrera de forma uniforme y paga si el número elegido llega primero. La foto de llegada y el podio aparecen al terminar el video. La cuota bruta incluye la apuesta y se calcula por número de caballo según su frecuencia de victorias, con un retorno objetivo del 96% y redondeo a la baja de la cuota.
+`/play/recta-final` ofrece rondas compartidas con cierres cada 100 segundos. Puedes colocar o retirar fichas para la próxima ronda mientras se reproduce la anterior. La diagonal del tablero paga al ganador. Fuera de la diagonal, la fila indica el primero y la columna el segundo en orden exacto. El servidor reserva el total del boleto y lo liquida al cierre, incluso si el jugador recarga o cierra la página. La carrera se elige de forma uniforme entre 93 grabaciones. El gabinete permite ocultar el video, consultar las llegadas y revisar las fichas de rondas previas.
+
+La cuota bruta incluye la ficha y usa la frecuencia de cada resultado. Los bonos duplican el pago bruto en el 4% de las rondas y lo triplican en el 1%. La cuota base incorpora ambas probabilidades para mantener un retorno teórico de hasta el 96%.
 
 Los MP4 se guardan en `public/video/recta-final/` y se copian a `dist/video/recta-final/` durante la compilación. En una instalación nueva, copia esa carpeta o genera los MP4 desde la carpeta original con FFmpeg antes de compilar:
 

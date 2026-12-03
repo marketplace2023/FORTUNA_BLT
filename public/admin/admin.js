@@ -313,8 +313,14 @@ function framesOf(res, game) {
   if (res.engine === 'race' && res.raceId) {
     return el('div', { class: 'note' },
       el('strong', {}, `Carrera grabada ${res.raceId}`),
-      el('p', {}, `Caballo elegido: ${res.selected} · ${res.win ? `Pago ×${res.win}` : 'Sin premio'}`),
+      res.tickets
+        ? el('p', {}, `${res.tickets.length} fichas${res.multiplier > 1 ? ` · Bono ×${res.multiplier}` : ''}`)
+        : el('p', {}, `Caballo elegido: ${res.selected} · ${res.win ? `Pago ×${res.win}` : 'Sin premio'}`),
       table(['Ganador', 'Segundo', 'Tercero'], [{ cells: [res.winner, res.place, res.show] }]),
+      res.tickets?.length ? table(['Selección', 'Ficha', 'Cuota', 'Pago'], res.tickets.map(t => ({
+        cells: [t.first === t.second ? `Ganador ${t.first}` : `Exacta ${t.first} → ${t.second}`,
+          money(t.units / 10000), `×${t.payout}`, money(t.paid / 10000)],
+      }))) : null,
     );
   }
   if (res.engine === 'race') {
