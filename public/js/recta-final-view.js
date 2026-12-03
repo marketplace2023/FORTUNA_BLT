@@ -10,13 +10,11 @@ const chipColors = [0x2366a9, 0x7536a7, 0xc04255, 0x1a8472, 0xab561f, 0x465970, 
 const gradient = (...colors) => new FillGradient({
   end: { x: 0, y: 1 }, colorStops: colors.map((color, i) => ({ color, offset: i / (colors.length - 1) })),
 });
-const alloy = gradient(0xd8e9fc, 0x516581, 0x2e405e);
 const night = gradient(0x1c3965, 0x142647, 0x0b162d);
 const cells = gradient(0xd7f2fb, 0x9cbcd8);
 const winnerCells = gradient(0xb0f9fd, 0x62b5c7);
 const hitCells = gradient(0xffeca2, 0xe19d36);
 const buttonFace = gradient(0x3b5c8c, 0x142a4e);
-const sky = gradient(0x182f58, 0x080f24);
 
 function plate(g, x, y, w, h, fill, stroke, radius = 7) {
   g.roundRect(x, y, w, h, radius).fill(fill);
@@ -140,10 +138,7 @@ export function createRaceCabinet(app) {
     const midH = bottom - footer - top - (narrow ? 18 : 5);
     const { snapshot, ready, status, chip, quotes, page, result, ticketTotal, shownBalance, actions, horseNames } = model;
 
-    chrome.clear().rect(0, 0, W, H).fill(sky);
-    plate(chrome, x, pad, w, H - pad * 2, alloy, 0xccdef4, 14);
-    plate(chrome, x + 4, pad + 4, w - 8, H - pad * 2 - 8, night, 0x0a1328, 11);
-    chrome.moveTo(x + 17, pad + 4).lineTo(x + w - 17, pad + 4).stroke({ color: ice, alpha: .55 });
+    chrome.clear().rect(0, 0, W, H).fill(night);
     face.clear();
     const headerY = pad + 23;
     const serviceH = compact || narrow ? 27 : 33;
@@ -189,32 +184,58 @@ export function createRaceCabinet(app) {
     if (page === 'board' || page === 'results') {
       const gx = boardX + 5;
       const gy = top + 4;
-      const dx = (boardW - 10) / 9;
-      const dy = (boardH - 8) / 9;
-      plate(face, gx, gy, dx - 2, dy - 2, 0x233d65, 0x779ec0);
-      caption('axis', '1.º ↓  2.º →', gx + dx / 2, gy + dy / 2, Math.min(14, dy * .42), ice, dx - 5);
+      const gridW = boardW - 10;
+      const rowW = Math.max(narrow ? 58 : 86, gridW / 9);
+      const dx = (gridW - rowW) / 8;
+      const axisH = compact ? 18 : 24;
+      const orderH = compact ? 24 : 31;
+      const dy = (boardH - 8 - axisH - orderH) / 9;
+      const columnX = gx + rowW;
+      const headerY = gy + axisH;
+      const orderY = headerY + 9 * dy;
+      const [hoverFirst, hoverSecond] = focused?.split(':').map(Number) ?? [];
+      const firstHorse = result?.winner ?? (hoverFirst || model.lastTicket?.first);
+      const secondHorse = result?.place ?? (hoverSecond || model.lastTicket?.second);
+      const winnerOnly = firstHorse === secondHorse;
+
+      plate(face, gx, gy, rowW - 2, axisH + dy - 2, 0x233d65, 0x779ec0, 5);
+      caption('first-axis', '1.º LUGAR', gx + (rowW - 2) / 2, gy + (axisH + dy - 2) / 2,
+        narrow ? 11 : 15, ice, rowW - 8);
+      plate(face, columnX, gy, dx * 8 - 2, axisH - 2, 0x233d65, 0x779ec0, 5);
+      caption('second-axis', '2.º LUGAR', columnX + dx * 4 - 1, gy + (axisH - 2) / 2,
+        narrow || compact ? 11 : 13, ice, dx * 8 - 8);
+
       for (let i = 1; i <= 8; i++) {
-        for (const [name, col, row] of [['column', i, 0], ['row', 0, i]]) {
-          const tx = gx + col * dx;
-          const ty = gy + row * dy;
-          plate(face, tx, ty, dx - 2, dy - 2, lane[i - 1], 0xb6cae0);
-          face.moveTo(tx + 4, ty + 3).lineTo(tx + dx - 6, ty + 3).stroke({ color: ice, alpha: .38 });
-          const showNames = name === 'column' && dy > 42 && dx > 55;
-          caption(name + i, String(i), tx + dx / 2 - 1, ty + dy * (showNames ? .38 : .5), Math.min(31, dy * .65, dx * .61));
-          if (showNames) caption('name' + i, horseNames[i - 1], tx + dx / 2, ty + dy * .78, 11, ice, dx - 6);
+        for (const [axis, tx, ty, width, active] of [
+          ['row', gx, headerY + i * dy, rowW, firstHorse === i],
+          ['column', columnX + (i - 1) * dx, headerY, dx, !winnerOnly && secondHorse === i],
+        ]) {
+          const radius = width < 43 ? 4 : 7;
+          plate(face, tx, ty, width - 2, dy - 2, lane[i - 1], 0xb6cae0, radius);
+          if (active) face.roundRect(tx + 1, ty + 1, width - 4, dy - 4, radius)
+            .stroke({ color: cyan, width: 2 });
+          const center = tx + (width - 2) / 2;
+          caption(axis + i, String(i), center, ty + (dy - 2) * .34, Math.min(29, dy * .55, width * .55));
+          caption(axis + '-name' + i, horseNames[i - 1], center, ty + (dy - 2) * .76,
+            Math.min(13, dy * .36), ice, width - 5);
         }
       }
+
       for (let first = 1; first <= 8; first++) {
         for (let second = 1; second <= 8; second++) {
           const key = `${first}:${second}`;
           const diagonal = first === second;
           const won = result?.winner === first && (diagonal || result.place === second);
-          const tx = gx + second * dx;
-          const ty = gy + first * dy;
+          const tx = columnX + (second - 1) * dx;
+          const ty = headerY + first * dy;
           const total = model.marked.get(key);
           const action = ready ? () => actions.add(first, second) : null;
+          const active = firstHorse === first && secondHorse === second;
+          const radius = dx < 43 ? 4 : 7;
           plate(face, tx, ty, dx - 2, dy - 2, won ? hitCells : diagonal ? winnerCells : cells,
-            focused === key || total ? 0x137a81 : 0x7393b1, dx < 43 ? 4 : 7);
+            total ? 0x137a81 : 0x7393b1, radius);
+          if (active) face.roundRect(tx + 1, ty + 1, dx - 4, dy - 4, radius)
+            .stroke({ color: 0x09675f, width: 2 });
           if (total) {
             if (dx >= 54) drawChip(face, tx + 11, ty + dy / 2, Math.min(10, dy * .32), 0x2d4484);
             else face.circle(tx + 4, ty + 5, 2.5).fill(0x334282);
@@ -224,9 +245,25 @@ export function createRaceCabinet(app) {
           caption(key, value ? amount(value) : '—', tx + dx / 2 + (total && dx >= 54 ? 6 : 0),
             ty + dy * (sub ? .37 : .5), Math.min(25, dy * .53, dx * .4), ink, dx - (total && dx >= 54 ? 23 : 6));
           if (sub) caption('stake:' + key, amount(total), tx + dx / 2, ty + dy * .78, 10, ink, dx - 7);
-          const aria = diagonal ? `Ganador ${first}, ${horseNames[first - 1]}` : `Exacta ${first} a ${second}`;
+          const aria = diagonal ? `Ganador ${first}, ${horseNames[first - 1]}`
+            : `Exacta: primero ${first}, ${horseNames[first - 1]}; segundo ${second}, ${horseNames[second - 1]}`;
           target(key, aria, tx, ty, dx - 2, dy - 2, action);
         }
+      }
+
+      const orderFont = narrow || compact ? 12 : 15;
+      if (firstHorse && !winnerOnly) {
+        const half = gridW / 2;
+        for (const [place, horse, tx] of [[1, firstHorse, gx], [2, secondHorse, gx + half]]) {
+          plate(face, tx, orderY, half - 2, orderH - 2, lane[horse - 1], 0xb6cae0, 5);
+          caption('order:' + place, `${place}.º  ·  ${horse} ${horseNames[horse - 1]}`,
+            tx + (half - 2) / 2, orderY + (orderH - 2) / 2, orderFont, ice, half - 10);
+        }
+      } else {
+        plate(face, gx, orderY, gridW - 2, orderH - 2, 0x233d65, 0x779ec0, 5);
+        const order = firstHorse ? `Ganador · ${firstHorse} ${horseNames[firstHorse - 1]} debe llegar 1.º`
+          : 'Diagonal turquesa · apuesta solo al ganador';
+        caption('order', order, gx + (gridW - 2) / 2, orderY + (orderH - 2) / 2, orderFont, ice, gridW - 10);
       }
     } else if (['history', 'receipt', 'arrivals'].includes(page)) {
       caption('history-title', page === 'receipt' ? `Ronda ${roundLabel(model.receipt.program)}`
@@ -246,8 +283,8 @@ export function createRaceCabinet(app) {
     } else if (page === 'help') {
       const lines = [
         'Elige el valor de la ficha y toca una cuota.',
-        'Diagonal turquesa · apuesta al ganador.',
-        'Exacta · primero en la fila y segundo en la columna.',
+        'Diagonal turquesa · basta con acertar qué caballo gana.',
+        'Exacta · el caballo de la izquierda llega 1.º y el de arriba llega 2.º.',
         'Puedes retirar fichas hasta el cierre de la ronda.',
         'En una ronda de bono, los pagos acertados se duplican o triplican.',
       ];

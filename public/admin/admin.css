@@ -158,6 +158,30 @@ input:is([type="checkbox"], [type="radio"]) { width: 16px; height: 16px; margin:
 .operations-help { margin: 0; font-size: 13px; }
 .operations-help:empty { display: none; }
 .operations-cell-label { display: none; }
+.cash-history-filters { padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.cash-denomination-list { display: grid; gap: 8px; }
+.cash-denomination { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.cash-denomination-list:not(:empty) { margin: 8px 0; }
+.cash-denomination input { width: 100%; }
+.operations-form details summary { cursor: pointer; font-weight: 600; }
+.cash-close-payments > .card-b { margin-top: 8px; }
+.operations-form h3 { margin: 0 0 4px; font-size: 14px; }
+.form .cash-policy-toggle { display: flex; align-items: center; gap: 8px; }
+.modal:has(.cash-close-payments) { width: min(720px, calc(100% - 32px)); }
+.modal:has(.cash-close-payments) .modal-b,
+.operations-form:has(.cash-close-payments) { grid-template-columns: minmax(0, 1fr); }
+.operations-form:has(.cash-close-payments) :is(input, textarea) { min-width: 0; width: 100%; }
+.cash-electronic .t :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
+
+@media print {
+  body:has(.cash-print-report) :is(.side, .side-backdrop, .bar, .toasts, .modal, .cash-movement-detail, .cash-print-report .btn) { display: none !important; }
+  body:has(.cash-print-report) :is(.app, .main) { display: block; }
+  body:has(.cash-print-report) .view { max-width: none; padding: 0; }
+  .cash-print-report :is(.card-h, tr) { break-inside: avoid; }
+  .cash-print-report .card-h { break-after: avoid; }
+  .cash-print-report .card-b.flush { overflow: visible; }
+  .cash-print-report .t th, .cash-print-report .t td { white-space: normal; }
+}
 
 @media (max-width: 640px), (pointer: coarse) {
   .operations-view .btn, .operations-form .btn { min-height: 44px; }
@@ -165,6 +189,13 @@ input:is([type="checkbox"], [type="radio"]) { width: 16px; height: 16px; margin:
 
 @media (max-width: 640px) {
   .operations-summary .t :is(th, td) { padding: 10px 8px; white-space: normal; }
+  .operations-summary .t { table-layout: fixed; }
+  .operations-summary .t th:first-child { width: 46%; }
+  .operations-summary .num { overflow-wrap: anywhere; }
+  .cash-electronic .t :is(th, td) { padding: 10px 8px; }
+  .cash-electronic .t :is(th, td):first-child { padding-left: 14px; width: 48%; }
+  .cash-electronic .t :is(th, td):last-child { padding-right: 14px; }
+  .cash-print-report .t :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
   .operations-summary .t :is(th, td):first-child { padding-left: 14px; }
   .operations-summary .t :is(th, td):last-child { padding-right: 14px; }
   .operations-stacked, .operations-stacked tbody { display: block; }

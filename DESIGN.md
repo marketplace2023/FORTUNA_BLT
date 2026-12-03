@@ -275,6 +275,10 @@ Los campos de texto, listas de selección y áreas de texto usan superficie blan
 
 Los enlaces laterales combinan iconos de trazo de 18px y texto, con altura mínima de 42px. El elemento actual lleva `aria-current="page"`, fondo verde suave y texto verde de peso 700. Los demás enlaces usan texto secundario y ganan contraste al pasar el puntero.
 
+### Arqueo de caja
+
+El arqueo alinea bolívares y dólares en columnas y presenta primero los conceptos que forman el efectivo esperado. Las recargas electrónicas se muestran en una tabla propia, agrupadas por medio, cuenta y moneda. En el cierre impreso se incluyen el arqueo, las recargas electrónicas, las denominaciones y los asientos disponibles. Las diferencias y las solicitudes de aprobación usan el estado ámbar.
+
 ### Etiquetas de estado
 
 Cada etiqueta lleva texto y un par de colores. El verde corresponde a estados positivos, el gris a neutros, el ámbar a advertencias y el rojo a problemas. Las tarjetas de terminal agregan un punto del mismo color que la etiqueta.

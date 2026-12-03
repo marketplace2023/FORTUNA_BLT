@@ -6,6 +6,19 @@ const currencies = ['VES', 'USD'];
 const zero = () => ({ VES: 0, USD: 0 });
 const amounts = (fn) => Object.fromEntries(currencies.map((currency) => [currency, fn(currency)]));
 const cleanText = (value) => typeof value === 'string' ? value.trim().normalize('NFC') : '';
+const cashDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' });
+const cashKinds = ['cashRecharges', 'manualIn', 'paidWithdrawals', 'manualOut'];
+const journalNames = { drawer: 'Caja', custody: 'Efectivo entregado', difference: 'Diferencias de caja' };
+const closingData = (entry) => ({
+  counted: entry.counted, difference: entry.difference, reason: entry.reason,
+  denominations: entry.denominations ?? {}, retained: entry.retained ?? null, delivered: entry.delivered ?? null,
+  deliveryReference: entry.deliveryReference ?? '', journal: entry.journal ?? [],
+});
+const csvCell = (value) => {
+  let text = String(value ?? '');
+  if (typeof value === 'string' && /^\s*[=+@-]/.test(text)) text = "'" + text;
+  return '"' + text.replaceAll('"', '""') + '"';
+};
 
 export class CashBook {
   drawers = new Map();
@@ -14,10 +27,14 @@ export class CashBook {
   openByUser = new Map();
   agencies = new Set();
   recharges = new Map();
+  policies = new Map();
+  lastClosed = new Map();
 
   apply(entry) {
     const { type, ts, by, seq, shiftId, agencyId } = entry;
-    if (type === 'cash_drawer') {
+    if (type === 'cash_policy') {
+      this.policies.set(agencyId, entry.tolerance);
+    } else if (type === 'cash_drawer') {
       this.drawers.set(entry.drawerId, { id: entry.drawerId, agencyId, name: entry.name });
       this.agencies.add(agencyId);
     } else if (type === 'cash_open') {
@@ -25,14 +42,23 @@ export class CashBook {
       const shift = {
         id: shiftId, drawerId, agencyId, openedBy: by, openedAt: ts, initial,
         movements: [], expected: { ...initial }, revision: seq,
-        inflows: zero(), outflows: zero(), recharges: new Map(), adjustments: new Map(),
+        inflows: zero(), outflows: zero(), recharges: new Map(), electronic: new Map(), adjustments: new Map(),
+        breakdown: Object.fromEntries(cashKinds.map((kind) => [kind, zero()])),
       };
       this.shifts.set(shiftId, shift);
       this.openByDrawer.set(drawerId, shift);
       this.openByUser.set(by, shift);
+    } else if (type === 'cash_close_request') {
+      this.shifts.get(shiftId).pending = { ...closingData(entry), by, ts, seq, tolerance: entry.tolerance };
+    } else if (type === 'cash_close_return') {
+      const shift = this.shifts.get(shiftId);
+      delete shift.pending;
+      shift.revision = seq;
     } else if (type === 'cash_close') {
       const shift = this.shifts.get(shiftId);
-      shift.closing = { by, ts, seq, counted: entry.counted, difference: entry.difference, reason: entry.reason };
+      shift.closing = { ...closingData(entry), by, ts, seq, ...(entry.approval && { approval: entry.approval }) };
+      delete shift.pending;
+      this.lastClosed.set(shift.drawerId, shift.closing);
       this.openByDrawer.delete(shift.drawerId);
       this.openByUser.delete(shift.openedBy);
     } else if (type === 'cash_adjust' || type === 'play_open' || type === 'play_paid') {
@@ -41,18 +67,28 @@ export class CashBook {
       const shift = this.shifts.get(shiftId);
       const { currency, amountCents, method, cash } = entry.cashMovement;
       const { reason, direction, terminalId, playerId } = entry;
-      shift.movements.push({ seq, type, ts, by, currency, amountCents, method, reason, direction, terminalId, playerId });
+      const { accountId, accountName, reference } = entry.payment ?? {};
+      shift.movements.push({ seq, type, ts, by, currency, amountCents, method, reason, direction, terminalId, playerId, accountName, reference });
       shift.revision = seq;
       const outgoing = type === 'play_paid' || direction === 'out';
       if (cash) {
         shift.expected[currency] += outgoing ? -amountCents : amountCents;
         (outgoing ? shift.outflows : shift.inflows)[currency] += amountCents;
+        const kind = type === 'play_open' ? 'cashRecharges' : type === 'play_paid' ? 'paidWithdrawals' : outgoing ? 'manualOut' : 'manualIn';
+        shift.breakdown[kind][currency] += amountCents;
       }
       if (type === 'play_open') {
         const key = `${currency}:${method}`;
         const total = shift.recharges.get(key) ?? { currency, method, amountCents: 0 };
         total.amountCents += amountCents;
         shift.recharges.set(key, total);
+        if (!cash) {
+          const accountKey = JSON.stringify([currency, method, accountId ?? accountName]);
+          const group = shift.electronic.get(accountKey) ?? { currency, method, accountName, amountCents: 0, count: 0 };
+          group.count++;
+          group.amountCents += amountCents;
+          shift.electronic.set(accountKey, group);
+        }
       } else if (type === 'cash_adjust') {
         shift.adjustments.set(entry.requestId, entry);
       }
@@ -60,10 +96,11 @@ export class CashBook {
   }
 
   view(shift) {
-    const { id, drawerId, openedBy, openedAt, initial, expected, revision, inflows, outflows, recharges, closing } = shift;
+    const { id, drawerId, openedBy, openedAt, initial, expected, revision, inflows, outflows, recharges, electronic, breakdown, pending, closing } = shift;
     return {
       id, drawerId, drawerName: this.drawers.get(drawerId).name, openedBy, openedAt,
-      initial, expected, revision, inflows, outflows, recharges: [...recharges.values()], closing,
+      initial, expected, revision, inflows, outflows, breakdown, recharges: [...recharges.values()],
+      electronic: [...electronic.values()], ...(pending && { pending }), ...(closing && { closing }),
     };
   }
 }
@@ -90,6 +127,28 @@ export function setupCash({ store, route, fail, requireAdmin, requirePanel }) {
     return value;
   };
   const denominations = (value) => amounts((currency) => cents(value?.[currency], currency));
+  const countBreakdown = (value, counted) => {
+    const result = {};
+    for (const currency of currencies) {
+      const rows = value?.[currency];
+      if (rows === undefined) continue;
+      if (!Array.isArray(rows) || !rows.length || rows.length > 30) fail(400, 'Introduce entre 1 y 30 denominaciones por moneda.');
+      const units = new Set();
+      let total = 0;
+      result[currency] = rows.map((item) => {
+        const unit = cents(item?.unit, currency);
+        const count = cents(item?.count, 'cantidad');
+        if (!unit || !count || units.has(unit) || unit * count > counted[currency]) {
+          fail(400, 'Revisa las cantidades y elimina denominaciones repetidas.');
+        }
+        units.add(unit);
+        total += unit * count;
+        return { unit, count };
+      });
+      if (total !== counted[currency]) fail(400, 'El desglose por denominación debe coincidir con el efectivo contado.');
+    }
+    return result;
+  };
   const outflow = (shift, currency, amount) => {
     if (amount > shift.expected[currency]) fail(409, `El efectivo esperado en ${currency} es insuficiente. Registra una entrada de efectivo antes de continuar.`);
   };
@@ -97,22 +156,79 @@ export function setupCash({ store, route, fail, requireAdmin, requirePanel }) {
     const shift = ownShift(admin);
     if (!shift) fail(409, 'Abre un turno en Caja antes de registrar esta operación.');
     if (id !== shift.id) fail(409, 'El turno de caja cambió. Actualiza el panel y vuelve a confirmar la operación.');
+    if (shift.pending) fail(409, 'El arqueo está pendiente de aprobación. Solicita a la administración que lo revise.');
     return shift;
   };
+
+  function closedShifts(admin, query) {
+    const { from, to, drawer, cashier } = Object.fromEntries(query);
+    for (const day of [from, to].filter(Boolean)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || isNaN(Date.parse(day))
+        || new Date(day).toISOString().slice(0, 10) !== day) fail(400, 'Introduce una fecha válida.');
+    }
+    if (from && to && from > to) fail(400, 'La fecha inicial debe ser anterior o igual a la final.');
+    return [...book.shifts.values()].filter((shift) => {
+      if (!shift.closing || !canView(admin, shift) || (drawer && shift.drawerId !== drawer)
+        || (cashier && shift.openedBy !== cashier)) return false;
+      const day = from || to ? cashDay.format(new Date(shift.closing.ts)) : '';
+      return (!from || day >= from) && (!to || day <= to);
+    }).sort((a, b) => b.closing.seq - a.closing.seq);
+  }
 
   route('GET', '/admin/api/cash', (req) => {
     const admin = requirePanel(req);
     const drawers = [...book.drawers.values()].filter((drawer) => drawer.agencyId === agencyId(admin)).map((drawer) => {
       const shift = book.openByDrawer.get(drawer.id);
-      return { id: drawer.id, name: drawer.name, occupied: Boolean(shift), shift: canView(admin, shift) ? book.view(shift) : null };
+      return { id: drawer.id, name: drawer.name, occupied: Boolean(shift), shift: canView(admin, shift) ? book.view(shift) : null,
+        retained: shift ? null : book.lastClosed.get(drawer.id)?.retained };
     });
-    const closed = [...book.shifts.values()].filter((shift) => shift.closing && canView(admin, shift))
-      .sort((a, b) => b.closing.seq - a.closing.seq);
-    const before = new URL(req.url, 'http://localhost').searchParams.get('before');
+    const query = new URL(req.url, 'http://localhost').searchParams;
+    const closed = closedShifts(admin, query);
+    const before = query.get('before');
     const start = before ? closed.findIndex((shift) => shift.id === before) + 1 : 0;
     if (before && !start) fail(400, 'Página de cierres inválida.');
     const history = closed.slice(start, start + 25).map((shift) => book.view(shift));
-    return { ...status(admin), drawers, history, nextBefore: closed.length > start + 25 ? history.at(-1).id : null };
+    return { ...status(admin), drawers, history, tolerance: book.policies.get(agencyId(admin)) ?? null,
+      nextBefore: closed.length > start + 25 ? history.at(-1).id : null };
+  });
+
+  route('GET', '/admin/api/cash/export', (req, _params, _body, res) => {
+    const admin = requirePanel(req);
+    const query = new URL(req.url, 'http://localhost').searchParams;
+    const shifts = closedShifts(admin, query);
+    const headers = ['Tipo', 'Turno', 'Caja', 'Abierto por', 'Apertura', 'Cerrado por', 'Cierre', 'Moneda',
+      'Fondo inicial', 'Recargas en efectivo', 'Entradas manuales', 'Retiros pagados', 'Salidas manuales',
+      'Esperado', 'Contado', 'Diferencia', 'Entregado', 'Fondo siguiente', 'Referencia de entrega', 'Observación',
+      'Medio', 'Cuenta', 'Operaciones', 'Importe electrónico', 'Solicitado por', 'Denominaciones', 'Asientos internos'];
+    const decimal = (value) => value === undefined ? '' : value / 100;
+    const lines = [headers.map(csvCell).join(',')];
+    for (const shift of shifts) {
+      const { closing } = shift;
+      const info = [shift.id, book.drawers.get(shift.drawerId).name, shift.openedBy, shift.openedAt, closing.by, closing.ts];
+      const approval = closing.approval?.by;
+      for (const currency of currencies) {
+        const counts = (closing.denominations[currency] ?? []).map(({ unit, count }) => `${count} × ${decimal(unit)}`).join(' | ');
+        const postings = closing.journal.filter((entry) => entry.currency === currency).map((entry) =>
+          `Debe ${journalNames[entry.debit]} / Haber ${journalNames[entry.credit]}: ${decimal(entry.amountCents)}`).join(' | ');
+        lines.push(['Efectivo', ...info, currency, decimal(shift.initial[currency]),
+          ...cashKinds.map((kind) => decimal(shift.breakdown[kind][currency])),
+          ...[shift.expected, closing.counted, closing.difference, closing.delivered, closing.retained].map((entry) => decimal(entry?.[currency])),
+          closing.deliveryReference, closing.reason, '', '', '', '', approval, counts, postings].map(csvCell).join(','));
+      }
+      for (const entry of shift.electronic.values()) {
+        lines.push(['Electrónico', ...info, entry.currency, ...Array(12).fill(''),
+          entry.method, entry.accountName, entry.count, decimal(entry.amountCents), approval, '', ''].map(csvCell).join(','));
+      }
+    }
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="cierres-de-caja.csv"', 'Cache-Control': 'no-store' });
+    res.end('\uFEFF' + lines.join('\r\n') + '\r\n');
+  });
+
+  route('POST', '/admin/api/cash/policy', (req, _params, body) => {
+    const admin = requireAdmin(req);
+    const tolerance = body.tolerance === null ? null : denominations(body.tolerance);
+    store.append({ type: 'cash_policy', agencyId: agencyId(admin), by: admin.username, tolerance });
+    return { tolerance };
   });
 
   route('GET', '/admin/api/cash/shifts/:id', (req, { id }) => {
@@ -181,15 +297,60 @@ export function setupCash({ store, route, fail, requireAdmin, requirePanel }) {
     const shift = accessibleShift(admin, id);
     const counted = denominations(body.counted);
     const reason = cleanText(body.reason);
+    const countedDenominations = countBreakdown(body.denominations, counted);
+    const retained = body.retained === undefined ? null : denominations(body.retained);
+    const deliveryReference = cleanText(body.deliveryReference);
+    if (deliveryReference.length > 120) fail(400, 'La referencia de entrega debe tener hasta 120 caracteres.');
+    if (retained && currencies.some((currency) => retained[currency] > counted[currency])) {
+      fail(400, 'El fondo para el siguiente turno no puede superar el efectivo contado.');
+    }
+    const delivered = retained && amounts((currency) => counted[currency] - retained[currency]);
+    const matches = (entry) => currencies.every((currency) => entry.counted[currency] === counted[currency])
+      && entry.reason === reason && (entry.deliveryReference ?? '') === deliveryReference
+      && JSON.stringify(entry.retained ?? null) === JSON.stringify(retained)
+      && JSON.stringify(entry.denominations ?? {}) === JSON.stringify(countedDenominations);
     if (shift.closing) {
-      if (shift.closing.by === admin.username && currencies.every((currency) => shift.closing.counted[currency] === counted[currency])
-        && shift.closing.reason === reason) return book.view(shift);
+      if ((shift.closing.by === admin.username || shift.closing.approval?.by === admin.username)
+        && matches(shift.closing)) return book.view(shift);
       fail(409, 'Este turno ya está cerrado.');
+    }
+    if (shift.pending) {
+      if (shift.pending.by === admin.username && matches(shift.pending)) return book.view(shift);
+      fail(409, 'Ya hay un arqueo pendiente de revisión.');
     }
     if (body.revision !== shift.revision) fail(409, 'Se registraron movimientos desde que abriste el arqueo. Actualiza el turno y vuelve a contar.');
     const difference = amounts((currency) => counted[currency] - shift.expected[currency]);
     if (reason.length > 180 || (Object.values(difference).some(Boolean) && !reason)) fail(400, 'Explica la diferencia de caja en hasta 180 caracteres.');
-    store.append({ type: 'cash_close', agencyId: shift.agencyId, shiftId: id, by: admin.username, counted, difference, reason });
+    const journal = currencies.flatMap((currency) => {
+      const delta = difference[currency];
+      const entries = [];
+      if (delta) entries.push({ currency, amountCents: Math.abs(delta), debit: delta > 0 ? 'drawer' : 'difference',
+        credit: delta > 0 ? 'difference' : 'drawer' });
+      if (delivered?.[currency]) entries.push({ currency, amountCents: delivered[currency], debit: 'custody', credit: 'drawer' });
+      return entries;
+    });
+    const tolerance = book.policies.get(shift.agencyId);
+    const approvalRequired = isCashier(admin) && tolerance
+      && currencies.some((currency) => Math.abs(difference[currency]) > tolerance[currency]);
+    const data = { agencyId: shift.agencyId, shiftId: id, by: admin.username, counted, difference, reason,
+      denominations: countedDenominations, retained, delivered, deliveryReference, journal };
+    store.append(approvalRequired ? { ...data, type: 'cash_close_request', tolerance } : { ...data, type: 'cash_close' });
+    return book.view(shift);
+  });
+
+  route('POST', '/admin/api/cash/shifts/:id/review', (req, { id }, body) => {
+    const admin = requireAdmin(req);
+    const shift = accessibleShift(admin, id);
+    const pending = shift.pending;
+    if (body.decision === 'approve' && shift.closing?.approval && shift.closing.approval.seq === body.requestSeq
+      && shift.closing?.by === admin.username) return book.view(shift);
+    if (!pending || pending.seq !== body.requestSeq) fail(409, 'La solicitud de cierre cambió. Actualiza el turno.');
+    const data = { agencyId: shift.agencyId, shiftId: id, by: admin.username };
+    if (body.decision === 'approve') {
+      store.append({ ...data, type: 'cash_close', ...closingData(pending), approval: { by: pending.by, ts: pending.ts, seq: pending.seq, tolerance: pending.tolerance } });
+    } else if (body.decision === 'return') {
+      store.append({ ...data, type: 'cash_close_return', requestSeq: pending.seq });
+    } else fail(400, 'Selecciona una decisión válida.');
     return book.view(shift);
   });
 

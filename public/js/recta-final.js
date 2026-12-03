@@ -59,7 +59,7 @@ function render() {
   const shownBalance = snapshot?.balance - total(tickets) - (finished() ? 0 : current?.ticket?.win ?? 0);
   const visibleStatus = status || (result
     ? `Ronda ${short(result.program)}  ·  Llegada ${result.winner} → ${result.place}${result.multiplier > 1 ? `  ·  BONO ×${result.multiplier}` : ''}`
-    : page === 'video' ? 'En carrera' : snapshot ? 'Turquesa: ganador  ·  Resto: exacta' : 'Abre una sesión para apostar');
+    : page === 'video' ? 'En carrera' : snapshot ? '' : 'Abre una sesión para apostar');
   cabinet.dataset.phase = !snapshot ? 'ready' : result ? 'result' : page === 'video' ? 'running' : 'open';
   cabinet.dataset.page = page;
   $('detail').textContent = result ? `Ronda ${short(result.program)}. Premio ${amount(result.win)}` : '';
@@ -78,6 +78,7 @@ function render() {
   const rows = page === 'receipt' ? receiptRows : history;
   view.update({
     snapshot, ready: page === 'board' && boardReady(), status: visibleStatus, chip, quotes, page, result, ticketTotal: total(visibleTickets), horseNames,
+    lastTicket: tickets.at(-1),
     balance: snapshot?.balance, now, shownBalance, marked, sound, receipt: selection, resume: Boolean(resume),
     prev: index > 0 ? () => { index -= 5; render(); } : null,
     next: index + 5 < rows.length ? () => { index += 5; render(); } : null,

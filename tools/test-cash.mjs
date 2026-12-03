@@ -9,6 +9,21 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { Store } from '../server/store.js';
+import { CashBook } from '../server/cash.js';
+
+test('un cierre anterior conserva sus importes y reconstruye el efectivo sin un fondo de entrega ficticio', () => {
+  const book = new CashBook();
+  const context = { shiftId: 'turno', drawerId: 'caja', agencyId: 'agencia', by: 'cajero' };
+  book.apply({ ...context, seq: 1, type: 'cash_drawer', name: 'Principal' });
+  book.apply({ ...context, seq: 2, type: 'cash_open', initial: { VES: 100, USD: 0 } });
+  book.apply({ ...context, seq: 3, type: 'play_open', cashMovement: { currency: 'VES', amountCents: 50, cash: true } });
+  book.apply({ ...context, seq: 4, type: 'cash_close', counted: { VES: 150, USD: 0 }, difference: { VES: 0, USD: 0 }, reason: '' });
+  const shift = book.view(book.shifts.get('turno'));
+  assert.deepEqual(shift.breakdown.cashRecharges, { VES: 50, USD: 0 });
+  assert.deepEqual(shift.expected, shift.closing.counted);
+  assert.equal(shift.closing.retained, null);
+  assert.deepEqual(shift.closing.journal, []);
+});
 
 test('la caja atribuye cobros y pagos al turno, conserva el arqueo y restringe el acceso por agencia', { timeout: 60_000 }, async () => {
   const probe = createServer().listen(0, '127.0.0.1');
@@ -132,15 +147,35 @@ test('la caja atribuye cobros y pagos al turno, conserva el arqueo y restringe e
     }
     await register.getByRole('button', { name: 'Cerrar turno' }).click();
     await register.getByLabel('Bolívares (VES)').fill('109.50');
-    await register.getByLabel('Dólares (USD)').fill('12');
+    await register.getByText('Contar por denominación · USD').click();
+    const dollars = register.locator('details').filter({ hasText: 'Contar por denominación · USD' });
+    await dollars.getByRole('button', { name: 'Agregar denominación' }).click();
+    await dollars.getByLabel('Valor unitario').fill('1');
+    await dollars.getByLabel('Cantidad').fill('12');
+    assert.equal(await register.getByLabel('Dólares (USD)').inputValue(), '12');
+    await register.getByLabel('Fondo siguiente · VES').fill('10');
+    await register.getByLabel('Fondo siguiente · USD').fill('0');
+    await register.getByLabel('Referencia de entrega (opcional)').fill('Sobre de caja 031');
     await register.getByLabel('Motivo de la diferencia').fill('Faltan cincuenta céntimos');
     if (captureDir) {
       await register.setViewportSize({ width: 390, height: 844 });
       await register.screenshot({ path: path.join(captureDir, 'close-mobile.png'), fullPage: true });
     }
+    await register.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await register.locator('.modal-b').evaluate((node) => node.scrollWidth <= node.clientWidth), true);
     await register.getByRole('button', { name: 'Confirmar cierre' }).click();
     await register.getByRole('row', { name: /Caja principal.*ana_caja/ }).getByRole('link', { name: 'Ver cierre' }).click();
     await register.getByText('Faltan cincuenta céntimos').waitFor();
+    await register.getByRole('heading', { name: 'Recargas electrónicas' }).waitFor();
+    await register.evaluate(() => { window.print = () => { window.printed = true; }; });
+    await register.getByRole('button', { name: 'Imprimir cierre' }).click();
+    assert.equal(await register.evaluate(() => window.printed), true);
+    await register.emulateMedia({ media: 'print' });
+    assert.equal(await register.locator('#nav').isVisible(), false);
+    assert.equal(await register.getByRole('heading', { name: 'Arqueo' }).isVisible(), true);
+    assert.equal(await register.getByRole('heading', { name: 'Recargas electrónicas' }).isVisible(), true);
+    if (captureDir) await register.screenshot({ path: path.join(captureDir, 'cash-print.png'), fullPage: true });
+    await register.emulateMedia({ media: 'screen' });
     assert.equal(await register.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     if (captureDir) {
       await register.screenshot({ path: path.join(captureDir, 'cash-mobile.png'), fullPage: true });
@@ -152,6 +187,12 @@ test('la caja atribuye cobros y pagos al turno, conserva el arqueo y restringe e
     }
     const closed = (await request(agency, `/admin/api/cash/shifts/${shiftId}`)).shift;
     assert.deepEqual(closed.closing.difference, { VES: -50, USD: 0 });
+    assert.deepEqual(closed.closing.denominations, { USD: [{ unit: 100, count: 12 }] });
+    assert.deepEqual(closed.closing.retained, { VES: 1000, USD: 0 });
+    assert.deepEqual(closed.closing.delivered, { VES: 9950, USD: 1200 });
+    assert.ok(closed.closing.journal.some((entry) => entry.debit === 'difference' && entry.amountCents === 50));
+    assert.ok(closed.electronic.some((entry) => entry.method === 'Transferencia' && entry.amountCents === 3000 && entry.accountName));
+    assert.deepEqual((await request(relief, '/admin/api/cash')).drawers.find((item) => item.id === drawer.id).retained, closed.closing.retained);
     assert.equal((await request(agency, '/admin/api/terminals')).terminals[0].play.status, 'active');
 
     const nextShift = await request(relief, '/admin/api/cash/shifts', { drawerId: drawer.id, initial: { VES: 1000, USD: 0 } });
@@ -180,6 +221,41 @@ test('la caja atribuye cobros y pagos al turno, conserva el arqueo y restringe e
     const finalized = await request(agency, `/admin/api/cash/shifts/${nextShift.id}/close`, { counted: current.expected, revision: current.revision });
     assert.equal(finalized.closing.by, 'agencia_centro');
     assert.deepEqual((await request(outsider, '/admin/api/cash')).drawers, []);
+
+    await request(cashier, '/admin/api/cash/policy', { tolerance: { VES: 100, USD: 0 } }, 403);
+    await request(agency, '/admin/api/cash/policy', { tolerance: { VES: 100, USD: 0 } });
+    const auditedShift = await request(cashier, '/admin/api/cash/shifts', { drawerId: drawer.id, initial: { VES: 1000, USD: 0 } });
+    const closingPath = `/admin/api/cash/shifts/${auditedShift.id}/close`;
+    const reviewPath = `/admin/api/cash/shifts/${auditedShift.id}/review`;
+    const auditedAmounts = { revision: auditedShift.revision, counted: { VES: 800, USD: 0 }, reason: 'Diferencia por revisar' };
+    await request(cashier, closingPath, { ...auditedAmounts, retained: { VES: 900, USD: 0 } }, 400);
+    await request(cashier, closingPath, { ...auditedAmounts, denominations: { VES: [{ unit: 100, count: 7 }] } }, 400);
+    const pending = (await request(cashier, closingPath, auditedAmounts)).pending;
+    assert.equal((await request(cashier, closingPath, auditedAmounts)).pending.seq, pending.seq);
+    await request(cashier, `/admin/api/cash/shifts/${auditedShift.id}/movements`, {
+      direction: 'in', amountCents: 100, currency: 'VES', requestId: 'aporte-bloqueado-01', reason: 'Entrada',
+    }, 409);
+    await request(cashier, reviewPath, { decision: 'approve', requestSeq: pending.seq }, 403);
+    await request(outsider, reviewPath, { decision: 'approve', requestSeq: pending.seq }, 404);
+    const returned = await request(agency, reviewPath, { decision: 'return', requestSeq: pending.seq });
+    await request(cashier, closingPath, auditedAmounts, 409);
+    const submitted = await request(cashier, closingPath, { ...auditedAmounts, revision: returned.revision });
+    await panel.goto(`/admin#cash/${auditedShift.id}`);
+    await panel.getByRole('button', { name: 'Aprobar cierre' }).click();
+    await panel.getByRole('dialog').getByRole('button', { name: 'Aprobar cierre' }).click();
+    await panel.getByText(/Cerrado por agencia_centro/).waitFor();
+    const approved = await request(agency, reviewPath, { decision: 'approve', requestSeq: submitted.pending.seq });
+    assert.equal(approved.closing.approval.by, 'ana_caja');
+    assert.equal(approved.closing.by, 'agencia_centro');
+    const closeDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' }).format(new Date(approved.closing.ts));
+    const filters = `drawer=${drawer.id}&cashier=ana_caja&from=${closeDay}&to=${closeDay}`;
+    const history = (await request(agency, `/admin/api/cash?${filters}`)).history;
+    assert.ok(history.some((item) => item.id === auditedShift.id));
+    assert.ok(history.every((item) => item.openedBy === 'ana_caja'));
+    const exported = await (await agency.request.get(`/admin/api/cash/export?${filters}`)).text();
+    assert.match(exported, /Sobre de caja 031/);
+    assert.match(exported, /Electrónico/);
+    assert.doesNotMatch(await (await outsider.request.get('/admin/api/cash/export')).text(), /Caja principal|ana_caja/);
 
     const replay = new Store(dir);
     assert.deepEqual(replay.cash.view(replay.cash.shifts.get(nextShift.id)), finalized);

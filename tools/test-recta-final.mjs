@@ -109,7 +109,7 @@ try {
   assert.equal(videos.length, 0);
   await clickCanvas(page, /^Ganador 4,/);
   await page.waitForFunction(() => document.querySelector('#status').textContent === 'Ficha colocada');
-  await clickCanvas(page, 'Exacta 4 a 7');
+  await clickCanvas(page, /^Exacta: primero 4, .+; segundo 7, /);
   await page.waitForFunction(() => document.querySelector('#balance').textContent === '1998');
   await page.screenshot({ path: path.join(output, 'tablero.png') });
   const stale = await request.post('/api/recta-final/ticket', { data: { program: initial.program, revision: initial.revision, tickets: [] } });
@@ -120,7 +120,7 @@ try {
   await page.waitForFunction(() => document.querySelector('#balance').textContent === '2000');
   await page.getByRole('button', { name: /^Ganador 4,/ }).press('Enter');
   await page.waitForFunction(() => document.querySelector('#balance').textContent === '1999');
-  await clickCanvas(page, 'Exacta 4 a 7');
+  await clickCanvas(page, /^Exacta: primero 4, .+; segundo 7, /);
   await page.waitForFunction(() => document.querySelector('#balance').textContent === '1998');
 
   // Reopen with the same ledger and advance the server clock across the cutoff.
@@ -144,7 +144,7 @@ try {
   await page.screenshot({ path: path.join(output, 'ronda-video.png') });
   await clickCanvas(page, 'Ver tablero');
   await page.getByRole('button', { name: /^Ganador 4,/ }).waitFor();
-  await clickCanvas(page, 'Exacta 1 a 2');
+  await clickCanvas(page, /^Exacta: primero 1, .+; segundo 2, /);
   await page.waitForFunction(() => document.querySelector('#status').textContent === 'Ficha colocada');
   const next = await state();
   assert.equal(next.program, initial.program + 1);

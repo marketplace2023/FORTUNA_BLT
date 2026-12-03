@@ -966,6 +966,11 @@ function describe(e) {
   if (e.type === 'bcv_rates') return `${rateDate(e.date)} · ${rateText(e.usd)} por USD · ${rateText(e.eur)} por EUR`;
   if (e.type === 'cash_drawer') return `Caja registrada · ${e.name}`;
   if (e.type === 'cash_open') return `Turno ${e.shiftId} · Fondo ${currencyAmount('VES', e.initial.VES)} · ${currencyAmount('USD', e.initial.USD)}`;
+  if (e.type === 'cash_policy') return e.tolerance
+    ? `Tolerancia de arqueo · ${currencyAmount('VES', e.tolerance.VES)} · ${currencyAmount('USD', e.tolerance.USD)}`
+    : 'Aprobación por tolerancia desactivada';
+  if (e.type === 'cash_close_request') return `Turno ${e.shiftId} · Arqueo enviado para aprobación`;
+  if (e.type === 'cash_close_return') return `Turno ${e.shiftId} · Arqueo devuelto para recuento`;
   if (e.type === 'cash_close') return `Turno ${e.shiftId} · Diferencia ${currencyAmount('VES', e.difference.VES)} · ${currencyAmount('USD', e.difference.USD)}`;
   if (e.type === 'cash_adjust') {
     const { currency, amountCents } = e.cashMovement;
