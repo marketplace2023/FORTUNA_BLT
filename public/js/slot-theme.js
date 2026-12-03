@@ -64,8 +64,8 @@ export function pulseSlotEffect(layer, duration) {
   );
 }
 
-export function playSlotWin(wins, sound) {
-  if (activeTheme?.effect !== 'salsa') return false;
+export function playSlotWin(wins, sound, theme = activeTheme) {
+  if (theme?.effect !== 'salsa') return false;
   const frequencies = [...new Set(wins.map((win) => percussionPitches.get(win.sym) ?? 220))];
   frequencies.forEach((frequency, index) => {
     const at = index * .06;

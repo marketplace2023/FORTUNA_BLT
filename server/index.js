@@ -673,6 +673,11 @@ const migratedSlotPages = new Map([
   ['la-mansion-de-los-espejos', 'la-mansion-de-los-espejos.html'],
   ['carnaval-de-barranquilla', 'carnaval-de-barranquilla.html'],
   ['arepas-de-madrugada', 'arepas-de-madrugada.html'],
+  ['cosecha-de-cacao', 'cosecha-de-cacao.html'],
+  ['vinilos-del-barrio', 'vinilos-del-barrio.html'],
+  ['taller-de-vidrio', 'taller-de-vidrio.html'],
+  ['dinosaurios-de-bolsillo', 'dinosaurios-de-bolsillo.html'],
+  ['mercado-de-los-alquimistas', 'mercado-de-los-alquimistas.html'],
 ]);
 const gamePages = new Map([
   ['club-frutal', 'club-frutal.html'],

@@ -21,7 +21,7 @@ function findFixtures(game) {
     : respin ? ['loss', 'win', 'respin', 'full'] : ['loss', 'win', 'wild1', 'wild2', 'wild3'];
   if (id === 'samurai-viento') required.push('power12');
   if (anywhere) required.push('carry', 'mult-no-win');
-  if (id === 'faraon-dorado') required.push('base-mult');
+  if (id === 'faraon-dorado' || (anywhere && arcadeSkins[id].themeEffect)) required.push('base-mult');
   const fixtures = new Map();
   const keep = (kind, result) => {
     if (required.includes(kind) && !fixtures.has(kind)) fixtures.set(kind, result);
@@ -153,7 +153,8 @@ try {
       }, { balance, win: result.win }));
       const states = await page.evaluate(() => window.roundStates);
       if (result.base) {
-        const cascadeStates = states.filter(([message]) => message.includes(' · Cascada '));
+        const cascadeStates = states.filter(([message]) =>
+          message.includes(' · Cascada ') || message.startsWith('En el pase · '));
         assert.deepEqual(cascadeStates.map(([, grid]) => grid), frames.map(describe));
         if (result.engine === 'ways') {
           assert.deepEqual(cascadeStates.map(([message]) => Number(message.match(/×(\d+)/)[1])), frames.map(({ mult }) => mult));
@@ -164,7 +165,9 @@ try {
               game.def.ladder.base.map((mult, i) => i ? `×${mult}` : `[×${mult}]`).join('   '));
           }
         } else {
-          const applied = states.filter(([message]) => message.startsWith('Multiplicador aplicado'));
+          const effect = game.def.theme.effect;
+          const prefix = ['kitchen', 'carnival'].includes(effect) ? game.def.theme.cue : 'Multiplicador aplicado';
+          const applied = states.filter(([message]) => message.startsWith(`${prefix} · ×`));
           assert.deepEqual(applied.map(([message]) => Number(message.match(/×(\d+)/)[1])), spins.filter(({ applied }) => applied > 1).map(({ applied }) => applied));
           const collected = states.filter(([message]) => message.startsWith('Recogiendo multiplicadores'));
           assert.deepEqual(collected.map(([message]) => Number(message.match(/\+(\d+)/)[1])), spins.filter(({ applied, mSum }) => applied > 1 && mSum > 0).map(({ mSum }) => mSum));
@@ -181,7 +184,8 @@ try {
         }
         assert.equal(states.filter(([message]) => message.startsWith('¡Más giros!')).length, result.free?.retriggers ?? 0);
         if (result.free) {
-          assert.ok(states.some(([message]) => message === `Giros gratis · ${result.free.awarded} concedidos`));
+          const title = game.def.theme.bonusTitle ?? 'Giros gratis';
+          assert.ok(states.some(([message]) => message === `${title} · ${result.free.awarded} giros concedidos`));
           assert.ok(states.some(([message]) => message.startsWith(`Fin de giros gratis · ${result.free.spins.length} jugados`)));
         }
       } else if (result.feature?.type === 'respinLock') {

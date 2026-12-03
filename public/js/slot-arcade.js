@@ -3,7 +3,7 @@ import { api, el, money } from './api.js';
 import { Sound } from './sound.js';
 import { arcadeSkins, multiplierValue, roundScenes } from './slot-arcade-round.js';
 import { createArcadeView } from './slot-arcade-view.js';
-import { pulseSlotEffect } from './slot-theme.js';
+import { playSlotWin, pulseSlotEffect } from './slot-theme.js';
 
 const host = document.querySelector('#arcade');
 const loading = document.querySelector('#loading');
@@ -195,6 +195,9 @@ async function start() {
       : '';
     if (state.cue && info.theme.effect === 'altitude') {
       state.cue += ` · ${(state.ladderStep + 1) * 500} m`;
+    }
+    if (effect && info.multValues && (state.free || state.spin?.scene?.extraWin)) {
+      state.cue = info.theme.cue;
     }
     if (featureSummary) featureSummary.textContent = state.featureStatus;
     view.update(state);
@@ -436,7 +439,7 @@ async function start() {
       }
       if (frame.wins.length) {
         showEffect(790);
-        Sound.win(frame.wins.length);
+        if (!playSlotWin(frame.wins, Sound, info.theme)) Sound.win(frame.wins.length);
       }
     }
     if (scene.highlightScatters) {
@@ -447,7 +450,10 @@ async function start() {
     if (scene.free && info.ladder) state.ladder = info.ladder.free;
     state.free = Boolean(scene.free);
     if (scene.multiplier !== undefined) state.multiplier = scene.multiplier;
-    if (scene.extraWin) state.lastWin = Math.min(round.award, state.lastWin + scene.extraWin * round.bet);
+    if (scene.extraWin) {
+      showEffect(950);
+      state.lastWin = Math.min(round.award, state.lastWin + scene.extraWin * round.bet);
+    }
     if (scene.highlightScatters) state.ladderStep = 0;
 
     describeGrid();

@@ -29,6 +29,11 @@ export const arcadeSkins = {
   'la-mansion-de-los-espejos': { squareCells: true, landscapeCellHeightScale: 1.25, dismissible: true, themeEffect: true },
   'carnaval-de-barranquilla': { squareCells: true, dismissible: true, themeEffect: true },
   'arepas-de-madrugada': { squareCells: true, dismissible: true, themeEffect: true },
+  'cosecha-de-cacao': { squareCells: true, dismissible: true, themeEffect: true },
+  'vinilos-del-barrio': { squareCells: true, dismissible: true, themeEffect: true },
+  'taller-de-vidrio': { squareCells: true, dismissible: true, themeEffect: true },
+  'dinosaurios-de-bolsillo': { squareCells: true, dismissible: true, themeEffect: true },
+  'mercado-de-los-alquimistas': { squareCells: true, dismissible: true, themeEffect: true },
 };
 
 export function multiplierValue(symbol) {

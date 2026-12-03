@@ -699,7 +699,9 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
         }
       }
       if (keys.multiplier) {
-        keys.multiplier.text = state.featureStatus.toUpperCase();
+        keys.multiplier.text = (state.cue ? `${state.featureStatus} · ${state.cue}` : state.featureStatus).toUpperCase();
+        keys.multiplier.scale.set(1);
+        if (keys.multiplier.width > 450) keys.multiplier.scale.set(450 / keys.multiplier.width);
       }
       keys.spin.enable(canBet || state.auto > 0);
       keys.spin.text(state.auto ? `PARAR · ${state.auto}` : busy ? 'GIRANDO' : 'GIRAR');
