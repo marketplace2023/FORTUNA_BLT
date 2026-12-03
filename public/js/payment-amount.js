@@ -1,4 +1,5 @@
 export const MAX_RECHARGE = 1_000_000;
+export const isCashMethod = (method) => method.normalize('NFC').trim().toLowerCase() === 'efectivo';
 
 function decimalUnits(value, scale) {
   if (typeof value !== 'number') return NaN;

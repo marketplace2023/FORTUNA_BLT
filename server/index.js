@@ -15,6 +15,8 @@ import { setupRectaFinal } from './recta-final-rounds.js';
 import { setupTerminals, agencyId, isOwner, visibleTo, catalogVersion } from './terminals.js';
 import { setupAccounting } from './accounting.js';
 import { setupCurrency } from './currency.js';
+import { isCashier, panelSubject, setupStaff } from './staff.js';
+import { setupCash } from './cash.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
@@ -147,12 +149,19 @@ function requirePlayer(req) {
 }
 function currentAdmin(req) {
   if (terminals.device(req)) return null;
-  const username = sessionCookies.get(req, 'asid')?.subject;
-  return username && Object.hasOwn(store.state.admins, username) ? store.state.admins[username] : null;
+  const subject = sessionCookies.get(req, 'asid')?.subject;
+  const username = subject?.split(':')[0];
+  const user = username && Object.hasOwn(store.state.admins, username) ? store.state.admins[username] : null;
+  return user && user.active !== false && panelSubject(user) === subject ? user : null;
+}
+function requirePanel(req) {
+  const a = currentAdmin(req);
+  if (!a) fail(401, 'Inicia sesión en el panel');
+  return a;
 }
 function requireAdmin(req) {
-  const a = currentAdmin(req);
-  if (!a) fail(401, 'Sesión de administrador requerida');
+  const a = requirePanel(req);
+  if (isCashier(a)) fail(403, 'Acción reservada a la administración de la agencia');
   return a;
 }
 function requireOwner(req) {
@@ -166,11 +175,13 @@ function adminLog(admin, action, target, detail) {
   store.append({ type: 'admin', by: admin.username, agencyId: agencyId(admin), action, target, detail });
 }
 
-const currency = setupCurrency({ store, route, fail, requireAdmin });
+setupStaff({ store, route, fail, requireAdmin, adminLog });
+const cash = setupCash({ store, route, fail, requireAdmin, requirePanel });
+const currency = setupCurrency({ store, route, fail, requireAdmin, requirePanel });
 const accounting = setupAccounting({ store, route, fail, requireAdmin, currency });
 const terminals = setupTerminals({
-  accounting,
-  store, catalog: CATALOG, route, fail, sessionCookies, requireAdmin, loginLimit, ip,
+  accounting, cash,
+  store, catalog: CATALOG, route, fail, sessionCookies, requireAdmin, requirePanel, loginLimit, ip,
   beforeCashout: playerId => recta.cancel(playerId),
 });
 const roundAccount = (p) => ({ playerId: p.id, terminalId: p.terminalId, agencyId: p.agencyId, demo: p.demo || undefined });
@@ -459,8 +470,8 @@ function loginAdmin(req, _p, body, res) {
   if (!loginLimit.allow('admin|' + ip(req))) fail(429, 'Demasiados intentos, espera unos minutos');
   const username = String(body.username || '').trim().toLowerCase();
   const a = Object.hasOwn(store.state.admins, username) && store.state.admins[username];
-  if (!a || !checkPassword(String(body.password || ''), a)) fail(401, 'Credenciales incorrectas');
-  sessionCookies.start(req, res, 'asid', a.username);
+  if (!a || a.active === false || !checkPassword(String(body.password || ''), a)) fail(401, 'Credenciales incorrectas');
+  sessionCookies.start(req, res, 'asid', panelSubject(a));
   adminLog(a, 'login', ip(req));
   return { username: a.username, role: a.role };
 }
@@ -477,13 +488,16 @@ route('GET', '/admin/api/me', (req) => {
   return a ? { username: a.username, role: a.role, site: SITE_NAME } : null;
 });
 
-route('POST', '/admin/api/password', async (req, _p, body) => {
-  const a = requireAdmin(req);
+route('POST', '/admin/api/password', (req, _p, body, res) => {
+  const a = requirePanel(req);
   if (!checkPassword(String(body.current || ''), a)) fail(400, 'La contraseña actual no es correcta');
   const pw = String(body.next || '');
-  if (pw.length < 10) fail(400, 'Mínimo 10 caracteres');
+  if (pw.length < 10 || pw.length > 128) fail(400, 'Usa entre 10 y 128 caracteres');
+  const previous = { ...a };
   Object.assign(a, hashPassword(pw));
-  store.save();
+  if (isCashier(a)) a.sessionVersion = randomId();
+  try { store.save(); } catch (err) { Object.assign(a, previous); throw err; }
+  if (isCashier(a)) sessionCookies.start(req, res, 'asid', panelSubject(a));
   adminLog(a, 'password_change', a.username);
   return { ok: true };
 });

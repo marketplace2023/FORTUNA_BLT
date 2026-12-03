@@ -9,7 +9,7 @@ const caracasDay = new Intl.DateTimeFormat('en-CA', {
 });
 const syncInterval = 15 * 60_000;
 
-export function setupCurrency({ store, route, fail, requireAdmin, fetchRates = fetchBcvRates, now = () => new Date() }) {
+export function setupCurrency({ store, route, fail, requireAdmin, requirePanel = requireAdmin, fetchRates = fetchBcvRates, now = () => new Date() }) {
   let inFlight;
   let attemptedAt = null;
   let syncedAt = null;
@@ -65,7 +65,7 @@ export function setupCurrency({ store, route, fail, requireAdmin, fetchRates = f
     return { ...current, history: history.slice(0, 30), syncedAt, unavailable };
   }
 
-  route('GET', '/admin/api/currency', (req) => snapshot(agencyId(requireAdmin(req))));
+  route('GET', '/admin/api/currency', (req) => snapshot(agencyId(requirePanel(req))));
   route('POST', '/admin/api/currency/refresh', async (req) => {
     const id = agencyId(requireAdmin(req));
     await sync();

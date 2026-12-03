@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { RateLimit, hashPassword, checkPassword } from './auth.js';
-import { randomId, sha256, toCredits } from './util.js';
+import { canonical, randomId, sha256, toCredits, UNIT, validCashRequestId } from './util.js';
+import { isCashMethod } from '../public/js/payment-amount.js';
 
 export const agencyId = (admin) => admin.agencyId || `owner:${admin.username}`;
 export const isOwner = (admin) => admin.role === 'owner';
@@ -41,8 +42,9 @@ const shortTicketAlphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const isOpen = (play) => play?.status === 'waiting' || play?.status === 'active';
 const reference = (seq) => `R-${seq}`;
 const activation = (p) => p.activation ?? p.seq;
+const payoutCents = (p) => Math.round(p.payout / (UNIT / 100));
 
-export function setupTerminals({ store, accounting, catalog, route, fail, sessionCookies, requireAdmin, loginLimit, ip, beforeCashout }) {
+export function setupTerminals({ store, accounting, cash, catalog, route, fail, sessionCookies, requireAdmin, requirePanel, loginLimit, ip, beforeCashout }) {
   migrateTerminalNames(store);
   const gameIds = new Set(catalog.map((game) => game.id));
   // La vinculación sobrevive al reinicio, pero el jugador vuelve a introducir su PIN o ticket.
@@ -91,6 +93,7 @@ export function setupTerminals({ store, accounting, catalog, route, fail, sessio
       id: p.playerId, terminalId: p.terminalId, name: t?.name ?? p.terminalId,
       status: p.status, initial: toCredits(p.amount), balance: toCredits(store.balance(p.playerId)),
       payout: p.payout === undefined ? undefined : toCredits(p.payout),
+      paidCents: p.paidCents,
       openedAt: p.ts, closedAt: p.closedAt, paidAt: p.paidAt,
       reference: p.cashoutSeq === undefined ? undefined : reference(p.cashoutSeq),
       ticket: p.ticket === true, activation: activation(p),
@@ -151,11 +154,22 @@ export function setupTerminals({ store, accounting, catalog, route, fail, sessio
   };
   const eventsFor = (p) => ({ playerId: p.playerId, terminalId: p.terminalId, agencyId: p.agencyId });
   const pinDigest = (id, pin) => crypto.createHmac('sha256', store.state.pinSecret).update(`${id}:${pin}`).digest('hex');
-  function newPin(terminal) {
+  const checkoutPin = (id, offset) => {
+    const initial = crypto.createHmac('sha256', store.state.pinSecret).update(`checkout:${id}`).digest().readUInt32BE();
+    return ((initial + offset) % 10000).toString().padStart(4, '0');
+  };
+  function newPin(terminal, checkoutId) {
     const open = Array.from(store.currentPlays.values(), (id) => store.playSessions.get(id))
       .filter((p) => p.agencyId === terminal.agencyId);
     const last = store.playSessions.get(store.lastPayouts.get(terminal.id));
     if (last) open.push(last);
+    if (checkoutId) {
+      for (let offset = 0; offset < 10000; offset++) {
+        const pin = checkoutPin(checkoutId, offset);
+        if (open.every((p) => p.pinHash !== pinDigest(p.playerId, pin))) return { pin, offset };
+      }
+      fail(409, 'No hay otro PIN disponible en este momento');
+    }
     const candidates = Array.from({ length: 10000 }, (_, i) => i);
     while (candidates.length) {
       const index = crypto.randomInt(candidates.length);
@@ -253,7 +267,7 @@ export function setupTerminals({ store, accounting, catalog, route, fail, sessio
   });
 
   route('GET', '/admin/api/terminals', (req) => {
-    const a = requireAdmin(req);
+    const a = requirePanel(req);
     const plays = Array.from(store.playSessions.values()).reverse()
       .filter((p) => p.agencyId === agencyId(a) && !isOpen(p));
     const pending = plays.filter((p) => p.status === 'pending');
@@ -264,8 +278,9 @@ export function setupTerminals({ store, accounting, catalog, route, fail, sessio
       .map((t) => terminalView(t, pendingTerminals.has(t.id)));
     return {
       terminals,
-      pending: pending.map(playView),
+      pending: pending.map((p) => ({ ...playView(p), payoutCents: payoutCents(p) })),
       recent: plays.filter((p) => p.status !== 'pending').slice(0, 50).map(playView),
+      cash: cash.checkoutStatus(a),
     };
   });
 
@@ -303,31 +318,46 @@ export function setupTerminals({ store, accounting, catalog, route, fail, sessio
   });
 
   route('GET', '/admin/api/terminals/:id/payment-accounts', (req, { id }) => {
-    const t = ownedTerminal(requireAdmin(req), id);
+    const t = ownedTerminal(requirePanel(req), id);
     return accounting.accountsFor(t.agencyId);
   });
 
   route('POST', '/admin/api/terminals/:id/sessions', (req, { id }, body) => {
-    const a = requireAdmin(req);
+    const a = requirePanel(req);
     const t = ownedTerminal(a, id);
+    const { requestId, shiftId, accountId, method, reference, rate, expectedRateUnits } = body;
+    if ((requestId !== undefined || cash.required(a)) && !validCashRequestId(requestId)) fail(400, 'Identificador de cobro inválido.');
+    const signature = requestId && sha256(canonical({ id, shiftId, accountId, method, reference, rate, expectedRateUnits, amount: body.amount }));
+    const previous = requestId && store.cash.recharges.get(`${a.username}:${requestId}`);
+    if (previous) {
+      if (previous.rechargeRequest.signature !== signature) fail(409, 'Este identificador ya se usó para otro cobro.');
+      const play = store.playSessions.get(previous.playerId);
+      const pin = play.status === 'waiting' && play.pinHash === previous.pinHash
+        ? checkoutPin(play.playerId, previous.rechargeRequest.pinOffset) : undefined;
+      return { ...playView(play), pin, alreadyRegistered: true };
+    }
     if (currentPlay(id)) fail(409, 'La terminal ya tiene una sesión abierta');
     const { amount, payment } = accounting.paymentFor(t.agencyId, body);
+    const cashEntry = cash.tag(a, shiftId, {
+      currency: payment.currency, amountCents: payment.amountCents, method: payment.method, cash: isCashMethod(payment.method),
+    });
     if (!store.state.pinSecret) {
       store.state.pinSecret = randomId(32);
       try { store.save(); } catch (err) { delete store.state.pinSecret; throw err; }
     }
     const playerId = 'S-' + randomId(8).toUpperCase();
-    const pin = newPin(t);
+    const { pin, offset } = requestId ? newPin(t, playerId) : { pin: newPin(t) };
     const entry = store.append({
       type: 'play_open', playerId, terminalId: id, agencyId: t.agencyId, by: a.username,
       amount, payment, pinHash: pinDigest(playerId, pin),
+      ...cashEntry, ...(requestId && { rechargeRequest: { id: requestId, signature, pinOffset: offset } }),
     });
     pinLimit.reset(id);
     return { ...playView(store.playSessions.get(entry.playerId)), pin };
   });
 
   route('POST', '/admin/api/play-sessions/:id/pin', (req, { id }) => {
-    const a = requireAdmin(req);
+    const a = requirePanel(req);
     const p = ownedPlay(a, id);
     if (p.status !== 'waiting') fail(409, 'Solo se puede renovar el PIN antes de iniciar el juego');
     const pin = newPin(getTerminal(p.terminalId));
@@ -338,7 +368,7 @@ export function setupTerminals({ store, accounting, catalog, route, fail, sessio
   });
 
   route('POST', '/admin/api/play-sessions/:id/cashout', (req, { id }, body) => {
-    const a = requireAdmin(req);
+    const a = requirePanel(req);
     const p = ownedPlay(a, id);
     if (body.activation !== activation(p)) fail(409, 'La sesión cambió. Actualiza el panel de terminales.');
     if (isOpen(p)) {
@@ -349,7 +379,7 @@ export function setupTerminals({ store, accounting, catalog, route, fail, sessio
   });
 
   route('POST', '/admin/api/play-sessions/:id/pay', (req, { id }, body) => {
-    const a = requireAdmin(req);
+    const a = requirePanel(req);
     const p = ownedPlay(a, id);
     if (p.cashoutSeq === undefined || body.reference !== reference(p.cashoutSeq)) {
       fail(409, 'El retiro cambió. Actualiza la lista de retiros pendientes.');
@@ -357,7 +387,10 @@ export function setupTerminals({ store, accounting, catalog, route, fail, sessio
     if (p.ticket && !matchesCode(store.ledger.entries[p.cashoutSeq - 1], body.code)) fail(403, 'Código de ticket incorrecto');
     if (p.status === 'paid') return { ...playView(p), alreadyPaid: true };
     if (p.status !== 'pending') fail(409, 'Esta sesión no tiene un retiro pendiente');
-    store.append({ type: 'play_paid', ...eventsFor(p), by: a.username, cashoutSeq: p.cashoutSeq });
+    const cashEntry = cash.tag(a, body.shiftId, {
+      currency: 'VES', amountCents: payoutCents(p), method: 'Efectivo', cash: true,
+    }, true);
+    store.append({ type: 'play_paid', ...eventsFor(p), by: a.username, cashoutSeq: p.cashoutSeq, ...cashEntry });
     return playView(p);
   });
 

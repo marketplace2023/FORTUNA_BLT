@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Ledger } from './ledger.js';
+import { CashBook } from './cash.js';
 
 const newMeter = () => ({ rounds: 0, coinIn: 0, coinOut: 0, hits: 0, features: 0, maxWin: 0, lastAt: null });
 export const newMeters = () => ({ real: newMeter(), demo: newMeter(), games: {}, days: {} });
@@ -45,6 +46,7 @@ export class Store {
   }
 
   rebuild() {
+    this.cash = new CashBook();
     this.balances = new Map();
     this.meters = newMeters();
     this.agencyMeters = new Map();
@@ -67,6 +69,7 @@ export class Store {
   }
 
   apply(e) {
+    this.cash.apply(e);
     if (e.type === 'round') {
       this.balances.set(e.playerId, (this.balances.get(e.playerId) || 0) - e.bet + e.win);
       recordRound(this.meters, e);
@@ -118,7 +121,7 @@ export class Store {
       this.balances.set(e.playerId, e.amount);
       this.currentPlays.set(e.terminalId, e.playerId);
     } else if (e.type === 'play_paid') {
-      Object.assign(this.playSessions.get(e.playerId), { status: 'paid', paidAt: e.ts });
+      Object.assign(this.playSessions.get(e.playerId), { status: 'paid', paidAt: e.ts, paidCents: e.cashMovement?.amountCents });
     } else if (e.type === 'admin' && e.action === 'terminal_games') {
       this.terminalDisabledGames.set(e.target, e.detail.after);
     } else if (e.type === 'admin' && (e.action === 'payment_account_create' || e.action === 'payment_account_update')) {

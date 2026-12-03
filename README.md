@@ -37,6 +37,15 @@ Variables de entorno: `PORT`, `DATA_DIR` (por defecto `./data`), `SITE_NAME`, `A
 
 **Finanzas** muestra los cobros de recargas por cuenta y su historial. Al editar o desactivar una cuenta se conservan los datos con los que se registraron sus cobros.
 
+### Usuarios y turnos de caja
+
+1. Entra al panel con la cuenta de la agencia. Desde **Usuarios → Agregar cajero**, crea una cuenta personal por cajero. Los cajeros usan sus propias credenciales para entrar en `/admin` y operar las terminales y su caja.
+2. En **Caja → Agregar caja**, registra un cajón físico. Al registrar la primera caja, la agencia empieza a exigir un turno abierto para cobrar recargas y pagar retiros. Puedes tener varias cajas, cada una con un turno abierto y un responsable a la vez.
+3. En **Finanzas**, agrega el tipo de pago **Efectivo** a las cuentas receptoras que admitan cobros en efectivo. El arqueo mantiene bolívares y dólares por separado. Los demás cobros se muestran por medio de pago en el detalle del turno. Los tickets se pagan en efectivo en bolívares, al céntimo.
+4. Al abrir el turno, declara el fondo inicial por moneda. Usa **Registrar movimiento** para entradas o salidas manuales, como reponer fondo o retirar efectivo del cajón. Al cerrar, indica el efectivo contado y explica cualquier diferencia. Desde **Cierres** se pueden consultar el arqueo y sus operaciones.
+
+Al cerrar el turno, las sesiones de juego pueden continuar y los tickets pendientes se pueden pagar en el turno siguiente. Si un cajero deja un turno abierto, la administración de su agencia puede cerrarlo desde el detalle de la caja, registrando el conteo. Los cobros anteriores a la activación de Caja se conservan en Finanzas.
+
 Una terminal admite una sesión activa o en espera de PIN a la vez. Puede recibir una nueva sesión mientras hay tickets pendientes. Los retiros pendientes se conservan al reiniciar el servidor. La máquina sigue vinculada y el jugador vuelve a desbloquear la sesión con su PIN original o, si la reanudó, con el ticket que usó en esa terminal. La agencia puede renovar el PIN antes de que se use o cerrar una sesión desde el panel.
 
 Las terminales anteriores conservan su nombre. Si faltaba, se genera uno a partir de su número anterior, como **Terminal 5**. Si había nombres repetidos en la misma agencia, se distinguen con un sufijo que aparece en el panel.

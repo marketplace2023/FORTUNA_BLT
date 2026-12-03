@@ -141,6 +141,44 @@ input:is([type="checkbox"], [type="radio"]) { width: 16px; height: 16px; margin:
 .form .check-label { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; }
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 16px; margin-top: 4px; border-top: 1px solid var(--line); }
 
+.operations-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+}
+.operations-notice p, .operations-note p { margin: 4px 0 0; color: var(--mute); overflow-wrap: anywhere; }
+.operations-note { border-top: 1px solid var(--line); }
+.operations-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.operations-help { margin: 0; font-size: 13px; }
+.operations-help:empty { display: none; }
+.operations-cell-label { display: none; }
+
+@media (max-width: 640px), (pointer: coarse) {
+  .operations-view .btn, .operations-form .btn { min-height: 44px; }
+}
+
+@media (max-width: 640px) {
+  .operations-summary .t :is(th, td) { padding: 10px 8px; white-space: normal; }
+  .operations-summary .t :is(th, td):first-child { padding-left: 14px; }
+  .operations-summary .t :is(th, td):last-child { padding-right: 14px; }
+  .operations-stacked, .operations-stacked tbody { display: block; }
+  .operations-stacked thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .operations-stacked tr { display: grid; gap: 6px; padding: 14px; border-bottom: 1px solid var(--line); }
+  .operations-stacked tr:last-child { border-bottom: 0; }
+  .operations-stacked td { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; overflow-wrap: anywhere; }
+  .operations-stacked.t td { padding: 0; border: 0; white-space: normal; }
+  .operations-stacked td:first-child { font-weight: 650; }
+  .operations-stacked td:last-child:not(:empty) { margin-top: 4px; }
+  .operations-stacked td:empty { display: none; }
+  .operations-cell-label { display: inline; flex: 0 0 auto; color: var(--mute); font-size: 12px; }
+}
+
 .settings-nav {
   display: flex;
   gap: 20px;

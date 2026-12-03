@@ -1,5 +1,6 @@
 import { api, money, bolivares, el, toast } from '/js/api.js';
-import { MAX_RECHARGE, paymentAmounts } from '/js/payment-amount.js';
+import { isCashMethod, MAX_RECHARGE, paymentAmounts } from '/js/payment-amount.js';
+import { operationsViews, newRequestId } from './operations.js';
 
 const $ = (s) => document.querySelector(s);
 const view = $('#view');
@@ -25,6 +26,8 @@ const caracasDateTime = new Intl.DateTimeFormat('es-VE', {
 const rateDate = (date) => date.length === 10
   ? date.split('-').reverse().join('/')
   : caracasDateTime.format(new Date(date));
+const cashier = () => ME?.role === 'cashier';
+const allowedView = (name) => !cashier() || ['cash', 'terminals', 'settings'].includes(name);
 
 // ───────────── Sesión ─────────────
 async function boot() {
@@ -34,11 +37,14 @@ async function boot() {
   $('#login').hidden = true;
   $('#app').hidden = false;
   $('#who').textContent = ME.username;
-  GAMES = await api('/admin/api/games');
+  $('#barStats').replaceChildren();
+  document.querySelectorAll('#nav a').forEach((link) => { link.hidden = !allowedView(link.dataset.v); });
+  GAMES = cashier() ? [] : await api('/admin/api/games');
   route();
 }
 
 function renderLogin() {
+  $('#loginUserLabel').textContent = registering ? 'Usuario de la agencia' : 'Usuario';
   $('#loginSubmit').textContent = registering ? 'Crear agencia' : 'Entrar';
   $('#registerToggle').textContent = registering ? 'Ya tengo una agencia' : 'Registrar agencia';
   const password = $('#loginForm').elements.password;
@@ -91,18 +97,24 @@ side.addEventListener('keydown', (event) => {
 mobileNav.addEventListener('change', () => setMenuOpen(false));
 window.addEventListener('hashchange', route);
 
-const VIEWS = { dashboard, terminals, accounting, rounds, games, par, audit, settings };
+const { users, cash } = operationsViews({ view, modal, openForm, viewHeader, card, table, dt, currencyAmount, cashier });
+const VIEWS = { dashboard, terminals, cash, accounting, users, rounds, games, par, audit, settings };
 async function route() {
   if (!ME) return;
   if (location.hash === '#players') history.replaceState(null, '', '#terminals');
-  const [v, arg] = (location.hash.slice(1) || 'terminals').split('/');
+  let [v, arg] = (location.hash.slice(1) || (cashier() ? 'cash' : 'terminals')).split('/');
+  if (!allowedView(v)) {
+    history.replaceState(null, '', '#cash');
+    v = 'cash';
+    arg = undefined;
+  }
   document.querySelectorAll('#nav a').forEach((a) => {
     if (a.dataset.v === v) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
   setMenuOpen(false);
   view.replaceChildren(el('div', { class: 'empty' }, 'Cargando…'));
-  try { await (VIEWS[v] || dashboard)(arg && decodeURIComponent(arg)); }
+  try { await (Object.hasOwn(VIEWS, v) ? VIEWS[v] : dashboard)(arg && decodeURIComponent(arg)); }
   catch (e) { if (e.status === 401) return boot(); view.replaceChildren(el('div', { class: 'empty' }, e.message)); }
 }
 
@@ -114,12 +126,16 @@ function card(title, sub, body, actions) {
     el('div', { class: 'card-h' }, el('div', {}, el('h2', {}, title), sub ? el('div', { class: 'sub' }, sub) : null), actions || null),
     body);
 }
-function table(headers, rows, { onRow } = {}) {
+function table(headers, rows, { onRow, stacked = false } = {}) {
   if (!rows.length) return el('div', { class: 'empty' }, 'Sin datos');
-  return el('table', { class: 't' },
-    el('thead', {}, el('tr', {}, headers.map((h) => el('th', { class: h.num ? 'num' : '' }, h.label ?? h)))),
-    el('tbody', {}, rows.map((r) => {
-      const tr = el('tr', { class: onRow ? 'click' : '' }, r.cells.map((c, i) => el('td', { class: headers[i]?.num ? 'num' : '' }, c)));
+  return el('table', { class: stacked ? 't operations-stacked' : 't', role: stacked ? 'table' : null },
+    el('thead', { role: stacked ? 'rowgroup' : null }, el('tr', { role: stacked ? 'row' : null },
+      headers.map((h) => el('th', { scope: 'col', role: stacked ? 'columnheader' : null, class: h.num ? 'num' : '' }, h.label ?? h)))),
+    el('tbody', { role: stacked ? 'rowgroup' : null }, rows.map((r) => {
+      const tr = el('tr', { role: stacked ? 'row' : null, class: onRow ? 'click' : '' }, r.cells.map((c, i) => el('td', {
+        role: stacked ? 'cell' : null, class: headers[i]?.num ? 'num' : '',
+      }, stacked && i > 0 && i < r.cells.length - 1
+        ? el('span', { class: 'operations-cell-label', 'aria-hidden': 'true' }, headers[i].label ?? headers[i]) : null, c)));
       if (onRow) tr.addEventListener('click', () => onRow(r.data));
       return tr;
     })));
@@ -140,10 +156,10 @@ function openModal(title, ...body) {
   if (!modal.open) modal.showModal();
 }
 
-function openForm(title, body, label, submit) {
+function openForm(title, body, label, submit, className = 'form') {
   const button = el('button', { class: 'btn primary', type: 'submit' }, label);
   const error = el('p', { class: 'err', role: 'alert' });
-  const form = el('form', { class: 'form' }, ...body, error,
+  const form = el('form', { class: className }, ...body, error,
     el('div', { class: 'form-actions' },
       el('button', { class: 'btn', type: 'button', onclick: () => modal.close() }, 'Cancelar'), button));
   form.onsubmit = async (event) => {
@@ -351,6 +367,7 @@ function framesOf(res, game) {
 // ───────────── Terminales ─────────────
 async function terminals() {
   const machines = el('div', {}, el('p', { class: 'terminal-empty', role: 'status' }, 'Cargando terminales…'));
+  const cashNotice = el('div', { class: 'operations-notice', hidden: true });
   const pending = el('div', { class: 'card-b flush terminal-pending' });
   const recent = el('div', { class: 'card-b flush' });
   const search = el('input', {
@@ -361,6 +378,10 @@ async function terminals() {
   const sessionPath = (p, name) => `play-sessions/${p.id}/${name}`;
   const sessionBalance = (t) => t.play ? bolivares(t.play.balance) : '—';
   const machineState = (terminals) => JSON.stringify(terminals, (key, value) => key === 'balance' ? undefined : value);
+  const cashState = (cash) => `${cash.required}:${cash.shift?.id ?? ''}`;
+  const needsShift = () => data.cash.required && !data.cash.shift;
+  const openCashLink = () => el('a', { class: 'btn sm', href: '#cash' }, 'Ir a Caja');
+  const actualPayout = (play) => data.cash.required ? play.payoutCents / 100 : play.payout;
   let data;
   let loading = false;
 
@@ -374,20 +395,25 @@ async function terminals() {
     }
     pending.replaceChildren(table(['Terminal', 'Importe', 'Cierre', 'Referencia', ''], matches
       .map((p) => ({ cells: [
-        el('strong', {}, p.name), bolivares(p.payout), dt(p.closedAt), el('code', {}, p.reference),
-        action('Registrar pago', () => formDialog('Registrar pago', [
-          el('p', {}, `${p.name} · ${p.reference} · ${bolivares(p.payout)}`),
-          p.ticket ? el('label', {}, 'Código del ticket',
-            el('input', { name: 'code', type: 'password', maxlength: 32, autocomplete: 'off', required: true })) : null,
-          el('p', {}, 'Entrega el efectivo cuando el sistema confirme el retiro.'),
-        ], 'Confirmar pago', async ({ code }) => {
-          const result = await post(sessionPath(p, 'pay'), { reference: p.reference, code });
-          if (result.alreadyPaid) {
-            openModal('Retiro ya registrado', el('p', {}, `El pago de ${p.reference} ya figura en el registro de auditoría.`));
-          } else {
-            openModal('Pago registrado', el('p', {}, `Entrega ${bolivares(result.payout)} al jugador. Referencia ${result.reference}.`));
-          }
-        })),
+        el('strong', {}, p.name), bolivares(actualPayout(p)), dt(p.closedAt), el('code', {}, p.reference),
+        needsShift() ? openCashLink() : action('Registrar pago', () => {
+          const shift = data.cash.shift;
+          formDialog('Registrar pago', [
+            el('p', {}, `${p.name} · ${p.reference} · ${bolivares(actualPayout(p))}`),
+            shift ? el('p', { class: 'mute' }, `${shift.drawerName} · Efectivo en bolívares`) : null,
+            p.ticket ? el('label', {}, 'Código del ticket',
+              el('input', { name: 'code', type: 'password', maxlength: 32, autocomplete: 'off', required: true })) : null,
+            el('p', {}, 'Entrega el efectivo cuando el sistema confirme el retiro.'),
+          ], 'Confirmar pago', async ({ code }) => {
+            const result = await post(sessionPath(p, 'pay'), { reference: p.reference, code, shiftId: shift?.id });
+            if (result.alreadyPaid) {
+              openModal('Retiro ya registrado', el('p', {}, `El pago de ${p.reference} ya figura en el registro de auditoría.`));
+            } else {
+              const paid = result.paidCents === undefined ? result.payout : result.paidCents / 100;
+              openModal('Pago registrado', el('p', {}, `Entrega ${bolivares(paid)} al jugador. Referencia ${result.reference}.`));
+            }
+          });
+        }),
       ] }))));
   }
 
@@ -403,13 +429,13 @@ async function terminals() {
       const mainActionClass = 'btn sm primary terminal-action';
       let mainAction;
       if (active) {
-        mainAction = el('a', { class: 'btn sm terminal-action', href: `#rounds/player:${p.id}` }, 'Rondas');
+        if (!cashier()) mainAction = el('a', { class: 'btn sm terminal-action', href: `#rounds/player:${p.id}` }, 'Rondas');
       } else if (p) {
         mainAction = action('Renovar PIN', () => formDialog('Renovar PIN', [
           el('p', {}, `El PIN anterior de ${t.name} dejará de funcionar.`),
         ], 'Generar nuevo PIN', async () => showPin(await post(sessionPath(p, 'pin')))), mainActionClass);
       } else {
-        mainAction = action('Abrir sesión', ({ currentTarget }) => recharge(t, currentTarget), mainActionClass);
+        mainAction = needsShift() ? openCashLink() : action('Abrir sesión', ({ currentTarget }) => recharge(t, currentTarget), mainActionClass);
       }
 
       const optionsId = `terminal-options-${t.id}`;
@@ -418,13 +444,13 @@ async function terminals() {
         'aria-label': `Opciones de ${t.name}`,
       }, 'Opciones');
       const menu = el('div', { id: optionsId, class: 'terminal-menu', popover: 'auto' },
-        p && !active ? el('a', { class: 'terminal-menu-action', href: `#rounds/player:${p.id}` }, 'Rondas') : null);
+        p && !active && !cashier() ? el('a', { class: 'terminal-menu-action', href: `#rounds/player:${p.id}` }, 'Rondas') : null);
       const menuAction = (label, handler, classes = 'terminal-menu-action') => action(label, () => {
         menu.hidePopover();
         options.focus();
         handler();
       }, classes);
-      menu.append(menuAction('Configurar juegos', () => configureGames(t)));
+      if (!cashier()) menu.append(menuAction('Configurar juegos', () => configureGames(t)));
       if (t.payoutPending) menu.append(menuAction('Ver retiros', () => {
         search.value = t.name;
         drawPayments();
@@ -433,7 +459,7 @@ async function terminals() {
       if (p) {
         menu.append(menuAction('Cerrar sesión', () => formDialog('Cerrar sesión de juego', [
           el('p', {}, `${t.name} quedará bloqueada. El saldo disponible al cerrar se enviará a retiros pendientes.`),
-        ], 'Cerrar y liquidar', async () => {
+        ], 'Cerrar sesión de juego', async () => {
           const result = await post(sessionPath(p, 'cashout'), { activation: p.activation });
           openModal('Sesión cerrada', el('p', {}, `${result.reference} · ${bolivares(result.payout)}`));
         }), 'terminal-menu-action terminal-close'));
@@ -445,7 +471,7 @@ async function terminals() {
         el('dl', { class: 'terminal-card-balance' },
           el('dt', {}, 'Saldo de sesión'),
           el('dd', { class: p ? '' : 'mute' }, sessionBalance(t))),
-        el('div', { class: 'terminal-card-actions' }, mainAction, options, menu));
+        el('div', { class: 'terminal-card-actions' }, mainAction, menu.childElementCount ? [options, menu] : null));
     });
     machines.replaceChildren(el('ul', { class: 'terminal-grid', role: 'list' }, cards));
   }
@@ -458,7 +484,16 @@ async function terminals() {
       const next = await api('/admin/api/terminals');
       const previous = data;
       data = next;
-      if (!previous || machineState(previous.terminals) !== machineState(data.terminals)) {
+      const cashChanged = !previous || cashState(previous.cash) !== cashState(data.cash);
+      if (cashChanged) {
+        cashNotice.hidden = !data.cash.required;
+        const shift = data.cash.shift;
+        cashNotice.replaceChildren(
+          el('div', {}, el('strong', {}, shift ? `Turno abierto · ${shift.drawerName}` : 'Turno de caja requerido'),
+            shift ? null : el('p', {}, 'Abre un turno para cobrar recargas y pagar retiros.')),
+          openCashLink());
+      }
+      if (cashChanged || machineState(previous.terminals) !== machineState(data.terminals)) {
         drawMachines();
       } else {
         machines.querySelectorAll('.terminal-card-balance dd').forEach((cell, i) => {
@@ -466,11 +501,12 @@ async function terminals() {
           if (cell.textContent !== balance) cell.textContent = balance;
         });
       }
-      if (!previous || JSON.stringify(previous.pending) !== JSON.stringify(data.pending)) drawPayments();
+      if (cashChanged || JSON.stringify(previous.pending) !== JSON.stringify(data.pending)) drawPayments();
       if (!previous || JSON.stringify(previous.recent) !== JSON.stringify(data.recent)) {
         recent.replaceChildren(data.recent.length
           ? table(['Referencia', 'Terminal', 'Recarga', 'Retiro', 'Estado', 'Cierre'], data.recent.map((p) => ({ cells: [
-            el('a', { class: 'mono', href: `#rounds/player:${p.id}` }, p.reference), p.name, bolivares(p.initial), bolivares(p.payout),
+            cashier() ? el('code', {}, p.reference) : el('a', { class: 'mono', href: `#rounds/player:${p.id}` }, p.reference),
+            p.name, bolivares(p.initial), bolivares(p.paidCents === undefined ? p.payout : p.paidCents / 100),
             p.status === 'paid' ? 'Pagado' : 'Cerrado sin saldo', dt(p.closedAt),
           ] })))
           : el('p', { class: 'terminal-empty' }, 'Aún no hay sesiones liquidadas.'));
@@ -497,6 +533,8 @@ async function terminals() {
   async function recharge(t, button) {
     button.disabled = true;
     const title = `Abrir sesión · ${t.name}`;
+    const shift = data.cash.shift;
+    const requestId = newRequestId();
     let accounts, currency;
     try {
       [accounts, currency] = await Promise.all([
@@ -507,8 +545,9 @@ async function terminals() {
     finally { button.disabled = false; }
     if (!machines.isConnected) return;
     if (!accounts.length) {
-      openModal(title, el('p', {}, 'Agrega una cuenta activa para registrar el cobro de la recarga.'),
-        el('div', { class: 'row' }, el('a', { class: 'btn primary', href: '#accounting', onclick: () => modal.close() }, 'Ir a Finanzas')));
+      openModal(title, el('p', {}, cashier() ? 'Solicita a la administración que habilite una cuenta receptora.'
+        : 'Agrega una cuenta activa para registrar el cobro de la recarga.'), cashier() ? null
+        : el('div', { class: 'row' }, el('a', { class: 'btn primary', href: '#accounting', onclick: () => modal.close() }, 'Ir a Finanzas')));
       return;
     }
 
@@ -525,7 +564,8 @@ async function terminals() {
         ` por USD · ${rateNames[quote.source]}`, quote.source !== 'manual'
           ? ` · ${rateDate(quote.date)}${currency.unavailable ? ' · Tasa guardada' : ''}` : null)
       : el('span', {}, 'Tasa no disponible. ',
-        el('a', { href: '#settings/currency', onclick: () => modal.close() }, 'Revisar configuración de moneda')));
+        cashier() ? 'Consulta con la administración.'
+          : el('a', { href: '#settings/currency', onclick: () => modal.close() }, 'Revisar configuración de moneda')));
     const preview = el('p', { class: 'mute', role: 'status' });
     const selectedAccount = () => accounts.find((a) => a.id === account.value);
     function updatePreview() {
@@ -538,7 +578,8 @@ async function terminals() {
         const display = usd && currency.settings.primary === 'USD'
           ? `${usd} · ${bs}`
           : [bs, usd].filter(Boolean).join(' · ');
-        preview.textContent = `Recarga de la terminal: ${display}`;
+        const cash = shift && method.value && isCashMethod(method.value);
+        preview.textContent = `Recarga de la terminal: ${display}${cash ? ` · Efectivo en ${shift.drawerName}` : ''}`;
       } catch { preview.textContent = 'Recarga de la terminal: —'; }
     }
     function updateAccount() {
@@ -555,6 +596,7 @@ async function terminals() {
       updatePreview();
     }
     account.onchange = updateAccount;
+    method.addEventListener('change', updatePreview);
     amount.oninput = updatePreview;
     updateAccount();
     formDialog(title, [
@@ -567,9 +609,12 @@ async function terminals() {
     ], 'Confirmar cobro y generar PIN', async (fields) => {
       const { currency: paidIn } = selectedAccount();
       if (paidIn === 'USD' && !quote) throw new Error('Configura una tasa antes de confirmar un cobro en dólares.');
-      showPin(await post(`terminals/${t.id}/sessions`, {
+      const result = await post(`terminals/${t.id}/sessions`, {
         ...fields, amount: amount.valueAsNumber, expectedRateUnits: paidIn === 'USD' ? quote.units : undefined,
-      }));
+        shiftId: shift?.id, requestId,
+      });
+      if (result.pin) showPin(result);
+      else openModal('Cobro ya registrado', el('p', {}, `La recarga de ${result.name} ya está registrada. Consulta el estado de la terminal.`));
     });
   }
   function configureGames(t) {
@@ -611,7 +656,8 @@ async function terminals() {
   view.replaceChildren(el('div', { class: 'terminals-view' },
     el('header', { class: 'terminals-header' },
       el('h1', {}, 'Terminales'),
-      action('+ Crear terminal', create)),
+      cashier() ? null : action('+ Crear terminal', create)),
+    cashNotice,
     el('section', { class: 'terminal-machines', 'aria-labelledby': 'terminal-machines-title' },
       el('div', { class: 'terminal-machines-header' },
         el('h2', { id: 'terminal-machines-title' }, 'Máquinas'),
@@ -691,6 +737,7 @@ async function accounting() {
         name: 'methods', required: true, maxlength: 504, placeholder: 'Pago móvil, Transferencia, Punto de venta, Zelle',
         value: account?.methods.join(', '),
       })),
+      el('p', { class: 'mute operations-help' }, 'Usa el tipo de pago «Efectivo» para que los cobros cuenten en el arqueo de caja.'),
       account ? el('label', { class: 'check-label' }, el('input', { type: 'checkbox', name: 'active', checked: account.active }), 'Cuenta activa') : null,
     ], 'Guardar cuenta', async ({ name, bank, currency, methods, active }) => {
       const path = account ? `/admin/api/accounting/accounts/${account.id}` : '/admin/api/accounting/accounts';
@@ -852,6 +899,8 @@ async function audit() {
   const sel = el('select', { onchange: (e) => { type = e.target.value; load(); } },
     el('option', { value: '' }, 'Todo salvo rondas'),
     el('option', { value: 'play_open' }, 'Recargas'), el('option', { value: 'play_cashout' }, 'Retiros'), el('option', { value: 'play_paid' }, 'Pagos en la agencia'),
+    el('option', { value: 'cash_open' }, 'Aperturas de caja'), el('option', { value: 'cash_close' }, 'Cierres de caja'),
+    el('option', { value: 'cash_adjust' }, 'Movimientos de efectivo'),
     el('option', { value: 'admin' }, 'Acciones de administración'), el('option', { value: 'round' }, 'Rondas'),
     ME.role === 'owner' ? [
       el('option', { value: 'bcv_rates' }, 'Tasas del BCV'),
@@ -868,6 +917,13 @@ async function audit() {
 }
 function describe(e) {
   if (e.type === 'bcv_rates') return `${rateDate(e.date)} · ${rateText(e.usd)} por USD · ${rateText(e.eur)} por EUR`;
+  if (e.type === 'cash_drawer') return `Caja registrada · ${e.name}`;
+  if (e.type === 'cash_open') return `Turno ${e.shiftId} · Fondo ${currencyAmount('VES', e.initial.VES)} · ${currencyAmount('USD', e.initial.USD)}`;
+  if (e.type === 'cash_close') return `Turno ${e.shiftId} · Diferencia ${currencyAmount('VES', e.difference.VES)} · ${currencyAmount('USD', e.difference.USD)}`;
+  if (e.type === 'cash_adjust') {
+    const { currency, amountCents } = e.cashMovement;
+    return `${e.direction === 'in' ? 'Entrada' : 'Salida'} · ${currencyAmount(currency, amountCents)} · ${e.reason}`;
+  }
   const session = `${e.username || ''} · ${e.playerId}`;
   if (e.type === 'play_open') {
     const p = e.payment;
@@ -887,10 +943,10 @@ function describe(e) {
 
 // ───────────── Configuración ─────────────
 async function settings(section) {
-  const security = section === 'security';
+  const security = cashier() || section === 'security';
   const content = el('div', { class: 'settings-content' });
   view.replaceChildren(viewHeader('Configuración'),
-    el('nav', { class: 'settings-nav', 'aria-label': 'Configuración' },
+    cashier() ? null : el('nav', { class: 'settings-nav', 'aria-label': 'Configuración' },
       el('a', { href: '#settings/currency', 'aria-current': security ? null : 'page' }, 'Moneda'),
       el('a', { href: '#settings/security', 'aria-current': security ? 'page' : null }, 'Seguridad')),
     content);

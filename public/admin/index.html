@@ -15,6 +15,8 @@
   <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0" hidden>
     <symbol id="icon-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
     <symbol id="icon-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></symbol>
+    <symbol id="icon-cash" viewBox="0 0 24 24"><path d="M5 4h14l2 7v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7l2-7Zm-2 7h18m-11 4h4"/></symbol>
+    <symbol id="icon-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m2-15a3 3 0 0 1 0 6m4 9v-2a4 4 0 0 0-3-4"/></symbol>
     <symbol id="icon-accounting" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18m4-13h4m-4 4h4m-4 4h2"/></symbol>
     <symbol id="icon-rounds" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8m0-5v5h5m4-1v5l3 2"/></symbol>
     <symbol id="icon-games" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01" stroke-width="2.8"/></symbol>
@@ -28,7 +30,7 @@
   <div class="login" id="login" hidden>
     <form class="login-card" id="loginForm">
       <div class="logo"><img class="logo-mark" src="/favicon.svg" alt=""><div><strong data-site>VLT</strong><small>Panel de la agencia</small></div></div>
-      <label>Usuario de la agencia<input name="username" autocomplete="username" minlength="3" maxlength="20" pattern="[a-zA-Z0-9_]+" required></label>
+      <label><span id="loginUserLabel">Usuario</span><input name="username" autocomplete="username" minlength="3" maxlength="20" pattern="[a-zA-Z0-9_]+" required></label>
       <label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
       <p class="err" id="loginErr" role="alert"></p>
       <button class="btn primary wide" id="loginSubmit" type="submit">Entrar</button>
@@ -47,7 +49,9 @@
       <nav id="nav" aria-label="Administración">
         <a href="#dashboard" data-v="dashboard"><svg class="icon" aria-hidden="true"><use href="#icon-dashboard"/></svg>Dashboard</a>
         <a href="#terminals" data-v="terminals"><svg class="icon" aria-hidden="true"><use href="#icon-terminal"/></svg>Terminales</a>
+        <a href="#cash" data-v="cash"><svg class="icon" aria-hidden="true"><use href="#icon-cash"/></svg>Caja</a>
         <a href="#accounting" data-v="accounting"><svg class="icon" aria-hidden="true"><use href="#icon-accounting"/></svg>Finanzas</a>
+        <a href="#users" data-v="users"><svg class="icon" aria-hidden="true"><use href="#icon-users"/></svg>Usuarios</a>
         <a href="#rounds" data-v="rounds"><svg class="icon" aria-hidden="true"><use href="#icon-rounds"/></svg>Rondas</a>
         <a href="#games" data-v="games"><svg class="icon" aria-hidden="true"><use href="#icon-games"/></svg>Juegos</a>
         <a href="#par" data-v="par"><svg class="icon" aria-hidden="true"><use href="#icon-par"/></svg>Matemática (PAR)</a>

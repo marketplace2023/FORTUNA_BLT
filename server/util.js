@@ -20,3 +20,4 @@ export function canonical(v) {
 export const sig3 = (x) => Number(Number(x).toPrecision(3));
 
 export const randomId = (bytes = 12) => crypto.randomBytes(bytes).toString('hex');
+export const validCashRequestId = (id) => typeof id === 'string' && /^[a-zA-Z0-9_-]{16,80}$/.test(id);
