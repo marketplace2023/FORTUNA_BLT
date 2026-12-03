@@ -27,7 +27,8 @@ const rateDate = (date) => date.length === 10
   ? date.split('-').reverse().join('/')
   : caracasDateTime.format(new Date(date));
 const cashier = () => ME?.role === 'cashier';
-const allowedView = (name) => !cashier() || ['cash', 'terminals', 'settings'].includes(name);
+const allowedView = (name, section) => !cashier() || name === 'cash' || name === 'terminals'
+  || (name === 'settings' && section !== 'games');
 
 // ───────────── Sesión ─────────────
 async function boot() {
@@ -98,29 +99,53 @@ mobileNav.addEventListener('change', () => setMenuOpen(false));
 window.addEventListener('hashchange', route);
 
 const { users, cash } = operationsViews({ view, modal, openForm, viewHeader, card, table, dt, currencyAmount, cashier });
-const VIEWS = { dashboard, terminals, cash, accounting, users, rounds, games, par, audit, settings };
+const VIEWS = { dashboard, terminals, cash, accounting, users, audit, settings };
+const LEGACY_ROUTES = { players: 'terminals', games: 'settings/games', rounds: 'audit/rounds', par: 'audit/par' };
 async function route() {
   if (!ME) return;
-  if (location.hash === '#players') history.replaceState(null, '', '#terminals');
-  let [v, arg] = (location.hash.slice(1) || (cashier() ? 'cash' : 'terminals')).split('/');
-  if (!allowedView(v)) {
-    history.replaceState(null, '', '#cash');
-    v = 'cash';
-    arg = undefined;
+  try {
+    let [v, section, arg] = (location.hash.slice(1) || (cashier() ? 'cash' : 'terminals')).split('/');
+    if (Object.hasOwn(LEGACY_ROUTES, v)) {
+      const path = [LEGACY_ROUTES[v], section].filter(Boolean).join('/');
+      history.replaceState(null, '', `#${path}`);
+      [v, section, arg] = path.split('/');
+    }
+    section = section && decodeURIComponent(section);
+    if (!allowedView(v, section)) {
+      history.replaceState(null, '', '#cash');
+      v = 'cash';
+      section = arg = undefined;
+    }
+    document.querySelectorAll('#nav a').forEach((a) => {
+      if (a.dataset.v === v) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+    setMenuOpen(false);
+    if (v !== 'audit' && v !== 'settings') view.replaceChildren(el('div', { class: 'empty' }, 'Cargando…'));
+    await (Object.hasOwn(VIEWS, v) ? VIEWS[v] : dashboard)(section, arg && decodeURIComponent(arg));
   }
-  document.querySelectorAll('#nav a').forEach((a) => {
-    if (a.dataset.v === v) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
-  });
-  setMenuOpen(false);
-  view.replaceChildren(el('div', { class: 'empty' }, 'Cargando…'));
-  try { await (Object.hasOwn(VIEWS, v) ? VIEWS[v] : dashboard)(arg && decodeURIComponent(arg)); }
   catch (e) { if (e.status === 401) return boot(); view.replaceChildren(el('div', { class: 'empty' }, e.message)); }
 }
 
 function viewHeader(title, actions) {
   return el('header', { class: 'view-header' }, el('h1', {}, title), actions);
 }
+
+async function sectionView(title, tabs, current, render, contentClass) {
+  const focusTab = view.contains(document.activeElement) && document.activeElement.closest('.section-nav');
+  const nav = tabs.length > 1 ? el('nav', { class: 'section-nav', 'aria-label': title },
+    tabs.map(([href, label]) => el('a', { href, 'aria-current': href === current ? 'page' : null }, label))) : null;
+  const content = el('div', { class: contentClass }, el('div', { class: 'empty', role: 'status' }, 'Cargando…'));
+  view.replaceChildren(...[viewHeader(title), nav, content].filter(Boolean));
+  if (focusTab) nav?.querySelector('[aria-current="page"]')?.focus();
+  try { await render(content); }
+  catch (error) {
+    if (!content.isConnected) return;
+    if (error.status === 401) throw error;
+    content.replaceChildren(el('div', { class: 'empty', role: 'alert' }, error.message));
+  }
+}
+
 function card(title, sub, body, actions) {
   return el('section', { class: 'card' },
     el('div', { class: 'card-h' }, el('div', {}, el('h2', {}, title), sub ? el('div', { class: 'sub' }, sub) : null), actions || null),
@@ -198,7 +223,7 @@ async function dashboard() {
     card('Rendimiento por juego', 'RTP teórico (hoja PAR) frente al RTP observado en dinero real. Con pocas rondas la diferencia es normal.', el('div', { class: 'card-b flush' }, table(
       ['Juego', 'Estado', { label: 'Rondas', num: true }, { label: 'Apostado', num: true }, { label: 'Pagado', num: true }, { label: 'GGR', num: true }, { label: 'RTP teórico', num: true }, { label: 'RTP real', num: true }, { label: 'Premio máx.', num: true }],
       d.perGame.map((g) => ({ data: g, cells: [g.name, el('span', { class: `chip ${g.enabled ? 'good' : 'neutral'}` }, g.enabled ? 'activo' : 'apagado'), (g.real?.rounds || 0).toLocaleString('es'), money(g.real?.coinIn), money(g.real?.coinOut), money(g.real?.ggr), pct(g.theoreticalRtp), rtpChip(g.real?.rtp ?? null, g.theoreticalRtp), money(g.real?.maxWin)] })),
-      { onRow: (g) => { location.hash = `rounds/${g.id}`; } },
+      { onRow: (g) => { location.hash = `audit/rounds/${g.id}`; } },
     ))),
     card('Últimas rondas', null, el('div', { class: 'card-b flush' }, roundsTable(d.recent))),
   );
@@ -429,7 +454,7 @@ async function terminals() {
       const mainActionClass = 'btn sm primary terminal-action';
       let mainAction;
       if (active) {
-        if (!cashier()) mainAction = el('a', { class: 'btn sm terminal-action', href: `#rounds/player:${p.id}` }, 'Rondas');
+        if (!cashier()) mainAction = el('a', { class: 'btn sm terminal-action', href: `#audit/rounds/player:${p.id}` }, 'Rondas');
       } else if (p) {
         mainAction = action('Renovar PIN', () => formDialog('Renovar PIN', [
           el('p', {}, `El PIN anterior de ${t.name} dejará de funcionar.`),
@@ -444,7 +469,7 @@ async function terminals() {
         'aria-label': `Opciones de ${t.name}`,
       }, 'Opciones');
       const menu = el('div', { id: optionsId, class: 'terminal-menu', popover: 'auto' },
-        p && !active && !cashier() ? el('a', { class: 'terminal-menu-action', href: `#rounds/player:${p.id}` }, 'Rondas') : null);
+        p && !active && !cashier() ? el('a', { class: 'terminal-menu-action', href: `#audit/rounds/player:${p.id}` }, 'Rondas') : null);
       const menuAction = (label, handler, classes = 'terminal-menu-action') => action(label, () => {
         menu.hidePopover();
         options.focus();
@@ -505,7 +530,7 @@ async function terminals() {
       if (!previous || JSON.stringify(previous.recent) !== JSON.stringify(data.recent)) {
         recent.replaceChildren(data.recent.length
           ? table(['Referencia', 'Terminal', 'Recarga', 'Retiro', 'Estado', 'Cierre'], data.recent.map((p) => ({ cells: [
-            cashier() ? el('code', {}, p.reference) : el('a', { class: 'mono', href: `#rounds/player:${p.id}` }, p.reference),
+            cashier() ? el('code', {}, p.reference) : el('a', { class: 'mono', href: `#audit/rounds/player:${p.id}` }, p.reference),
             p.name, bolivares(p.initial), bolivares(p.paidCents === undefined ? p.payout : p.paidCents / 100),
             p.status === 'paid' ? 'Pagado' : 'Cerrado sin saldo', dt(p.closedAt),
           ] })))
@@ -715,7 +740,7 @@ async function accounting() {
       dt(p.ts), p.accountName, p.method, currencyAmount(p.currency, p.amountCents),
       p.rateUnits === null ? '—' : el('span', {},
         rateFormat.format(p.rateUnits / 10_000), p.rateSource ? ` · ${rateNames[p.rateSource]}` : null),
-      bolivares(p.credits), p.reference || '—', [p.terminal, ' · ', el('a', { class: 'mono', href: `#rounds/player:${p.sessionId}` }, p.sessionId)],
+      bolivares(p.credits), p.reference || '—', [p.terminal, ' · ', el('a', { class: 'mono', href: `#audit/rounds/player:${p.sessionId}` }, p.sessionId)],
       p.by,
     ] }))));
   }
@@ -763,7 +788,7 @@ async function accounting() {
 }
 
 // ───────────── Rondas ─────────────
-async function rounds(arg) {
+async function rounds(content, arg) {
   const st = { game: '', player: '', q: '', demo: '0', minWin: '' };
   if (arg?.startsWith('player:')) st.player = arg.slice(7);
   else if (arg) st.game = arg;
@@ -778,21 +803,33 @@ async function rounds(arg) {
     ME.role === 'owner' ? el('label', {}, 'Tipo', el('select', { onchange: (e) => { st.demo = e.target.value; load(); } }, el('option', { value: '0' }, 'Reales'), el('option', { value: '1' }, 'Demo'), el('option', { value: '' }, 'Todas'))) : null,
     el('label', {}, 'Ganancia mínima', el('input', { type: 'number', min: 0, step: '1', style: { width: '110px' }, onchange: (e) => { st.minWin = e.target.value; load(); } })),
     el('label', {}, 'Buscar', el('input', { type: 'text', placeholder: 'ID de ronda, sesión o terminal', onchange: (e) => { st.q = e.target.value; load(); } })),
-    st.player ? el('button', { class: 'btn sm', type: 'button', onclick: () => { location.hash = 'rounds'; } }, `${st.player} ✕`) : null,
+    st.player ? el('button', { class: 'btn sm', type: 'button', onclick: () => { location.hash = 'audit/rounds'; } }, `${st.player} ✕`) : null,
   );
-  view.replaceChildren(viewHeader('Rondas'), card('Historial de jugadas', 'Haz clic en una ronda para reproducirla desde su semilla.', body, filters));
+  content.replaceChildren(card('Historial de jugadas', 'Haz clic en una ronda para reproducirla desde su semilla.', body, filters));
   await load();
 }
 
 // ───────────── Juegos ─────────────
-async function games() {
-  GAMES = await api('/admin/api/games');
+async function games(content) {
+  const catalog = await api('/admin/api/games');
+  if (!content.isConnected) return;
+  GAMES = catalog;
   const owner = ME.role === 'owner';
   const BET_OPTS = [0.2, 0.4, 1, 2, 4, 10, 20, 40, 100];
-  const sel = (g, key) => el('select', { onchange: async (e) => { try { await api(`/admin/api/games/${g.id}`, { method: 'POST', body: { [key]: Number(e.target.value) } }); toast('Guardado'); } catch (err) { toast(err.message, 'error'); games(); } } },
+  const sel = (g, key) => el('select', { onchange: async (e) => {
+    const input = e.currentTarget;
+    input.disabled = true;
+    try {
+      const result = await api(`/admin/api/games/${g.id}`, { method: 'POST', body: { [key]: Number(input.value) } });
+      g[key] = result[key];
+      toast('Guardado');
+    } catch (err) {
+      input.value = g[key];
+      toast(err.message, 'error');
+    } finally { input.disabled = false; }
+  } },
     BET_OPTS.map((b) => el('option', { value: b, selected: g[key] === b }, money(b))));
-  view.replaceChildren(
-    viewHeader('Juegos'),
+  content.replaceChildren(
     el('div', { class: 'note', style: { marginBottom: '18px' } }, 'El RTP de cada juego es fijo y está definido por su matemática (hoja PAR). Este panel no permite alterar resultados ni el RTP por jugador o por día: es lo que hace los juegos auditables. Para cambiar la matemática hay que recalibrar, lo que genera una nueva versión con otro hash.'),
     el('div', { class: 'games' }, GAMES.map((g) => {
       const sw = el('button', {
@@ -826,7 +863,7 @@ async function games() {
           el('div', { class: 'row' },
             el('label', { class: 'mute' }, 'Mín. ', owner ? sel(g, 'minBet') : money(g.minBet)),
             g.engine === 'roulette' ? null : el('label', { class: 'mute' }, 'Máx. ', owner ? sel(g, 'maxBet') : money(g.maxBet)),
-            el('a', { class: 'btn sm', href: `#par/${g.id}` }, 'Hoja PAR'),
+            el('a', { class: 'btn sm', href: `#audit/par/${g.id}` }, 'Hoja PAR'),
             el('a', { class: 'btn sm', href: `/play/${g.id}`, target: '_blank', rel: 'noopener' }, 'Abrir ↗')),
         ));
     })),
@@ -834,19 +871,21 @@ async function games() {
 }
 
 // ───────────── Hoja PAR ─────────────
-async function par(id) {
+async function par(content, id) {
   if (!id) {
-    view.replaceChildren(viewHeader('Matemática (PAR)'), card('Hojas PAR', 'Simulaciones de slots y cálculo exacto de ruletas', el('div', { class: 'card-b flush' }, table(
+    content.replaceChildren(card('Hojas PAR', 'Simulaciones de slots y cálculo exacto de ruletas', el('div', { class: 'card-b flush' }, table(
       ['Juego', 'Motor', { label: 'Giros simulados', num: true }, { label: 'RTP', num: true }, { label: 'IC 95%', num: true }, { label: 'Frec. premio', num: true }, { label: 'Función cada', num: true }, 'Volatilidad', 'Versión'],
       GAMES.map((g) => ({ data: g, cells: [g.name, g.engine, g.par?.exact ? 'Exacta' : g.par?.spins.toLocaleString('es') ?? '—', g.par?.maxRtp > g.par?.rtp + 1e-9 ? `${pct(g.par.rtp, 3)}–${pct(g.par.maxRtp, 3)}` : pct(g.par?.rtp, 3), g.par?.ci95 == null ? '—' : `±${g.par.ci95.toFixed(2)}`, pct(g.par?.hitRate, 1), g.par?.featureEvery ? `1/${g.par.featureEvery}` : '—', g.par?.volatility || '—', g.par ? el('span', { class: `chip ${g.par.matches ? 'good' : 'bad'}` }, g.par.matches ? 'vigente' : 'desactualizada') : '—'] })),
-      { onRow: (g) => { location.hash = `par/${g.id}`; } },
+      { onRow: (g) => { location.hash = `audit/par/${g.id}`; } },
     ))));
     return;
   }
   const p = await api(`/admin/api/par/${id}`);
+  const heading = el('header', { class: 'view-header' }, el('h2', { class: 'section-title' }, `Hoja PAR · ${p.name}`),
+    el('a', { class: 'btn sm', href: '#audit/par' }, 'Todas las hojas'));
   if (p.exact) {
-    view.replaceChildren(
-      viewHeader(`Hoja PAR · ${p.name}`, el('a', { class: 'btn sm', href: '#par' }, 'Todas las hojas')),
+    content.replaceChildren(
+      heading,
       card('RTP exacto por apuesta', 'Pagos brutos con devolución de la ficha incluida', el('div', { class: 'card-b flush' }, table(
         ['Apuesta', 'Pago base', 'Frecuencia de premio', 'RTP'],
         p.rows.map((row) => ({ cells: [row.label, `×${row.payout}`, pct(row.hitRate, 3), pct(row.rtp, 4)] })),
@@ -855,13 +894,13 @@ async function par(id) {
         ['Pago bruto', 'Peso'],
         Object.entries(p.boost.weights).map(([x, weight]) => ({ cells: [`×${x}`, weight] })),
       ))) : null,
-      card('Identidad', null, el('div', { class: 'card-b kv' }, 'Hash de configuración', el('span', { class: 'mono' }, p.configHash))),
+      card('Identidad', null, el('div', { class: 'card-b kv' }, el('span', {}, 'Hash de configuración'), el('span', { class: 'mono' }, p.configHash))),
     );
     return;
   }
   const maxPct = Math.max(...p.distribution.map((d) => d.pct));
-  view.replaceChildren(
-    viewHeader(`Hoja PAR · ${p.name}`, el('a', { class: 'btn sm', href: '#par' }, 'Todas las hojas')),
+  content.replaceChildren(
+    heading,
     p.matches ? null : el('div', { class: 'note', style: { marginBottom: '18px' } }, 'Esta hoja corresponde a otra versión de la matemática. Regénerala con npm run sim.'),
     el('div', { class: 'kpis' },
       kpi('RTP total', pct(p.rtp, 3), `IC 95%: ±${p.ci95.toFixed(3)} pp`),
@@ -878,7 +917,15 @@ async function par(id) {
 }
 
 // ───────────── Auditoría ─────────────
-async function audit() {
+const AUDIT_TABS = [['#audit/rounds', 'Rondas'], ['#audit/par', 'Matemática (PAR)'], ['#audit', 'Auditoría']];
+
+function audit(section, arg) {
+  if (section === 'rounds') return sectionView('Auditoría', AUDIT_TABS, '#audit/rounds', (content) => rounds(content, arg));
+  if (section === 'par') return sectionView('Auditoría', AUDIT_TABS, '#audit/par', (content) => par(content, arg));
+  return sectionView('Auditoría', AUDIT_TABS, '#audit', ledger);
+}
+
+async function ledger(content) {
   let type = '';
   const body = el('div', { class: 'card-b flush' });
   const status = el('div', { class: 'card-b' }, el('span', { class: 'mute' }, 'Pulsa «Verificar ahora» para recalcular toda la cadena de hashes y reproducir las últimas 200 rondas.'));
@@ -894,7 +941,7 @@ async function audit() {
     status.replaceChildren(el('div', { class: `verify ${r.ok && !r.mismatches.length ? 'ok' : 'bad'}` },
       r.ok ? `✓ Cadena íntegra con ${r.count.toLocaleString('es')} eventos. ` : `✗ La cadena se interrumpe en el evento #${r.badSeq} (${r.reason}). `,
       `Rondas reproducidas: ${r.replayed}, discrepancias: ${r.mismatches.length}.`),
-      r.head ? el('div', { class: 'mono mute', style: { marginTop: '8px' } }, `Hash del último evento: ${r.head}`) : null);
+      r.head ? el('div', { class: 'mono mute ledger-head' }, `Hash del último evento: ${r.head}`) : null);
   };
   const sel = el('select', { onchange: (e) => { type = e.target.value; load(); } },
     el('option', { value: '' }, 'Todo salvo rondas'),
@@ -908,9 +955,9 @@ async function audit() {
       el('option', { value: 'player' }, 'Altas de jugadores'),
     ] : null);
   const owner = ME.role === 'owner';
-  view.replaceChildren(
-    viewHeader('Auditoría', owner ? el('div', { class: 'row' }, el('button', { class: 'btn primary', type: 'button', onclick: verify }, 'Verificar ahora'), el('a', { class: 'btn', href: '/admin/api/ledger/export' }, 'Exportar registro (.jsonl)')) : null),
-    owner ? card('Integridad del registro', 'Cada evento incluye el hash del anterior. Si se altera un evento, la verificación detecta que la cadena ya no coincide.', status) : null,
+  content.replaceChildren(
+    owner ? card('Integridad del registro', 'Cada evento incluye el hash del anterior. Si se altera un evento, la verificación detecta que la cadena ya no coincide.', status,
+      el('div', { class: 'row' }, el('button', { class: 'btn primary', type: 'button', onclick: verify }, 'Verificar ahora'), el('a', { class: 'btn', href: '/admin/api/ledger/export' }, 'Exportar registro (.jsonl)'))) : null,
     card('Eventos registrados', null, body, sel),
   );
   await load();
@@ -942,16 +989,16 @@ function describe(e) {
 }
 
 // ───────────── Configuración ─────────────
-async function settings(section) {
-  const security = cashier() || section === 'security';
-  const content = el('div', { class: 'settings-content' });
-  view.replaceChildren(viewHeader('Configuración'),
-    cashier() ? null : el('nav', { class: 'settings-nav', 'aria-label': 'Configuración' },
-      el('a', { href: '#settings/currency', 'aria-current': security ? null : 'page' }, 'Moneda'),
-      el('a', { href: '#settings/security', 'aria-current': security ? 'page' : null }, 'Seguridad')),
-    content);
-  if (!security) return currencySettings(content);
+const SETTINGS_TABS = [['#settings/currency', 'Moneda'], ['#settings/security', 'Seguridad'], ['#settings/games', 'Juegos']];
 
+function settings(section) {
+  if (cashier()) return sectionView('Configuración', [], '#settings/security', securitySettings, 'settings-content');
+  if (section === 'games') return sectionView('Configuración', SETTINGS_TABS, '#settings/games', games);
+  if (section === 'security') return sectionView('Configuración', SETTINGS_TABS, '#settings/security', securitySettings, 'settings-content');
+  return sectionView('Configuración', SETTINGS_TABS, '#settings/currency', currencySettings, 'settings-content');
+}
+
+function securitySettings(content) {
   const f = el('form', { class: 'form', style: { maxWidth: '380px' } },
     el('label', {}, 'Contraseña actual', el('input', { name: 'current', type: 'password', required: true, autocomplete: 'current-password' })),
     el('label', {}, 'Nueva contraseña (mín. 10)', el('input', { name: 'next', type: 'password', required: true, minlength: 10, autocomplete: 'new-password' })),
@@ -965,16 +1012,9 @@ async function settings(section) {
 }
 
 async function currencySettings(content) {
-  content.append(el('p', { class: 'empty', role: 'status' }, 'Cargando configuración de moneda…'));
-  let data;
-  try { data = await api('/admin/api/currency'); }
-  catch (error) {
-    if (content.isConnected) content.replaceChildren(el('p', { class: 'empty', role: 'alert' }, error.message));
-    return;
-  }
-  if (!content.isConnected) return;
-
   const path = '/admin/api/currency';
+  let data = await api(path);
+  if (!content.isConnected) return;
   const quote = el('div', { class: 'card-b currency-quote', 'aria-live': 'polite' });
   const history = el('div', { class: 'card-b flush currency-history' });
   const sync = el('button', { class: 'btn sm', type: 'button' }, 'Consultar BCV');

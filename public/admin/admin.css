@@ -179,15 +179,17 @@ input:is([type="checkbox"], [type="radio"]) { width: 16px; height: 16px; margin:
   .operations-cell-label { display: inline; flex: 0 0 auto; color: var(--mute); font-size: 12px; }
 }
 
-.settings-nav {
+.section-nav {
   display: flex;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 0 20px;
   margin-bottom: 24px;
   border-bottom: 1px solid var(--line);
 }
-.settings-nav a { padding: 8px 2px; border-bottom: 2px solid transparent; color: var(--mute); text-decoration: none; }
-.settings-nav a:hover { color: var(--brand); }
-.settings-nav a[aria-current="page"] { border-color: var(--brand); color: var(--brand); font-weight: 700; }
+.section-nav a { display: flex; align-items: center; min-height: 44px; padding: 8px 2px; border-bottom: 2px solid transparent; color: var(--mute); text-decoration: none; }
+.section-nav a:hover { color: var(--brand); }
+.section-nav a[aria-current="page"] { border-color: var(--brand); color: var(--brand); font-weight: 700; }
+.section-title { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
 .settings-content { max-width: 960px; }
 .currency-heading { margin-bottom: 24px; }
 .currency-heading h2 { margin: 0; font-size: 20px; }
@@ -255,6 +257,7 @@ input:is([type="checkbox"], [type="radio"]) { width: 16px; height: 16px; margin:
 .kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 13px; }
 .kv span:nth-child(odd) { color: var(--mute); }
 .kv span:nth-child(even) { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.card-b.kv .mono { overflow-wrap: anywhere; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 .terminals-view { display: grid; gap: 24px; }
@@ -418,6 +421,7 @@ input:is([type="checkbox"], [type="radio"]) { width: 16px; height: 16px; margin:
 .verify { padding: 12px 14px; border-radius: var(--radius-control); font-weight: 600; }
 .verify.ok { background: var(--good-bg); color: var(--good); }
 .verify.bad { background: var(--bad-bg); color: var(--bad); }
+.ledger-head { margin-top: 8px; overflow-wrap: anywhere; }
 .note { padding: 12px 14px; border-radius: var(--radius-control); background: var(--warn-bg); color: var(--warn); font-size: 13px; line-height: 1.5; }
 .empty { padding: 30px; text-align: center; color: var(--mute); }
 
