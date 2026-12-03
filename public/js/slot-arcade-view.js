@@ -490,6 +490,8 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
   let shade;
   let viewport;
   let flights;
+  let backScale;
+  let backCenter;
 
   function fitVeil() {
     if (!dialog) return;
@@ -514,9 +516,10 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
       : { x: 168, y: 76, width: 917, height: 590 };
     let portraitOffset = 0;
     if (skin?.squareCells) {
-      const cell = Math.min(board.width / info.cols, board.height / info.rows);
+      const heightScale = portrait ? 1 : skin.landscapeCellHeightScale ?? 1;
+      const cell = Math.min(board.width / info.cols, board.height / (info.rows * heightScale));
       const fittedWidth = cell * info.cols;
-      const fittedHeight = cell * info.rows;
+      const fittedHeight = cell * info.rows * heightScale;
       board.x += (board.width - fittedWidth) / 2;
       if (portrait) portraitOffset = board.height - fittedHeight;
       else board.y += board.height - fittedHeight;
@@ -628,8 +631,10 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
       const { width, height, board } = layout;
       const zoom = Math.min(screenWidth / width, screenHeight / height);
       app.renderer.resize(screenWidth, screenHeight);
-      back.position.set(screenWidth / 2, screenHeight / 2);
-      back.scale.set(Math.max(screenWidth / back.texture.width, screenHeight / back.texture.height));
+      backCenter = screenWidth / 2;
+      backScale = Math.max(screenWidth / back.texture.width, screenHeight / back.texture.height);
+      back.position.set(backCenter, screenHeight / 2);
+      back.scale.set(backScale);
       root.position.set((screenWidth - width * zoom) / 2, (screenHeight - height * zoom) / 2);
       root.scale.set(zoom);
       if (effect) {
@@ -726,6 +731,13 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
       }
     },
     draw(state, now) {
+      if (state.scenePan) {
+        const progress = Math.min(1, (now - state.scenePan.start) / state.scenePan.length);
+        const offset = Math.sin(Math.PI * progress) * 0.04;
+        back.x = backCenter * (1 + offset);
+        back.scale.set(backScale * (1 + offset));
+        if (progress === 1) state.scenePan = null;
+      }
       machine.reels.forEach((reel, i) => {
         const animation = state.spin?.reels[i];
         if (!animation) {

@@ -104,7 +104,11 @@ async function start() {
   function showEffect(duration) {
     if (!effect || motion.matches) return;
     pulse?.cancel();
-    pulse = pulseSlotEffect(effect, state.fast ? duration * 0.45 : duration);
+    const length = state.fast ? duration * 0.45 : duration;
+    pulse = pulseSlotEffect(effect, length);
+    if (info.theme.effect === 'dunes' && !state.free) {
+      state.scenePan = { start: performance.now(), length };
+    }
   }
 
   const state = {
@@ -182,6 +186,9 @@ async function start() {
     state.cue = skin?.themeEffect && state.ladder && state.spin
       ? info.theme.cue + (info.theme.effect === 'launch' ? ` · T−${state.ladder.length - state.ladderStep - 1}` : '')
       : '';
+    if (state.cue && info.theme.effect === 'altitude') {
+      state.cue += ` · ${(state.ladderStep + 1) * 500} m`;
+    }
     if (featureSummary) featureSummary.textContent = state.featureStatus;
     view.update(state);
     view.draw(state, performance.now());
@@ -576,7 +583,7 @@ async function start() {
         return;
       }
     }
-    if (round || state.wins.length > 1) view.draw(state, now);
+    if (round || state.scenePan || state.wins.length > 1) view.draw(state, now);
   });
 
   document.addEventListener('keydown', (event) => {

@@ -655,6 +655,11 @@ const migratedSlotPages = new Map([
   ['mision-titan', 'mision-titan.html'],
   ['ciudad-de-vapor', 'ciudad-de-vapor.html'],
   ['el-palacio-de-cristal', 'el-palacio-de-cristal.html'],
+  ['volcan-de-obsidiana', 'volcan-de-obsidiana.html'],
+  ['biblioteca-de-los-mapas-imposibles', 'biblioteca-de-los-mapas-imposibles.html'],
+  ['bosque-bioluminiscente', 'bosque-bioluminiscente.html'],
+  ['caravana-de-las-dunas', 'caravana-de-las-dunas.html'],
+  ['cumbre-de-los-condores', 'cumbre-de-los-condores.html'],
 ]);
 const gamePages = new Map([
   ['club-frutal', 'club-frutal.html'],

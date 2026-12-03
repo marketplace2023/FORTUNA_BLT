@@ -19,6 +19,11 @@ export const arcadeSkins = {
   'mision-titan': { squareCells: true, dismissible: true, themeEffect: true },
   'ciudad-de-vapor': { squareCells: true, dismissible: true, themeEffect: true },
   'el-palacio-de-cristal': { squareCells: true, dismissible: true, themeEffect: true },
+  'volcan-de-obsidiana': { squareCells: true, dismissible: true, themeEffect: true },
+  'biblioteca-de-los-mapas-imposibles': { squareCells: true, landscapeCellHeightScale: 1.2, dismissible: true, themeEffect: true },
+  'bosque-bioluminiscente': { squareCells: true, dismissible: true, themeEffect: true },
+  'caravana-de-las-dunas': { squareCells: true, dismissible: true, themeEffect: true },
+  'cumbre-de-los-condores': { squareCells: true, dismissible: true, themeEffect: true },
 };
 
 export function multiplierValue(symbol) {
