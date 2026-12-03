@@ -212,6 +212,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await screen.waitForURL('**/terminal');
     const desktop = screen.viewportSize();
     await screen.setViewportSize({ width: 640, height: 400 });
+    const chanceArcadeIds = ['cara-de-plata', 'keno-estelar', 'nueve-en-el-salon'];
     const expansionArcadeIds = [
       'el-ultimo-atraco', 'cafe-de-altura',
       'gasolinera-66', 'jukebox-de-medianoche', 'forja-de-titanio', 'relojeria-secreta', 'arcade-de-bolsillo',
@@ -225,6 +226,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
       'rescate-en-marte', 'gran-premio-de-karts', 'la-noche-de-los-faros',
       'siete-de-medianoche', 'la-ultima-mano',
       'veintiuno-de-oro', 'bingo-de-la-verbena', 'la-baraja-de-la-suerte', 'raspa-y-brilla', 'salon-de-acero',
+      ...chanceArcadeIds,
     ];
     for (const id of ['samurai-viento', 'faraon-dorado', 'fiesta-dulce', ...expansionArcadeIds]) {
       await screen.goto(`/play/${id}`);
@@ -254,6 +256,9 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await panel.getByRole('checkbox', { name: 'Cosecha de Cacao' }).uncheck();
     await panel.getByRole('checkbox', { name: 'Siete de Medianoche' }).uncheck();
     await panel.getByRole('checkbox', { name: 'Raspa y Brilla' }).uncheck();
+    for (const name of ['Cara de Plata', 'Keno Estelar', 'Nueve en el Salón']) {
+      await panel.getByRole('checkbox', { name, exact: true }).uncheck();
+    }
     await panel.getByRole('searchbox', { name: 'Buscar juego' }).fill('hipodromo');
     assert.equal(await koiOption.count(), 0);
     await panel.getByRole('checkbox', { name: 'Hipódromo Royale' }).uncheck();
@@ -274,6 +279,10 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await request(machine, '/api/spin', { session: access, data: { gameId: 'cosecha-de-cacao', bet: 1 }, status: 403 });
     await request(machine, '/api/spin', { session: access, data: { gameId: 'siete-de-medianoche', bet: 1 }, status: 403 });
     await request(machine, '/api/spin', { session: access, data: { gameId: 'raspa-y-brilla', bet: 1 }, status: 403 });
+    for (const id of chanceArcadeIds) {
+      await request(machine, `/api/games/${id}`, { status: 403 });
+      await request(machine, '/api/spin', { session: access, data: { gameId: id, bet: 1 }, status: 403 });
+    }
     await request(machine, '/api/racing/card', { session: access, status: 403 });
     await request(machine, '/api/racing/bet', { session: access, data: { token: unusedToken, horseId: 1, bet: 1 }, status: 403 });
     assert.equal((await request(machine, '/api/racing/bet', { session: access, data: { token, horseId: 1, bet: 1 } })).roundId, race.roundId);
@@ -281,7 +290,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
       '/play/hipodromo-royale', '/racing.html', '/play/cafe-de-altura', '/cafe-de-altura.html',
       '/play/estacion-aurora', '/estacion-aurora.html', '/play/cumbre-de-los-condores', '/cumbre-de-los-condores.html',
       '/play/cosecha-de-cacao', '/cosecha-de-cacao.html', '/play/siete-de-medianoche', '/siete-de-medianoche.html',
-      '/play/raspa-y-brilla', '/raspa-y-brilla.html']) {
+      '/play/raspa-y-brilla', '/raspa-y-brilla.html', ...chanceArcadeIds.flatMap((id) => [`/play/${id}`, `/${id}.html`])]) {
       const response = await machine.request.get(url, { maxRedirects: 0 });
       assert.equal(response.status(), 302);
       assert.equal(response.headers().location, '/terminal');

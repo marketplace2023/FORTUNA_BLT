@@ -23,6 +23,9 @@ function findFixtures(game) {
     loteria: ['no-line', 'line', 'full-card'],
     scratch: ['scratch'],
     pachinko: ['extra-ball', 'bin-multiplier'],
+    coins: ['all-crosses', 'mixed-coins'],
+    keno: ['keno-loss', 'keno-win'],
+    baccarat: ['natural', 'third-player', 'third-banker', 'third-both', 'tie'],
   }[chance?.kind];
   const required = chance?.kind === 'craps' ? ['loss', 'win', 'point', 'seven', 'roll-limit']
     : chance?.kind === 'poker' ? ['loss', 'win', 'straight', 'full']
@@ -57,9 +60,20 @@ function findFixtures(game) {
         else if (f.type === 'bingo' || f.type === 'loteria') {
           keep(f.full ? 'full-card' : f.lines.length ? 'line' : 'no-line', result);
         } else if (f.type === 'scratch') keep('scratch', result);
-        else {
+        else if (f.type === 'pachinko') {
           if (f.balls.length === 4) keep('extra-ball', result);
           if (f.multiplier > 1) keep('bin-multiplier', result);
+        } else if (f.type === 'coins') {
+          if (f.flips.length === 3 && f.flips.every(({ heads }) => !heads)) keep('all-crosses', result);
+          if (f.flips.length === 5 && f.win && f.multiplier > 1) keep('mixed-coins', result);
+        } else if (f.type === 'keno') {
+          keep(f.win ? 'keno-win' : 'keno-loss', result);
+        } else if (f.type === 'baccarat') {
+          if (f.winner === 'tie') keep('tie', result);
+          else if (f.player.length === 3 && f.banker.length === 3) keep('third-both', result);
+          else if (f.player.length === 3 && f.winner === 'player') keep('third-player', result);
+          else if (f.banker.length === 3 && f.winner === 'banker') keep('third-banker', result);
+          else if (f.player.length === 2 && f.banker.length === 2 && Math.max(f.playerTotal, f.bankerTotal) >= 8) keep('natural', result);
         }
       } else if (respin) {
         if (result.frames.at(-1).full) keep('full', result);
@@ -152,7 +166,9 @@ try {
     });
 
     for (const [kind, result] of fixtures) {
-      const animated = ['chain', 'wild3', 'base-mult', 'respin', 'point', 'straight', 'twenty-one', 'extra-ball'].includes(kind);
+      const desktop = ['mixed-coins', 'keno-win', 'third-both'].includes(kind);
+      const animated = desktop || ['chain', 'wild3', 'base-mult', 'respin', 'point', 'straight', 'twenty-one', 'extra-ball'].includes(kind);
+      if (desktop) await page.setViewportSize({ width: 1440, height: 900 });
       if (animated) {
         await page.emulateMedia({ reducedMotion: 'no-preference' });
       }
@@ -271,7 +287,31 @@ try {
             f.drawn.map((card) => `¡${game.def.symbols[card].n}!`));
           assert.ok(messages.some((m) => m.startsWith(f.full ? '¡Tablero lleno!' : `${f.lines.length} línea`)));
         } else if (f.type === 'scratch') assert.ok(messages.some((m) => m.startsWith('Tres importes iguales')));
-        else {
+        else if (f.type === 'coins') {
+          const faces = f.flips.map(({ value, heads }) => heads ? `Cara +${value}` : 'Cruz ×2');
+          assert.deepEqual(messages.filter((m) => /^Respin \d+ · /.test(m)),
+            faces.map((face, i) => `Respin ${i + 1} · ${face}`));
+          const final = states.find(([m]) => m.startsWith(`Caras acumuladas · Multiplicador ×${f.multiplier}`));
+          assert.equal(final?.[2], faces.map((face, i) => `Moneda ${i + 1}: ${face}`).join('. '));
+        } else if (f.type === 'keno') {
+          assert.deepEqual(messages.filter((m) => m.startsWith('Sale el ')).map((m) => Number(m.slice(8))), f.drawn);
+          const final = states.find(([m]) => m.startsWith(`${f.hits.length} de ${f.picks.length} aciertos`));
+          assert.equal(final?.[2], `Marcados: ${f.picks.join(', ')}. Sorteados: ${f.drawn.join(', ')}. Aciertos: ${f.hits.join(', ') || 'ninguno'}.`);
+        } else if (f.type === 'baccarat') {
+          const hand = (code) => {
+            const [suit, rank] = code.split('~');
+            return `${rank} ${{ H1: '♠', H2: '♥', H3: '♣', H4: '♦' }[suit]}`;
+          };
+          const order = [];
+          for (let i = 0; i < Math.max(f.player.length, f.banker.length); i++) {
+            if (f.player[i]) order.push(`Jugador · ${hand(f.player[i])}`);
+            if (f.banker[i]) order.push(`Banca · ${hand(f.banker[i])}`);
+          }
+          assert.deepEqual(messages.filter((m) => /^(Jugador|Banca) · /.test(m)), order);
+          const final = states.find(([m]) => m.startsWith({ tie: 'Empate', player: 'Gana jugador', banker: 'Gana banca' }[f.winner]));
+          assert.equal(final?.[2], `Jugador: ${f.player.map(hand).join(', ')} · Total ${f.playerTotal}. `
+            + `Banca: ${f.banker.map(hand).join(', ')} · Total ${f.bankerTotal}.`);
+        } else {
           assert.deepEqual(messages.filter((m) => /^Bola \d+$/.test(m)), f.balls.map((_, i) => `Bola ${i + 1}`));
           assert.ok(messages.some((m) => m.startsWith(`Tablero completo · ×${f.multiplier}`)));
         }
@@ -296,6 +336,7 @@ try {
         }
       }
       await page.emulateMedia({ reducedMotion: 'reduce' });
+      if (desktop) await page.setViewportSize(viewport);
     }
 
     await page.getByRole('button', { name: 'Tabla de pagos', exact: true }).press('Enter');
@@ -356,6 +397,13 @@ try {
     const history = await page.request.get(`${origin}/api/history?game=${id}`);
     assert.equal((await history.json()).length, 2);
     await page.getByRole('button', { name: 'Ajustes', exact: true }).press('Enter');
+    if (['coins', 'keno', 'baccarat'].includes(chance?.kind)) {
+      await page.getByRole('button', { name: 'Historial', exact: true }).press('Enter');
+      await page.getByRole('button', { name: 'Verificar ronda 1 de esta página', exact: true }).press('Enter');
+      await page.waitForFunction((hash) => document.querySelector('#announcement').textContent.includes(hash), lostReceipt.resultHash);
+      await page.getByRole('button', { name: 'Cerrar menú', exact: true }).press('Enter');
+      await page.getByRole('button', { name: 'Ajustes', exact: true }).press('Enter');
+    }
     await page.getByRole('button', { name: 'Cambiar sonido', exact: true }).press('Enter');
     await page.waitForFunction(() => localStorage.getItem('sound') === '0');
     await page.getByRole('button', { name: 'Cerrar menú', exact: true }).press('Enter');

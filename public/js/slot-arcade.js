@@ -152,6 +152,7 @@ async function start() {
     history: [],
     historyPage: 0,
     historyMessage: '',
+    historyProof: null,
   };
   Sound.on = state.sound;
   Sound.koi = koi;
@@ -373,6 +374,7 @@ async function start() {
       state.history = [];
       state.historyPage = 0;
       state.historyMessage = 'Cargando rondas…';
+      state.historyProof = null;
       update();
       try {
         state.history = await api(`/api/history?game=${gameId}`);
@@ -384,17 +386,28 @@ async function start() {
     historyStep(direction) {
       state.historyPage += direction;
       state.historyMessage = '';
+      state.historyProof = null;
       update();
     },
     async verify(roundId) {
       state.historyMessage = 'Verificando ronda…';
+      state.historyProof = null;
       update();
       try {
         const result = await api(`/api/rounds/${roundId}/verify`);
         state.historyMessage = result.reason;
+        if (info.chance) {
+          const { round, resultHash } = result;
+          state.historyProof = [
+            `Asiento #${round.seq} · Apuesta ${money(round.bet)} · Premio ${money(round.win)}`,
+            `Semilla: ${round.seed}`,
+            `Hash resultado: ${resultHash}`,
+            `Hash asiento: ${round.hash}`,
+          ];
+        }
       } catch (error) { state.historyMessage = error.message; }
       update();
-      announcement.textContent = state.historyMessage;
+      announcement.textContent = [state.historyMessage, ...(state.historyProof ?? [])].join('. ');
     },
     close: () => open(null),
     lobby: () => location.assign(lobby),

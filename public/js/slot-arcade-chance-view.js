@@ -1,6 +1,6 @@
 import { Container, Graphics, Rectangle, Sprite } from 'pixi.js';
 import { money } from './api.js';
-import { cardSuits, pachinkoBins } from './slot-arcade-chance.js';
+import { baccaratSides, cardSuits, pachinkoBins } from './slot-arcade-chance.js';
 
 export function chanceBoard(parent, board, textures, info, actions, palette, { panel, label, key, placeArt }) {
   const { width, height } = board;
@@ -14,6 +14,7 @@ export function chanceBoard(parent, board, textures, info, actions, palette, { p
   tray.addChild(content);
   let current;
   let paint;
+  let updateKeno;
 
   function grid(columns, rows, cellWidth, cellHeight, middle = 0.54) {
     const gap = Math.min(cellHeight, cellWidth) * 0.09;
@@ -31,13 +32,97 @@ export function chanceBoard(parent, board, textures, info, actions, palette, { p
     const w = Math.min(width * 0.23, width * 0.9 / columns, height * 0.55 / rows / 1.38);
     const h = w * 1.38;
     const place = grid(columns, rows, w, h);
-    cards.slice(0, count).forEach((code, i) => {
-      const [suit, rank] = code.split('~');
+    cards.slice(0, count).forEach((code, i) => drawCard(code, place(i), w, h));
+  }
+
+  function drawCard(code, { x, y }, w, h) {
+    const [suit, rank] = code.split('~');
+    panel(content, x, y, w, h, { fill: 0xfff2d9, border: accent, radius: 6 });
+    const color = suit === 'H2' || suit === 'H4' ? 0xa62c41 : 0x24232a;
+    label(content, rank, x + w * 0.16, y + h * 0.19, w * 0.29, { color, align: 0, serif: true }).style.dropShadow = false;
+    label(content, cardSuits[suit], x + w / 2, y + h * 0.63, w * 0.59, { color }).style.dropShadow = false;
+  }
+
+  function coins({ flips, count, turning, multiplier }) {
+    const size = Math.min(width * 0.88 / flips.length, height * 0.36);
+    const place = grid(flips.length, 1, size, size, 0.46);
+    let rotating;
+    flips.forEach(({ heads, value }, i) => {
       const { x, y } = place(i);
-      panel(content, x, y, w, h, { fill: 0xfff2d9, border: accent, radius: 6 });
-      const color = suit === 'H2' || suit === 'H4' ? 0xa62c41 : 0x24232a;
-      label(content, rank, x + w * 0.16, y + h * 0.19, w * 0.29, { color, align: 0, serif: true }).style.dropShadow = false;
-      label(content, cardSuits[suit], x + w / 2, y + h * 0.63, w * 0.59, { color }).style.dropShadow = false;
+      const open = i < count;
+      const coin = new Container({ x: x + size / 2, y: y + size / 2 });
+      content.addChild(coin);
+      coin.addChild(new Graphics().circle(0, 0, size * 0.48)
+        .fill(open && heads ? accent : 0x263846)
+        .stroke({ color: accent, width: open ? 3 : 1.5 }));
+      const art = new Sprite(textures[open ? heads ? 'H1' : 'H2' : 'W']);
+      art.anchor.set(0.5);
+      placeArt(art, size * 0.83, size * 0.83);
+      coin.addChild(art);
+      label(content, open ? heads ? `+${value}` : '×2' : String(value),
+        coin.x, height * 0.69, Math.min(size * 0.28, height * 0.074), { color: open ? accent : undefined });
+      if (i === turning) rotating = coin;
+    });
+    if (multiplier !== undefined) {
+      label(content, `Multiplicador ×${multiplier}`, width / 2, height * 0.85, height * 0.07, { color: accent });
+    }
+    return (now, round) => {
+      if (rotating && !round.reducedMotion) {
+        const progress = Math.min(1, (now - round.shownAt) / (round.advanceAt - round.shownAt));
+        rotating.scale.x = Math.max(0.06, Math.cos(progress * Math.PI / 2));
+      }
+    };
+  }
+
+  function keno() {
+    const h = height * 0.079;
+    const w = Math.min(width * 0.085, h * 1.35);
+    const place = grid(10, 8, w, h, 0.52);
+    const cells = Array.from({ length: 80 }, (_, i) => {
+      const { x, y } = place(i);
+      const tile = new Graphics({ x, y });
+      content.addChild(tile);
+      const number = i + 1;
+      const text = label(content, String(number), x + w / 2, y + h / 2, h * 0.57);
+      text.style.dropShadow = false;
+      let previous;
+      return (picks, drawn, hits) => {
+        const status = hits.has(number) ? 'hit' : drawn.has(number) ? 'drawn' : picks.has(number) ? 'pick' : '';
+        if (status === previous) return;
+        previous = status;
+        tile.clear().roundRect(0, 0, w, h, 4)
+          .fill(status === 'hit' ? accent : status === 'drawn' ? 0x404b84 : 0x171d3c)
+          .stroke({ color: status === 'pick' || status === 'hit' ? accent : 0x6873a6, width: status === 'pick' ? 2.5 : 1 });
+        if (status === 'drawn') tile.circle(w * 0.85, h * 0.23, h * 0.075).fill(accent);
+        if (status === 'hit') tile.moveTo(w * 0.73, h * 0.23).lineTo(w * 0.79, h * 0.32).lineTo(w * 0.9, h * 0.13)
+          .stroke({ color: palette.frame, width: 1.6 });
+        text.style.fill = status === 'hit' ? palette.frame : 0xfff3dc;
+      };
+    });
+    const status = label(content, '', width / 2, height * 0.9, height * 0.055, { color: accent });
+    return ({ picks, drawn, hits }) => {
+      const marked = new Set(picks);
+      const called = new Set(drawn);
+      const matches = new Set(hits);
+      cells.forEach((update) => update(marked, called, matches));
+      status.text = `${drawn.length} sorteados · ${hits.length} de ${picks.length} aciertos`;
+    };
+  }
+
+  function baccarat(board) {
+    const sideWidth = width * 0.44;
+    const w = Math.min(sideWidth * 0.26, height * 0.34);
+    const h = w * 1.38;
+    const gap = w * 0.08;
+    Object.entries(baccaratSides).forEach(([side, name], i) => {
+      const x = width * 0.05 + i * width * 0.46;
+      const highlight = board.winner === 'tie' || board.winner === side;
+      panel(content, x, height * 0.23, sideWidth, height * 0.59,
+        { fill: 0x482834, border: accent, radius: 8, weight: highlight ? 4 : 1 });
+      const total = board.winner ? ` · ${board[`${side}Total`]}` : '';
+      label(content, name + total, x + sideWidth / 2, height * 0.32, height * 0.068, { color: accent, serif: true });
+      const left = x + (sideWidth - 3 * w - 2 * gap) / 2;
+      board[side].forEach((code, card) => drawCard(code, { x: left + card * (w + gap), y: height * 0.56 - h / 2 }, w, h));
     });
   }
 
@@ -162,14 +247,26 @@ export function chanceBoard(parent, board, textures, info, actions, palette, { p
   return (round, now) => {
     const next = round?.scene?.chanceBoard;
     tray.visible = Boolean(next) && (!round.transition || now < round.transition.start);
-    if (!next) return;
+    if (!next) {
+      current = null;
+      updateKeno = null;
+      return;
+    }
     if (current !== next) {
       current = next;
-      for (const child of content.removeChildren()) child.destroy({ children: true });
+      if (!updateKeno || next.type !== 'keno') {
+        for (const child of content.removeChildren()) child.destroy({ children: true });
+      }
       paint = null;
       if (next.type === 'blackjack') cards(next);
       else if (next.type === 'scratch') paint = scratch(next, round);
       else if (next.type === 'pachinko') paint = pachinko(next);
+      else if (next.type === 'coins') paint = coins(next);
+      else if (next.type === 'keno') {
+        updateKeno ??= keno();
+        updateKeno(next);
+      }
+      else if (next.type === 'baccarat') baccarat(next);
       else drawnBoard(next);
     }
     paint?.(now, round);

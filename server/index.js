@@ -688,6 +688,9 @@ const migratedSlotPages = new Map([
   ['la-baraja-de-la-suerte', 'la-baraja-de-la-suerte.html'],
   ['raspa-y-brilla', 'raspa-y-brilla.html'],
   ['salon-de-acero', 'salon-de-acero.html'],
+  ['cara-de-plata', 'cara-de-plata.html'],
+  ['keno-estelar', 'keno-estelar.html'],
+  ['nueve-en-el-salon', 'nueve-en-el-salon.html'],
 ]);
 const gamePages = new Map([
   ['club-frutal', 'club-frutal.html'],

@@ -1,8 +1,30 @@
 const ballSymbols = ['H1', 'H2', 'H3', 'L1', 'L2'];
 export const pachinkoBins = ['×3', 'Oro', 'Cobre', 'Acero', '+1', 'Acero', 'Cobre', 'Oro', '×3'];
 export const cardSuits = { H1: '♠', H2: '♥', H3: '♣', H4: '♦' };
+export const baccaratSides = { player: 'Jugador', banker: 'Banca' };
+
+const coinFace = ({ heads, value }) => heads ? `Cara +${value}` : 'Cruz ×2';
+const cardName = (code) => {
+  const [suit, rank] = code.split('~');
+  return `${rank} ${cardSuits[suit]}`;
+};
 
 export function describeChanceBoard(board, symbols) {
+  if (board?.type === 'coins') {
+    return board.flips.map(({ value }, i) => `Moneda ${i + 1}: ${i < board.count
+      ? coinFace(board.flips[i]) : `valor ${value}`}`).join('. ');
+  }
+  if (board?.type === 'keno') {
+    return `Marcados: ${board.picks.join(', ')}. Sorteados: ${board.drawn.join(', ') || 'ninguno'}. `
+      + `Aciertos: ${board.hits.join(', ') || 'ninguno'}.`;
+  }
+  if (board?.type === 'baccarat') {
+    return Object.entries(baccaratSides).map(([side, name]) => {
+      const hand = board[side].map(cardName).join(', ') || 'sin cartas';
+      const total = board.winner ? ` · Total ${board[`${side}Total`]}` : '';
+      return `${name}: ${hand}${total}.`;
+    }).join(' ');
+  }
   if (!board?.board) return '';
   const completed = new Set(board.lines?.flat());
   const columns = board.type === 'bingo' ? 3 : 2;
@@ -85,6 +107,41 @@ export function* chanceScenes({ frames, feature }, { cue, symbols }) {
       }
       yield bonus(`Tablero completo · ×${multiplier}`, 1050,
         { rows: balls[0].path.length, bins }, { extraWin: win });
+      break;
+    }
+    case 'coins': {
+      const { flips, multiplier, win } = feature;
+      for (const [index, flip] of flips.entries()) {
+        yield bonus(`Respin ${index + 1}`, 130, { flips, count: index, turning: index }, { featureSound: !index });
+        yield bonus(`Respin ${index + 1} · ${coinFace(flip)}`, 240, { flips, count: index + 1 });
+      }
+      yield bonus(`Caras acumuladas · Multiplicador ×${multiplier}`, 1050,
+        { flips, count: flips.length, multiplier }, { extraWin: win });
+      break;
+    }
+    case 'keno': {
+      const { picks, drawn, hits, win } = feature;
+      yield bonus(cue, 300, { picks, drawn: [], hits: [] }, { featureSound: true });
+      for (const [index, number] of drawn.entries()) {
+        const visible = drawn.slice(0, index + 1);
+        yield bonus(`Sale el ${number}`, 80, { picks, drawn: visible, hits: hits.filter((hit) => visible.includes(hit)) });
+      }
+      yield bonus(`${hits.length} de ${picks.length} aciertos`, 1050, { picks, drawn, hits }, { extraWin: win });
+      break;
+    }
+    case 'baccarat': {
+      const { player, banker, playerTotal, bankerTotal, winner, win } = feature;
+      const hands = { player: [], banker: [] };
+      for (let index = 0; index < Math.max(player.length, banker.length); index++) {
+        for (const [side, name] of Object.entries(baccaratSides)) {
+          const card = feature[side][index];
+          if (!card) continue;
+          hands[side] = [...hands[side], card];
+          yield bonus(`${name} · ${cardName(card)}`, 160, hands, { featureSound: index === 0 && side === 'player' });
+        }
+      }
+      yield bonus({ tie: 'Empate', player: 'Gana jugador', banker: 'Gana banca' }[winner], 1050,
+        { player, banker, playerTotal, bankerTotal, winner }, { extraWin: win });
       break;
     }
   }

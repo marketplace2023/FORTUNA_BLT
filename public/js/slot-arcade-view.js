@@ -439,6 +439,8 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
     const next = key(body, w - 77, 429, 53, 49, '›', () => actions.historyStep(1), { size: 26, title: 'Página siguiente' });
     const page = label(body, '', w / 2, 453, 17);
     const status = label(body, '', w / 2, 511, 16, { color: muted });
+    const proof = Array.from({ length: 4 }, (_, i) =>
+      label(body, '', w / 2, 512 + i * 14, 12, { color: muted }));
     return {
       overlay, veil,
       update(state) {
@@ -448,6 +450,12 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
         next.enable(start + historyPageSize < state.history.length);
         page.text = state.history.length ? `Página ${state.historyPage + 1} de ${Math.ceil(state.history.length / historyPageSize)}` : '';
         status.text = state.historyMessage;
+        status.y = state.historyProof ? 495 : 511;
+        proof.forEach((line, i) => {
+          line.scale.set(1);
+          line.text = state.historyProof?.[i] ?? '';
+          if (line.width > w - 44) line.scale.set((w - 44) / line.width);
+        });
       },
     };
   }
@@ -543,7 +551,10 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
     : respin ? [w * 0.82] : [w * 0.56, w * 0.72, w * 0.87];
   columns.forEach((x, i) => label(body, pays[i].label, x, 157, 14, { color: muted }));
   const bonusRows = chance?.paytable.length ?? 0;
-  const available = bonusRows && !poker ? h - 246 - bonusRows * 35 : h - 220;
+  const densePay = info.paytable.length > 0 && bonusRows > 5;
+  const bonusStep = densePay ? 27 : 35;
+  const bonusRowsPerColumn = densePay ? Math.ceil(bonusRows / 2) : bonusRows;
+  const available = bonusRows && !poker ? h - 246 - bonusRowsPerColumn * bonusStep : h - 220;
   const rowHeight = skin && !respin ? Math.min(chance ? 36 : 42, available / info.paytable.length) : respin ? 42 : 50;
   const payAmounts = info.paytable.map(({ sym, pays }, i) => {
     const y = 193 + i * rowHeight;
@@ -566,10 +577,13 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
     const y = info.paytable.length ? 193 + info.paytable.length * rowHeight : 157;
     label(body, poker ? 'Manos de póquer' : 'Premios del bono', 25, y, 17, { align: 0, color: gold });
     chanceAmounts.push(...chance.paytable.map(({ label: name, x }, i) => {
-      const rowY = y + 32 + i * 35;
-      panel(body, 22, rowY - 15, w - 44, 30, { border: 0x39564a, weight: 1, fill: 0x142d28, radius: 8 });
-      label(body, name, 37, rowY, 16, { align: 0 });
-      const amount = label(body, '', w - 75, rowY, 16, { color: gold });
+      const rowY = y + (densePay ? 24 : 32) + i % bonusRowsPerColumn * bonusStep;
+      const rowSize = densePay ? 24 : 30;
+      const rowWidth = densePay ? (w - 52) / 2 : w - 44;
+      const left = 22 + Math.floor(i / bonusRowsPerColumn) * (rowWidth + 8);
+      panel(body, left, rowY - rowSize / 2, rowWidth, rowSize, { border: 0x39564a, weight: 1, fill: 0x142d28, radius: 8 });
+      label(body, name, left + 15, rowY, 16, { align: 0 });
+      const amount = label(body, '', left + rowWidth - (densePay ? 37 : 53), rowY, 16, { color: gold });
       return (bet) => { amount.text = credits.format(x * bet); };
     }));
   }

@@ -46,6 +46,9 @@ export const arcadeSkins = {
   'la-baraja-de-la-suerte': { squareCells: true, themeEffect: true },
   'raspa-y-brilla': { squareCells: true, themeEffect: true },
   'salon-de-acero': { squareCells: true, themeEffect: true },
+  'cara-de-plata': { squareCells: true, themeEffect: true },
+  'keno-estelar': { squareCells: true, themeEffect: true },
+  'nueve-en-el-salon': { squareCells: true, themeEffect: true },
 };
 
 export function multiplierValue(symbol) {
