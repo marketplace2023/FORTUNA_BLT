@@ -49,7 +49,7 @@ export class Store {
     this.meters = newMeters();
     this.agencyMeters = new Map();
     this.rounds = new Map();
-    this.rouletteRequests = new Map();
+    this.roundRequests = new Map();
     this.raceOffers = new Map();
     this.playSessions = new Map();
     this.currentPlays = new Map();
@@ -73,7 +73,7 @@ export class Store {
         recordRound(this.agencyMeters.get(e.agencyId), e);
       }
       this.rounds.set(e.roundId, e);
-      if (e.requestId) this.rouletteRequests.set(`${e.playerId}:${e.requestId}`, e);
+      if (e.requestId) this.roundRequests.set(`${e.playerId}:${e.requestId}`, e);
       if (e.gameId === 'hipodromo-royale' && e.input?.offerId) this.raceOffers.set(`${e.playerId}|${e.input.offerId}`, e);
     } else if (e.type === 'credit') {
       this.balances.set(e.playerId, (this.balances.get(e.playerId) || 0) + e.amount);

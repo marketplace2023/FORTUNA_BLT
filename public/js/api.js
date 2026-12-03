@@ -1,7 +1,7 @@
 let playSession;
 const gamePage = location.pathname.startsWith('/play/');
 
-export async function api(path, { method = 'GET', body } = {}) {
+export async function api(path, { method = 'GET', body, signal } = {}) {
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (playSession) headers['X-Play-Session'] = playSession;
@@ -9,6 +9,7 @@ export async function api(path, { method = 'GET', body } = {}) {
     method,
     credentials: 'same-origin',
     headers,
+    signal,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => null);

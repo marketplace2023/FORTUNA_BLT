@@ -10,6 +10,7 @@ import { normalizeRouletteBets } from './engine/roulette.js';
 import { Drbg, newSeed } from './rng.js';
 import { UNIT, toUnits, toCredits, canonical, sha256, randomId } from './util.js';
 import { RACING_ID, RACING_PLACES, raceCard } from './games/racing.js';
+import { RECTA_FINAL_ID, RECTA_FINAL_ASSETS, RECTA_FINAL_VIDEOS } from './games/recta-final.js';
 import { setupTerminals, agencyId, isOwner, visibleTo, catalogVersion } from './terminals.js';
 import { setupAccounting } from './accounting.js';
 import { setupCurrency } from './currency.js';
@@ -57,7 +58,7 @@ if (!Object.keys(store.state.admins).length) {
 }
 
 // ───────────── Utilidades HTTP ─────────────
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp4': 'video/mp4' };
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
 const fail = (status, message) => { throw new HttpError(status, message); };
@@ -298,14 +299,18 @@ route('POST', '/api/spin', async (req, _p, body) => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'Apuesta inválida');
   const g = games.get(String(body.gameId));
   if (!g) fail(404, 'Juego no encontrado');
-  if (g.def.engine === 'race') fail(400, 'Elige un caballo desde el hipódromo');
+  const recorded = g.def.recordedRace;
+  const roulette = g.def.engine === 'roulette';
+  if (g.def.engine === 'race' && !recorded) fail(400, 'Elige un caballo desde el hipódromo');
   const s = store.gameSettings(g.def.id);
-  let stakes, requestId, bet;
-  if (g.def.engine === 'roulette') {
+  let stakes, input, requestId, previous, bet;
+  if (roulette || recorded) {
     requestId = body.requestId;
     if (typeof requestId !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(requestId)) fail(400, 'Identificador de giro inválido');
-    const previous = store.rouletteRequests.get(`${p.id}:${requestId}`);
+    previous = store.roundRequests.get(`${p.id}:${requestId}`);
     if (previous && previous.gameId !== g.def.id) fail(409, 'El identificador ya corresponde a otro giro');
+  }
+  if (roulette) {
     const version = previous ? gameForHash(previous.gameId, previous.cfg) : g;
     if (!version) fail(500, 'No se pudo recuperar la versión de la ronda');
     try { stakes = normalizeRouletteBets(version.math, body.bets); }
@@ -320,6 +325,17 @@ route('POST', '/api/spin', async (req, _p, body) => {
     if (bet < toUnits(s.minBet)) fail(400, 'El total es menor que la apuesta mínima');
   } else {
     const betC = Number(body.bet);
+    if (recorded) {
+      const horseId = body.horseId;
+      if (!Number.isInteger(horseId) || horseId < 1 || horseId > 8) fail(400, 'Caballo inválido');
+      input = { horseId };
+      if (previous) {
+        if (previous.input.horseId !== horseId || toCredits(previous.bet) !== betC) fail(409, 'El identificador ya corresponde a otra apuesta');
+        const receipt = replay(previous);
+        if (!receipt.ok) fail(500, 'No se pudo recuperar la carrera');
+        return { ...spinView(previous, receipt.result), balance: toCredits(store.balance(p.id)) };
+      }
+    }
     if (!BETS.includes(betC) || betC < s.minBet || betC > s.maxBet) fail(400, 'Apuesta no permitida');
     bet = toUnits(betC);
   }
@@ -327,19 +343,24 @@ route('POST', '/api/spin', async (req, _p, body) => {
   requireTerminalGame(p.terminalId, g.def.id);
   const before = store.balance(p.id);
   if (before < bet) fail(402, 'Saldo insuficiente');
+  if (recorded && !recorded.races.every(({ id }) =>
+    fs.existsSync(path.join(PUBLIC_DIR, RECTA_FINAL_VIDEOS, `${id}.mp4`))
+      && fs.existsSync(path.join(PUBLIC_DIR, RECTA_FINAL_ASSETS, `${id}.webp`)))) {
+    fail(503, 'Faltan archivos de las carreras. Intenta más tarde');
+  }
   if (stakes && !Number.isSafeInteger(before - bet + bet * g.par.maxWin)) {
     fail(400, 'El importe supera la precisión admitida para liquidar la ronda');
   }
 
   const seed = newSeed();
-  const { result, win } = settleRound(g, new Drbg(seed), bet, stakes);
+  const { result, win } = settleRound(g, new Drbg(seed), bet, stakes ?? input);
   if (!Number.isSafeInteger(before - bet + win)) fail(400, 'El saldo supera la precisión admitida para liquidar la ronda');
   const rh = sha256(canonical(result));
   const feat = result.free ? 'free' : result.feature ? result.feature.type : undefined;
   const roundId = 'R' + Date.now().toString(36).toUpperCase() + randomId(3).toUpperCase();
   const e = store.append({
     type: 'round', roundId, ...roundAccount(p), gameId: g.def.id, cfg: g.configHash,
-    bet, win, bal: before - bet + win, seed, rh, feat, stakes, requestId, number: result.number,
+    bet, win, bal: before - bet + win, seed, rh, feat, stakes, input, requestId, number: result.number,
   });
   return spinView(e, result);
 });
@@ -647,6 +668,7 @@ const gamePages = new Map([
   ['panda-zen', 'panda.html'],
   ['fortunazoo', 'zoo.html'],
   [RACING_ID, 'racing.html'],
+  [RECTA_FINAL_ID, 'recta-final.html'],
 ]);
 const gameIdsByFile = new Map(Array.from(gamePages, ([id, file]) => [file, id]));
 let vite;
@@ -703,8 +725,30 @@ async function serveStatic(req, res, pathname) {
     const html = await fs.promises.readFile(full, 'utf8');
     return send(res, 200, await vite.transformIndexHtml(pageUrl, html, req.url), headers);
   }
-  res.writeHead(200, headers);
-  fs.createReadStream(full).on('error', (err) => res.destroy(err)).pipe(res);
+  let status = 200;
+  let range;
+  headers['Content-Length'] = stats.size;
+  if (extension === '.mp4') {
+    headers['Accept-Ranges'] = 'bytes';
+    if (req.headers.range) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+      const start = match?.[1] ? Number(match[1]) : Math.max(0, stats.size - Number(match?.[2]));
+      const end = match?.[1] && match[2] ? Math.min(Number(match[2]), stats.size - 1) : stats.size - 1;
+      if (!match || (!match[1] && !match[2]) || start > end) {
+        res.writeHead(416, { ...headers, 'Content-Range': `bytes */${stats.size}`, 'Content-Length': 0 }).end();
+        return;
+      }
+      status = 206;
+      range = { start, end };
+      headers['Content-Range'] = `bytes ${start}-${end}/${stats.size}`;
+      headers['Content-Length'] = end - start + 1;
+    }
+  }
+  res.writeHead(status, headers);
+  if (req.method === 'HEAD') return res.end();
+  const stream = fs.createReadStream(full, range);
+  res.on('close', () => stream.destroy());
+  stream.on('error', (err) => res.destroy(err)).pipe(res);
 }
 
 function handleError(res, err) {

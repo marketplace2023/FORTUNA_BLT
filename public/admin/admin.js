@@ -310,6 +310,13 @@ function framesOf(res, game) {
       table(['Posición', 'Apuesta', 'Pago'], res.bets.map((b) => ({ cells: [b.label, money(b.units / 10000), money(b.win / 10000)] }))),
     )];
   }
+  if (res.engine === 'race' && res.raceId) {
+    return el('div', { class: 'note' },
+      el('strong', {}, `Carrera grabada ${res.raceId}`),
+      el('p', {}, `Caballo elegido: ${res.selected} · ${res.win ? `Pago ×${res.win}` : 'Sin premio'}`),
+      table(['Ganador', 'Segundo', 'Tercero'], [{ cells: [res.winner, res.place, res.show] }]),
+    );
+  }
   if (res.engine === 'race') {
     const betType = res.betType ?? 'win';
     const typeLabel = { win: 'Ganador', place: 'Place', show: 'Show' }[betType];

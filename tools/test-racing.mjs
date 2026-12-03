@@ -246,7 +246,9 @@ try {
   await page.waitForSelector('#modal[open]');assert.equal(await page.locator('#modal ol li').count(),8);
   await page.goto(origin);await page.waitForSelector('.racing-card');assert.equal(await page.locator('#grid .card').count(),loadGames().size);
   await page.getByRole('button',{name:'Ruletas',exact:true}).click();assert.equal(await page.locator('#grid .roulette-card').count(),[...loadGames().values()].filter(g=>g.def.engine==='roulette').length);
-  await page.getByRole('button',{name:'Hipódromo',exact:true}).click();assert.equal(await page.locator('#grid .card').count(),1);
+  await page.getByRole('button',{name:'Hipódromo',exact:true}).click();
+  const racePages = [...loadGames().values()].filter(g => g.def.engine === 'race').map(g => `/play/${g.def.id}`);
+  assert.deepEqual(await page.locator('#grid .card').evaluateAll(cards => cards.map(card => card.getAttribute('href'))), racePages);
   for (const id of ['koi-dorado', 'panda-zen']) {
     await page.goto(`${origin}/play/${id}`);
     await page.locator('#arcade canvas').waitFor();

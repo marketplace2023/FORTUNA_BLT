@@ -12,6 +12,7 @@ const illustratedCovers = {
     showSymbols: false,
   },
   'hipodromo-royale': { className: 'racing-card', background: "linear-gradient(0deg, #132d20, transparent 80%), url('/assets/racing/grounds.png') center / cover" },
+  'recta-final': { className: 'racing-card', background: "linear-gradient(0deg, #09241e, transparent 80%), url('/assets/recta-final/portada.webp') center / cover", showSymbols: false },
   'panda-zen': { className: 'panda-card', background: "linear-gradient(0deg, #1c382b, transparent 75%), url('/assets/panda/garden.png') left top / cover" },
   'koi-dorado': { className: 'koi-card', background: "linear-gradient(0deg, #052a27 0%, transparent 60%), url('/assets/koi/scene.png') center 15% / cover" },
   'frutas-neon': { className: 'neon-card', background: "linear-gradient(0deg, #0c1723, transparent 70%), url('/assets/neon/arcade.png') center / cover" },

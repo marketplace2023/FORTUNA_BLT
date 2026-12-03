@@ -14,6 +14,7 @@ import { EUROPEAN_PAYOUTS, EUROPEAN_WHEEL } from '../engine/roulette.js';
  */
 
 import { RACING_DEF } from './racing.js';
+import { RECTA_FINAL_DEF } from './recta-final.js';
 import { ZOO_DEF } from './fortunazoo.js';
 import { EXPANSION_SLOTS } from './expansion/index.js';
 import { CHANCE_SLOTS } from './chance-slots.js';
@@ -42,6 +43,7 @@ export const CATALOG = [
     },
   },
   RACING_DEF,
+  RECTA_FINAL_DEF,
   // ───────────────────────────── RODILLOS CON RESPIN ─────────────────────────────
   {
     id: 'koi-dorado',

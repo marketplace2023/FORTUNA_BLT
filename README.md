@@ -86,6 +86,21 @@ Incluye pista 3D con cámaras de retransmisión (Canvas alternativo en dispositi
 
 Pruebas: `node tools/test-racing.mjs` (requiere Playwright y Microsoft Edge; instalar herramienta con `npm install --no-save --package-lock=false playwright`). Usa un libro temporal y no modifica saldos locales.
 
+## Recta Final
+
+`/play/recta-final` ofrece 93 carreras grabadas. Elige uno de ocho caballos y confirma la apuesta. El servidor sortea la carrera de forma uniforme y paga si el número elegido llega primero. La foto de llegada y el podio aparecen al terminar el video. La cuota bruta incluye la apuesta y se calcula por número de caballo según su frecuencia de victorias, con un retorno objetivo del 96% y redondeo a la baja de la cuota.
+
+Los MP4 se guardan en `public/video/recta-final/` y se copian a `dist/video/recta-final/` durante la compilación. En una instalación nueva, copia esa carpeta o genera los MP4 desde la carpeta original con FFmpeg antes de compilar:
+
+```bash
+node tools/import-recta-final.mjs "ruta/a/4000"
+npm run build
+```
+
+La importación empareja `NN-4.MPG`, `NN.BMP` y `NN.json` por número. Usa el conjunto numerado del 01 al 93. El AVI y los archivos `63orig` corresponden a una variante de la carrera 63.
+
+Prueba con la compilación de producción: `node tools/test-recta-final.mjs` (Playwright y Microsoft Edge).
+
 ## Por qué es auditable
 
 1. **RNG en el servidor.** Cada ronda usa una semilla nueva de 256 bits del CSPRNG del sistema. La secuencia sale de un HMAC-SHA256 en modo contador (`server/rng.js`) con muestreo por rechazo, sin sesgo de módulo. El navegador solo anima el resultado.
