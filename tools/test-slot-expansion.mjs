@@ -14,7 +14,7 @@ import { loadGames, readPar } from '../server/games/index.js';
 import { Drbg } from '../server/rng.js';
 
 const chanceIds = new Set(CHANCE_SLOTS.map(({ id }) => id));
-const migratedEffects = new Set(['meteor', 'opera', 'mirror', 'carnival', 'kitchen']);
+const migratedEffects = new Set(['meteor', 'opera', 'mirror', 'carnival', 'kitchen', 'radar', 'kart', 'lighthouse']);
 const models = loadGames();
 const credits = new Intl.NumberFormat('es', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -111,6 +111,9 @@ try {
       const grid = await page.locator('#reel-summary').textContent();
       assert.deepEqual(grid.split(/Fila \d+: /).slice(1).map((row) => row.split(', ').length), Array(config.rows).fill(config.cols));
       await page.getByRole('button', { name: 'Tabla de pagos', exact: true }).press('Enter');
+      if (isChance) {
+        assert.equal(await page.locator('#pay-summary li').count(), config.paytable.length + config.chance.paytable.length, id);
+      }
       await page.getByRole('button', { name: 'Reglas', exact: true }).press('Enter');
       assert.ok((await page.locator('#rules-summary').textContent()).includes(config.configHash));
       await page.getByRole('button', { name: 'Cerrar menú', exact: true }).press('Enter');
@@ -151,11 +154,11 @@ try {
     if (round.result.feature?.type === 'scratch') await page.getByRole('button', { name: 'Revelar boleto' }).click();
     if (arcade) {
       await spin.waitFor({ timeout: 60000 });
-      if (migratedEffects.has(theme.effect)) {
+      if (migratedEffects.has(theme.effect) || isChance) {
         await checkArcadeSettlement(page, config, round);
         assert.equal((await get('/api/me')).balance, round.balance, id);
         assert.equal((await get(`/api/history?game=${id}`)).length, 1, id);
-        await checkCascadeRounds(page, config, round);
+        if (!isChance) await checkCascadeRounds(page, config, round);
         assert.equal((await get('/api/me')).balance, round.balance, id);
       }
     }
@@ -220,10 +223,14 @@ try {
 }
 
 async function checkArcadeSettlement(page, config, { result, win, balance }) {
-  const lastSpin = result.free?.spins.at(-1) ?? result.base;
+  const lastSpin = result.free?.spins.at(-1) ?? result.base ?? result;
   const { grid } = lastSpin.frames.at(-1);
   const rows = grid[0].map((_, row) => grid.map((column) => {
     const id = column[row];
+    if (config.chance?.kind === 'poker') {
+      const [suit, rank] = id.split('~');
+      return `${rank} de ${config.symbols[suit].n.toLowerCase()}`;
+    }
     return id.startsWith('M') ? `${config.symbols.M.n} ×${id.slice(1)}` : config.symbols[id].n;
   }).join(', '));
   assert.equal(await page.locator('#reel-summary').textContent(),
@@ -245,7 +252,8 @@ async function checkCascadeRounds(page, config, receipt) {
     [theme.bonusTitle ?? 'Giros gratis', '¡Más giros!', 'Fin de giros gratis']],
   ];
   if (engine === 'anywhere') {
-    cases.push([(result) => result.base.applied > 1 && !result.free, ['Recogiendo multiplicadores', theme.cue]]);
+    const applied = ['kitchen', 'carnival'].includes(theme.effect) ? theme.cue : 'Multiplicador aplicado';
+    cases.push([(result) => result.base.applied > 1 && !result.free, ['Recogiendo multiplicadores', applied]]);
   }
   const fixtures = Array(cases.length).fill(null);
   for (let i = 0; i < 50000 && fixtures.includes(null); i++) {
@@ -303,10 +311,28 @@ async function checkChanceRound(page, config, receipt) {
   assert.ok(matches(result), id);
   const expected = (result.feature?.win ?? 0) + result.frames.reduce((total, frame) => total + frame.win, 0);
   assert.equal(result.win, Math.min(maxWin, expected), id);
-  await page.route('**/api/spin', (route) => route.fulfill({
-    json: { ...receipt, result, win: result.win * receipt.bet },
-  }), { times: 1 });
+  const round = { ...receipt, result, win: result.win * receipt.bet };
+  await page.route('**/api/spin', (route) => route.fulfill({ json: round }), { times: 1 });
   const response = page.waitForResponse((response) => response.url().endsWith('/api/spin'));
+  if (arcadeSkins[id]) {
+    const spin = page.getByRole('button', { name: 'GIRAR', exact: true });
+    const outcome = kind === 'poker'
+      ? chance.paytable.find(({ key }) => key === result.frames[0].outcome).label : 'Punto repetido';
+    await page.evaluate(() => {
+      const announcement = document.querySelector('#announcement');
+      window.lastChanceMessages = [];
+      new MutationObserver(() => window.lastChanceMessages.push(announcement.textContent))
+        .observe(announcement, { childList: true });
+    });
+    await spin.press('Enter');
+    assert.deepEqual((await (await response).json()).result, result);
+    await spin.waitFor({ timeout: 60000 });
+    await checkArcadeSettlement(page, config, round);
+    const messages = await page.evaluate(() => window.lastChanceMessages);
+    assert.ok(messages.some((message) => message.startsWith(outcome)), id);
+    if (kind === 'poker') assert.equal(new Set(result.frames[0].grid.flat()).size, config.cols * config.rows);
+    return;
+  }
   await page.getByRole('button', { name: 'Girar', exact: true }).click();
   assert.deepEqual((await (await response).json()).result, result);
   if (kind === 'poker') {

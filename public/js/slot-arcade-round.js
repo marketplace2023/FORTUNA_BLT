@@ -34,6 +34,11 @@ export const arcadeSkins = {
   'taller-de-vidrio': { squareCells: true, dismissible: true, themeEffect: true },
   'dinosaurios-de-bolsillo': { squareCells: true, dismissible: true, themeEffect: true },
   'mercado-de-los-alquimistas': { squareCells: true, dismissible: true, themeEffect: true },
+  'rescate-en-marte': { squareCells: true, dismissible: true, themeEffect: true },
+  'gran-premio-de-karts': { squareCells: true, landscapeCellHeightScale: 1.45, dismissible: true, themeEffect: true },
+  'la-noche-de-los-faros': { squareCells: true, landscapeCellHeightScale: 0.6, dismissible: true, themeEffect: true },
+  'siete-de-medianoche': { squareCells: true, themeEffect: true },
+  'la-ultima-mano': { squareCells: true, themeEffect: true },
 };
 
 export function multiplierValue(symbol) {
@@ -60,11 +65,33 @@ function* cascadeScenes(spin, message, anywhere, free = false) {
   }
 }
 
-export function* roundScenes(result, { cue, bonusTitle = 'Giros gratis', effect } = {}) {
+export function* roundScenes(result, { cue, bonusTitle = 'Giros gratis', effect, chance } = {}) {
   if (result.engine === 'lines') {
+    if (chance?.kind === 'poker') {
+      const [frame] = result.frames;
+      const hand = chance.paytable.find(({ key }) => key === frame.outcome);
+      yield { frame, message: hand?.label ?? 'Carta alta', hold: 850 };
+      return;
+    }
     yield { frame: result.frames[0], message: 'Giro base' };
-    if (result.feature) {
-      const columns = result.feature.reels;
+    const feature = result.feature;
+    if (feature?.type === 'craps') {
+      const { rolls, point, hit, multiplier, win } = feature;
+      for (const [index, dice] of rolls.entries()) {
+        const [a, b] = dice;
+        const status = index ? `Tirada ${index} · Salió ${a + b}` : 'Punto fijado';
+        yield {
+          dice, hold: index ? 245 : 550, featureSound: index === 0,
+          message: `Punto ${point} · ${status} (${a} y ${b})`,
+        };
+      }
+      const [a, b] = rolls.at(-1);
+      yield {
+        dice: rolls.at(-1), hold: 1100, extraWin: win,
+        message: hit ? `Punto repetido · ×${multiplier}` : a + b === 7 ? 'Salió siete' : 'Se agotaron las tiradas',
+      };
+    } else if (feature?.reels) {
+      const columns = feature.reels;
       const grid = result.frames[0].grid.slice();
       const final = result.frames[1];
       for (const col of columns) {

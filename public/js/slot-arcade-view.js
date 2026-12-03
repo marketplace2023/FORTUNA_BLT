@@ -25,13 +25,14 @@ function gradient(colors, horizontal = false) {
   });
 }
 
-function label(parent, value, x, y, size, { color = cream, align = 0.5, spacing = 0, serif = false } = {}) {
+function label(parent, value, x, y, size, { color = cream, align = 0.5, spacing = 0, serif = false, wrap } = {}) {
   const text = new Text({
     text: value,
     style: {
       fontFamily: serif ? 'Georgia, serif' : 'Arial, sans-serif',
       fontWeight: serif ? 'bold' : '700', fontSize: size, letterSpacing: spacing,
       fill: color, align: align === 0 ? 'left' : 'center',
+      ...(wrap && { wordWrap: true, wordWrapWidth: wrap }),
       dropShadow: { alpha: 0.65, blur: 3, distance: 2, angle: Math.PI / 2 },
     },
   });
@@ -156,7 +157,33 @@ function placeArt(sprite, width, height) {
   sprite.scale.set(factor);
 }
 
-function makeReels(parent, board, textures, textureIds, { cols, rows, engine, theme }, { koi, panda, palette }) {
+function makeCard(layer, textures, w, cell) {
+  const card = new Container({ x: w / 2 });
+  card.scale.set(Math.min(w * 0.88 / 64, cell * 0.94 / 80));
+  layer.addChild(card);
+  panel(card, -32, -40, 64, 80, { fill: 0xfff3dd, border: 0xb98976, weight: 1.5, radius: 7 });
+  const rank = label(card, '', -23, -22, 26, { color: 0x291d27, align: 0, serif: true });
+  rank.style.dropShadow = false;
+  const suit = new Sprite();
+  suit.anchor.set(0.5);
+  suit.position.set(5, 14);
+  card.addChild(suit);
+  return (id, y) => {
+    card.visible = Boolean(id);
+    if (!id) return;
+    const [suitId, value] = id.split('~');
+    card.y = y;
+    if (suit.texture !== textures[suitId]) {
+      suit.texture = textures[suitId];
+      placeArt(suit, 44, 36);
+      rank.style.fill = suitId === 'H2' || suitId === 'H4' ? 0x9b1830 : 0x291d27;
+    }
+    rank.text = value;
+  };
+}
+
+function makeReels(parent, board, textures, textureIds, { cols, rows, engine, theme, chance }, { koi, panda, palette }) {
+  const poker = chance?.kind === 'poker';
   const { x, y, width, height } = board;
   panel(parent, x - 12, y - 12, width + 24, height + 24, { fill: palette?.frame ?? 0x14110c, border: palette?.accent ?? brass, weight: 4, radius: 20 });
   const step = width / cols;
@@ -168,6 +195,18 @@ function makeReels(parent, board, textures, textureIds, { cols, rows, engine, th
     panel(parent, left, y, w, height, { fill: palette?.wells ?? (panda ? pandaWells : koi ? koiWells : wells), border: 0x9b7048, radius: 8, weight: 1.5 });
     const layer = new Container({ x: left, y });
     const mask = new Graphics().roundRect(left + 1, y + 1, w - 2, height - 2, 7).fill(0xffffff);
+    parent.addChild(mask, layer);
+    layer.mask = mask;
+    if (poker) {
+      const cards = Array.from({ length: rows + 1 }, () => makeCard(layer, textures, w, cell));
+      reels.push({
+        paint(strip, travel) {
+          const first = Math.floor(travel);
+          cards.forEach((paint, row) => paint(strip[first + row], (row + 0.5 + first - travel) * cell));
+        },
+      });
+      continue;
+    }
     const tiles = Array.from({ length: rows + 1 }, () => {
       const tile = new Sprite(textures[textureIds[0]]);
       tile.anchor.set(0.5);
@@ -176,8 +215,6 @@ function makeReels(parent, board, textures, textureIds, { cols, rows, engine, th
       return tile;
     });
     const badges = palette && tiles.map(() => label(layer, '', w / 2, 0, Math.min(13, cell * 0.16)));
-    parent.addChild(mask, layer);
-    layer.mask = mask;
     reels.push({
       paint(strip, travel, changes, progress = 1, origins) {
         const index = Math.floor(travel);
@@ -206,6 +243,10 @@ function makeReels(parent, board, textures, textureIds, { cols, rows, engine, th
         }
       },
     });
+  }
+  if (poker) {
+    parent.addChild(new Graphics().roundRect(x + 1, y + cell + 1, width - 2, cell - 2, 8)
+      .stroke({ color: palette.accent, width: 2, alpha: 0.85 }));
   }
   const awards = new Graphics();
   const locks = new Graphics();
@@ -243,7 +284,7 @@ function makeReels(parent, board, textures, textureIds, { cols, rows, engine, th
         awards.roundRect(left + 6, top + 4, step - 12, cell - 8, 11)
           .fill({ color: 0xffd38d, alpha: 0.1 }).stroke({ color: 0xffd790, width: 3 });
       });
-      if (engine !== 'lines') return;
+      if (engine !== 'lines' || poker) return;
       const route = awards.moveTo(x + 6, y + (pos[0][1] + 0.5) * cell);
       pos.forEach(([col, row]) => route.lineTo(x + (col + 0.5) * step, y + (row + 0.5) * cell));
       route.lineTo(x + pos.length * step - 6, y + (pos.at(-1)[1] + 0.5) * cell)
@@ -252,11 +293,51 @@ function makeReels(parent, board, textures, textureIds, { cols, rows, engine, th
   };
 }
 
+function diceBoard(parent, board, palette) {
+  const { x, y, width, height } = board;
+  const tray = new Container({ x: x + width / 2, y: y + height / 2 });
+  parent.addChild(tray);
+  const size = Math.min(width * 0.18, height * 0.31);
+  panel(tray, -size * 1.55, -size * 0.8, size * 3.1, size * 1.6,
+    { fill: palette.frame, border: palette.accent, weight: 3 });
+  const pips = [-0.24, 0, 0.24];
+  const dice = [-0.62, 0.62].map((offset) => {
+    const die = new Container({ x: size * offset });
+    tray.addChild(die);
+    panel(die, -size / 2, -size / 2, size, size, { fill: 0xfff0d7, border: 0xc9a77d, radius: size * 0.15 });
+    const dots = new Graphics();
+    die.addChild(dots);
+    return (face) => {
+      dots.clear();
+      if (face % 2) dots.circle(0, 0, size * 0.071);
+      if (face >= 2) {
+        dots.circle(pips[0] * size, pips[0] * size, size * 0.071);
+        dots.circle(pips[2] * size, pips[2] * size, size * 0.071);
+      }
+      if (face >= 4) {
+        dots.circle(pips[0] * size, pips[2] * size, size * 0.071);
+        dots.circle(pips[2] * size, pips[0] * size, size * 0.071);
+      }
+      if (face === 6) {
+        dots.circle(pips[0] * size, 0, size * 0.071);
+        dots.circle(pips[2] * size, 0, size * 0.071);
+      }
+      dots.fill(0x441b23);
+    };
+  });
+  return (roll) => {
+    tray.visible = Boolean(roll);
+    if (roll) dice.forEach((paint, i) => paint(roll[i]));
+  };
+}
+
 const historyPageSize = 5;
 
 function mountDialog(root, width, height, portrait, textures, actions, modal, info, { koi, panda, skin }) {
   const respin = info.feature?.type === 'respinLock';
   const anywhere = info.engine === 'anywhere';
+  const { chance } = info;
+  const poker = chance?.kind === 'poker';
   const overlay = new Container();
   const veil = new Graphics().rect(0, 0, width, height).fill({ color: 0x020a09, alpha: 0.87 });
   veil.eventMode = 'static';
@@ -412,11 +493,27 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
         info.configHash,
       ]],
     ];
+    if (poker) {
+      sections[0][1] = chance.rules;
+      sections.splice(1, 1);
+    } else if (chance) {
+      sections[1] = [info.theme.cue, [
+        ...chance.rules,
+        `Probabilidad de activación por giro: ${chance.odds.toLocaleString('es')} %.`,
+      ]];
+    }
     actions.describeRules(sections);
+    let nextY = 100;
     sections.forEach(([heading, lines], i) => {
-      const y = skin && !respin && i === 2 ? 411 : 100 + i * 143;
+      const y = chance ? nextY : skin && !respin && i === 2 ? 411 : 100 + i * 143;
       label(body, heading, 25, y, 22, { align: 0, color: gold });
-      lines.forEach((line, j) => label(body, line, 25, y + 30 + j * 22, portrait ? 12 : 15, { align: 0 }));
+      let lineY = y + 30;
+      for (const line of lines) {
+        const text = label(body, line, 25, lineY, portrait ? 12 : 15, { align: 0, wrap: chance ? w - 50 : undefined });
+        if (chance) text.anchor.y = 0;
+        lineY += chance ? text.height + 8 : 22;
+      }
+      nextY = lineY + 22;
     });
     return { overlay, veil, update() {} };
   }
@@ -424,11 +521,12 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
   if (panda || skin) key(body, w - 181, 14, 95, 53, 'Reglas', actions.rules, { size: 16 });
   label(body, skin ? info.tag : respin ? 'Cinco símbolos iguales desde el primer rodillo' : '3 a 5 símbolos iguales desde el primer rodillo', 25, 91, portrait ? 17 : 20, { align: 0, color: muted });
   const stake = label(body, 'Multiplicadores de la apuesta total', 25, 122, 17, { align: 0, color: muted });
-  const paysCount = info.paytable[0].pays.length;
+  const pays = info.paytable[0]?.pays ?? [];
+  const paysCount = pays.length;
   const columns = skin ? Array.from({ length: paysCount }, (_, i) => w - 55 - (paysCount - 1 - i) * 68)
     : respin ? [w * 0.82] : [w * 0.56, w * 0.72, w * 0.87];
-  columns.forEach((x, i) => label(body, info.paytable[0].pays[i].label, x, 157, 14, { color: muted }));
-  const rowHeight = skin && !respin ? Math.min(42, (h - 220) / info.paytable.length) : respin ? 42 : 50;
+  columns.forEach((x, i) => label(body, pays[i].label, x, 157, 14, { color: muted }));
+  const rowHeight = skin && !respin ? Math.min(chance ? 36 : 42, (h - 220) / info.paytable.length) : respin ? 42 : 50;
   const payAmounts = info.paytable.map(({ sym, pays }, i) => {
     const y = 193 + i * rowHeight;
     panel(body, 22, y - (rowHeight - 4) / 2, w - 44, rowHeight - 4, { border: 0x39564a, weight: 1, fill: 0x142d28, radius: 8 });
@@ -445,6 +543,18 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
     const amounts = columns.map((x, j) => label(body, pays[j].x + '×', x, y, skin ? 16 : 21, { color: gold }));
     return (bet) => amounts.forEach((amount, j) => { amount.text = credits.format(pays[j].x * bet); });
   });
+  const chanceAmounts = [];
+  if (chance) {
+    const y = info.paytable.length ? 193 + info.paytable.length * rowHeight : 157;
+    label(body, poker ? 'Manos de póquer' : 'Premios del bono', 25, y, 17, { align: 0, color: gold });
+    chanceAmounts.push(...chance.paytable.map(({ label: name, x }, i) => {
+      const rowY = y + 32 + i * 35;
+      panel(body, 22, rowY - 15, w - 44, 30, { border: 0x39564a, weight: 1, fill: 0x142d28, radius: 8 });
+      label(body, name, 37, rowY, 16, { align: 0 });
+      const amount = label(body, '', w - 75, rowY, 16, { color: gold });
+      return (bet) => { amount.text = credits.format(x * bet); };
+    }));
+  }
   if (respin) {
     const wild = panda ? 'El panda' : koi ? 'El koi' : 'El comodín';
     label(body, skin ? `Pantalla llena ×${info.fullScreenMult}.` : `${wild} actúa como comodín. Pantalla llena ×${info.fullScreenMult}.`, w / 2, 500, 17, { color: muted });
@@ -452,7 +562,8 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
   }
   const payNote = info.ladder ? 'Los pagos se multiplican por las combinaciones y la cascada.'
     : anywhere ? 'Se cuentan los símbolos iguales en todo el tablero.'
-      : `${info.lines.length} líneas fijas · Los premios de cada línea se suman.`;
+      : poker ? 'Se paga la mejor mano de la fila central.'
+        : `${info.lines.length} líneas fijas · Los premios de cada línea se suman.`;
   label(body, payNote, w / 2, respin ? 547 : h - 36, portrait ? 17 : 19, { color: muted });
   return {
     overlay, veil,
@@ -461,6 +572,12 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
       const bet = info.bets[state.betIndex];
       stake.text = `Importes para la apuesta de ${credits.format(bet)}${info.ladder ? ' · por combinación' : ''}`;
       payAmounts.forEach((update) => update(bet));
+      chanceAmounts.forEach((update) => update(bet));
+      if (chance) actions.describePay([
+        ...info.paytable.flatMap(({ sym, pays }) => pays.map(({ label, x }) =>
+          `${info.symbols[sym].n} · ${label} · ${credits.format(x * bet)}`)),
+        ...chance.paytable.map(({ label, x }) => `${label} · ${credits.format(x * bet)}`),
+      ]);
     },
   };
 }
@@ -486,6 +603,7 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
   let modal = null;
   let layout;
   let machine;
+  let showDice;
   let meters;
   let keys;
   let shade;
@@ -534,6 +652,7 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
     });
     if (title.width > width - 52) title.scale.set((width - 52) / title.width);
     machine = makeReels(cabinet, board, textures, Object.keys(symbols), info, { koi, panda, palette });
+    showDice = info.chance?.kind === 'craps' ? diceBoard(cabinet, board, palette) : null;
     const center = portrait ? width / 2 : board.x + board.width / 2;
     if (info.ladder || info.multValues) {
       panel(cabinet, center - 236, portrait ? 55 : 45, 472, 26,
@@ -657,6 +776,7 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
       fitVeil();
     },
     update(state) {
+      showDice?.(state.spin?.scene?.dice);
       back.visible = !(bonusBackground && state.free);
       const nextModal = state.modal;
       if (modal !== nextModal) {

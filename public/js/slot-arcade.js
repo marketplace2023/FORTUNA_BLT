@@ -16,6 +16,7 @@ const panda = gameId === 'panda-zen';
 const skin = arcadeSkins[gameId];
 const themedReels = koi || panda || Boolean(skin);
 const rulesSummary = document.querySelector('#rules-summary');
+const paySummary = document.querySelector('#pay-summary');
 const creditSummary = document.querySelector('#credit-summary');
 const featureSummary = document.querySelector('#feature-summary');
 const betKey = `bet:${gameId}`;
@@ -97,7 +98,11 @@ async function start() {
     accessibilityOptions: { enabledByDefault: true, deactivateOnMouseMove: false },
   });
   const artIds = Object.keys(info.symbols).filter((id) => info.symbols[id].t !== 'blank');
-  const symbolIds = artIds.filter((id) => info.symbols[id].t !== 'mult');
+  const poker = info.chance?.kind === 'poker';
+  const symbolIds = poker
+    ? ['A', 'K', 'Q', 'J', '10', '9', '8', '7', '6', '5', '4', '3', '2'].flatMap((rank) =>
+      ['H1', 'H2', 'H3', 'H4'].map((suit) => `${suit}~${rank}`))
+    : artIds.filter((id) => info.symbols[id].t !== 'mult');
   const textures = await loadArt(info, artIds);
   app.canvas.setAttribute('aria-label', `Máquina de ${info.name}`);
   host.append(app.canvas);
@@ -156,6 +161,10 @@ async function start() {
   function describeGrid() {
     const rows = state.grid[0].map((_, row) => state.grid.map((col) => {
       const id = col[row];
+      if (poker) {
+        const [suit, rank] = id.split('~');
+        return `${rank} de ${info.symbols[suit].n.toLowerCase()}`;
+      }
       const value = multiplierValue(id);
       return value ? `${info.symbols.M.n} ×${value}` : info.symbols[id].n;
     }).join(', '));
@@ -245,6 +254,7 @@ async function start() {
       cue: skin.wildCue || skin.themeEffect ? info.theme.cue : undefined,
       bonusTitle: info.theme.bonusTitle,
       effect: info.theme.effect,
+      chance: info.chance,
     }) : null;
     const scene = scenes?.next().value;
     const { grid } = scene?.frame ?? result.frames[0];
@@ -299,6 +309,7 @@ async function start() {
     click();
     state.modal = modal;
     if (rulesSummary) rulesSummary.hidden = modal !== 'rules';
+    if (paySummary) paySummary.hidden = modal !== 'pay';
     update();
     announcement.textContent = { settings: 'Menú de ajustes abierto', pay: 'Tabla de pagos abierta', rules: `Reglas de ${info.name}`, auto: 'Juego automático', history: 'Historial de rondas' }[modal] ?? 'Menú cerrado';
   }
@@ -315,6 +326,9 @@ async function start() {
     describeRules(sections) {
       rulesSummary.replaceChildren(...sections.map(([title, lines]) =>
         el('section', {}, el('h2', {}, title), el('ul', {}, lines.map((line) => el('li', {}, line))))));
+    },
+    describePay(lines) {
+      paySummary?.replaceChildren(el('ul', {}, lines.map((line) => el('li', {}, line))));
     },
     bet: choose,
     step: (direction) => choose(Math.min(bets.length - 1, Math.max(0, state.betIndex + direction))),
@@ -466,7 +480,7 @@ async function start() {
     round.transition = null;
     const interstitial = scene.highlightScatters || scene.bonusWin !== undefined;
     state.canSkip = Boolean(skin?.dismissible && interstitial);
-    const hold = interstitial ? 1100 : scene.collect ? 690 : scene.extraWin || frame?.wins.length ? 650 : 320;
+    const hold = scene.hold ?? (interstitial ? 1100 : scene.collect ? 690 : scene.extraWin || frame?.wins.length ? 650 : 320);
     round.shownAt = now;
     round.advanceAt = now + (motion.matches ? 45 : state.fast ? hold * 0.45 : hold);
     if (grid && !motion.matches) {

@@ -13,11 +13,13 @@ import { Drbg } from '../server/rng.js';
 import { sha256 } from '../server/util.js';
 
 function findFixtures(game) {
-  const { id, engine, feature } = game.def;
+  const { id, engine, feature, chance } = game.def;
   const anywhere = engine === 'anywhere';
   const cascade = engine !== 'lines';
   const respin = feature?.type === 'respinLock';
-  const required = cascade ? ['loss', 'win', 'chain', 'free', 'retrigger']
+  const required = chance?.kind === 'craps' ? ['loss', 'win', 'point', 'seven', 'roll-limit']
+    : chance?.kind === 'poker' ? ['loss', 'win', 'straight', 'full']
+    : cascade ? ['loss', 'win', 'chain', 'free', 'retrigger']
     : respin ? ['loss', 'win', 'respin', 'full'] : ['loss', 'win', 'wild1', 'wild2', 'wild3'];
   if (id === 'samurai-viento') required.push('power12');
   if (anywhere) required.push('carry', 'mult-no-win');
@@ -26,10 +28,21 @@ function findFixtures(game) {
   const keep = (kind, result) => {
     if (required.includes(kind) && !fixtures.has(kind)) fixtures.set(kind, result);
   };
+  if (chance?.kind === 'craps') {
+    // Minimum rolls fix a point of four and then roll a two until the limit.
+    const result = game.play({ int: () => 0 });
+    assert.equal(result.feature.rolls.length, chance.math.maxRolls + 1);
+    keep('roll-limit', result);
+  }
   for (let index = 0; index < 100000 && fixtures.size < required.length; index++) {
     const result = game.play(new Drbg(sha256(`${id}-arcade-${index}`)));
     if (!cascade) {
-      if (respin) {
+      if (chance?.kind === 'poker') {
+        const { outcome } = result.frames[0];
+        keep(outcome === 'pair' ? 'win' : outcome ?? 'loss', result);
+      } else if (chance?.kind === 'craps') {
+        keep(result.feature ? result.feature.hit ? 'point' : 'seven' : result.win ? 'win' : 'loss', result);
+      } else if (respin) {
         if (result.frames.at(-1).full) keep('full', result);
         else if (result.feature) {
           if (result.frames.length > 1) keep('respin', result);
@@ -60,10 +73,14 @@ function findFixtures(game) {
   return fixtures;
 }
 
-function describeGrid(grid, symbols) {
+function describeGrid(grid, symbols, poker) {
   return grid[0].map((_, row) => {
     const names = grid.map((col) => {
       const id = col[row];
+      if (poker) {
+        const [suit, rank] = id.split('~');
+        return `${rank} de ${symbols[suit].n.toLowerCase()}`;
+      }
       const value = multiplierValue(id);
       return value ? `${symbols.M.n} ×${value}` : symbols[id].n;
     });
@@ -95,7 +112,9 @@ try {
   for (const id of requestedGames.length ? requestedGames : Object.keys(arcadeSkins)) {
     const game = games.get(id);
     const fixtures = findFixtures(game);
-    const page = await browser.newPage({ viewport: { width: 640, height: 400 }, reducedMotion: 'reduce' });
+    const chance = game.def.chance;
+    const viewport = chance ? { width: 390, height: 700 } : { width: 640, height: 400 };
+    const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
     await page.addInitScript(() => localStorage.setItem('turbo', '1'));
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -114,7 +133,7 @@ try {
     });
 
     for (const [kind, result] of fixtures) {
-      const animated = ['chain', 'wild3', 'base-mult', 'respin'].includes(kind);
+      const animated = ['chain', 'wild3', 'base-mult', 'respin', 'point', 'straight'].includes(kind);
       if (animated) {
         await page.emulateMedia({ reducedMotion: 'no-preference' });
       }
@@ -144,7 +163,7 @@ try {
 
       const spins = result.base ? [result.base, ...(result.free?.spins ?? [])] : [{ frames: result.frames }];
       const frames = spins.flatMap((entry) => entry.frames);
-      const describe = (frame) => describeGrid(frame.grid, game.def.symbols);
+      const describe = (frame) => describeGrid(frame.grid, game.def.symbols, chance?.kind === 'poker');
       const finalGrid = (await board.textContent()).split(' Casillas bloqueadas:')[0];
       assert.equal(finalGrid, describe(frames.at(-1)), `${id} ${kind}: tablero final`);
       assert.equal(await credits.textContent(), await page.evaluate(({ balance, win }) => {
@@ -188,6 +207,18 @@ try {
           assert.ok(states.some(([message]) => message === `${title} · ${result.free.awarded} giros concedidos`));
           assert.ok(states.some(([message]) => message.startsWith(`Fin de giros gratis · ${result.free.spins.length} jugados`)));
         }
+      } else if (chance?.kind === 'poker') {
+        const frame = frames[0];
+        const hand = chance.labels[frame.outcome] ?? 'Carta alta';
+        assert.ok(states.some(([message, grid]) => message.startsWith(hand) && grid === describe(frame)));
+        assert.equal(new Set(frame.grid.flat()).size, game.def.cols * game.def.rows);
+      } else if (result.feature?.type === 'craps') {
+        const { rolls, point, hit, multiplier } = result.feature;
+        const announced = states.map(([message]) => message).filter((message) => message.startsWith('Punto ') && message.endsWith(')'));
+        assert.deepEqual(announced, rolls.map(([a, b], i) =>
+          `Punto ${point} · ${i ? `Tirada ${i} · Salió ${a + b}` : 'Punto fijado'} (${a} y ${b})`));
+        const ending = hit ? `Punto repetido · ×${multiplier}` : kind === 'seven' ? 'Salió siete' : 'Se agotaron las tiradas';
+        assert.ok(states.some(([message]) => message.startsWith(ending)));
       } else if (result.feature?.type === 'respinLock') {
         const respins = states.filter(([message]) => message.includes(' bloqueadas'));
         assert.deepEqual(respins.map(([, grid]) => grid), frames.map((frame) =>
@@ -212,25 +243,32 @@ try {
     }
 
     await page.getByRole('button', { name: 'Tabla de pagos', exact: true }).press('Enter');
+    if (chance) {
+      const pay = page.locator('#pay-summary');
+      await pay.waitFor();
+      for (const label of Object.values(chance.labels)) assert.ok((await pay.textContent()).includes(label));
+    }
     await page.getByRole('button', { name: 'Reglas', exact: true }).press('Enter');
     assert.ok((await page.locator('#rules-summary').textContent()).includes(game.configHash));
     await page.getByRole('button', { name: 'Cerrar menú', exact: true }).press('Enter');
 
     const feature = [...fixtures.values()].find((result) => result.feature || result.free);
-    let autoRequests = 0;
-    await page.route('**/api/spin', async (route) => {
-      autoRequests++;
-      await route.fulfill({ json: { result: feature, win: feature.win, balance: 1999 + feature.win } });
-    });
-    await page.getByRole('button', { name: 'Juego automático', exact: true }).press('Enter');
-    const autoResponse = page.waitForResponse((response) => response.url().endsWith('/api/spin'));
-    await page.getByRole('button', { name: 'Iniciar 10 giros automáticos', exact: true }).press('Enter');
-    await autoResponse;
-    await page.waitForFunction(() => /^(Premio:|Pantalla llena|Elige tu apuesta)/.test(document.querySelector('#announcement').textContent));
-    await spin.waitFor({ timeout: 30000 });
-    await delay(750);
-    assert.equal(autoRequests, 1, `${id}: el automático debe parar al activar la función`);
-    await page.unroute('**/api/spin');
+    if (feature) {
+      let autoRequests = 0;
+      await page.route('**/api/spin', async (route) => {
+        autoRequests++;
+        await route.fulfill({ json: { result: feature, win: feature.win, balance: 1999 + feature.win } });
+      });
+      await page.getByRole('button', { name: 'Juego automático', exact: true }).press('Enter');
+      const autoResponse = page.waitForResponse((response) => response.url().endsWith('/api/spin'));
+      await page.getByRole('button', { name: 'Iniciar 10 giros automáticos', exact: true }).press('Enter');
+      await autoResponse;
+      await page.waitForFunction(() => /^(Premio:|Pantalla llena|Elige tu apuesta)/.test(document.querySelector('#announcement').textContent));
+      await spin.waitFor({ timeout: 30000 });
+      await delay(750);
+      assert.equal(autoRequests, 1, `${id}: el automático debe parar al activar la función`);
+      await page.unroute('**/api/spin');
+    }
 
     const receiptPromise = page.waitForResponse((response) => response.url().endsWith('/api/spin'));
     await spin.press('Enter');
