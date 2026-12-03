@@ -1,6 +1,7 @@
 import { Application, Assets, Rectangle, Texture } from 'pixi.js';
 import { api, el, money } from './api.js';
 import { Sound } from './sound.js';
+import { describeChanceBoard } from './slot-arcade-chance.js';
 import { arcadeSkins, multiplierValue, roundScenes } from './slot-arcade-round.js';
 import { createArcadeView } from './slot-arcade-view.js';
 import { playSlotWin, pulseSlotEffect } from './slot-theme.js';
@@ -165,6 +166,9 @@ async function start() {
         const [suit, rank] = id.split('~');
         return `${rank} de ${info.symbols[suit].n.toLowerCase()}`;
       }
+      if (info.chance?.kind === 'bingo' && id.includes('~')) {
+        return `Bola ${id.split('~')[1]}`;
+      }
       const value = multiplierValue(id);
       return value ? `${info.symbols.M.n} ×${value}` : info.symbols[id].n;
     }).join(', '));
@@ -208,7 +212,9 @@ async function start() {
     if (effect && info.multValues && (state.free || state.spin?.scene?.extraWin)) {
       state.cue = info.theme.cue;
     }
-    if (featureSummary) featureSummary.textContent = state.featureStatus;
+    if (featureSummary) {
+      featureSummary.textContent = state.featureStatus ?? describeChanceBoard(state.spin?.scene?.chanceBoard, info.symbols);
+    }
     view.update(state);
     view.draw(state, performance.now());
   }
@@ -255,6 +261,7 @@ async function start() {
       bonusTitle: info.theme.bonusTitle,
       effect: info.theme.effect,
       chance: info.chance,
+      symbols: info.symbols,
     }) : null;
     const scene = scenes?.next().value;
     const { grid } = scene?.frame ?? result.frames[0];
@@ -315,6 +322,17 @@ async function start() {
   }
 
   const actions = {
+    scratch(index) {
+      const round = state.spin;
+      const scene = round?.scene;
+      const board = scene?.chanceBoard;
+      if (board?.type !== 'scratch' || board.matching || scene.scratchAuto) return;
+      if (index !== undefined && board.revealed.has(index)) return;
+      const indices = index === undefined ? board.values.keys() : [index];
+      for (const tile of indices) board.revealed.add(tile);
+      if (board.revealed.size === board.values.length) round.advanceAt = performance.now();
+      else update(`Casilla ${index + 1} · Importe ${money(board.values[index] * round.bet)}`);
+    },
     skip() {
       if (!state.canSkip) return;
       const now = performance.now();
@@ -438,7 +456,7 @@ async function start() {
       state.grid = frame.grid;
       state.wins = frame.wins;
       state.awardStart = now;
-      state.lastWin = Math.min(round.award, state.lastWin + frame.win * round.bet);
+      if (!scene.repeat) state.lastWin = Math.min(round.award, state.lastWin + frame.win * round.bet);
       state.ladderStep = Math.min(frame.step ?? 0, (state.ladder?.length ?? 1) - 1);
       round.lastFrame = frame;
       if (scene.wild !== undefined) {
@@ -451,7 +469,7 @@ async function start() {
         Sound.catrinaRise(frame.mult);
         Sound.samuraiStep(state.ladderStep);
       }
-      if (frame.wins.length) {
+      if (frame.wins.length && !scene.repeat) {
         showEffect(790);
         if (!playSlotWin(frame.wins, Sound, info.theme)) Sound.win(frame.wins.length);
       }
@@ -471,7 +489,7 @@ async function start() {
     if (scene.highlightScatters) state.ladderStep = 0;
 
     describeGrid();
-    const gain = frame?.win || scene.extraWin;
+    const gain = (!scene.repeat && frame?.win) || scene.extraWin;
     const detail = gain ? ` · +${money(gain * round.bet)}`
       : scene.bonusWin === undefined ? '' : ` · ${money(scene.bonusWin * round.bet)}`;
     round.reels = [];
@@ -480,9 +498,10 @@ async function start() {
     round.transition = null;
     const interstitial = scene.highlightScatters || scene.bonusWin !== undefined;
     state.canSkip = Boolean(skin?.dismissible && interstitial);
-    const hold = scene.hold ?? (interstitial ? 1100 : scene.collect ? 690 : scene.extraWin || frame?.wins.length ? 650 : 320);
+    if (scene.hold === Infinity) scene.scratchAuto = state.auto > 0;
+    const hold = scene.scratchAuto ? 400 : scene.hold ?? (interstitial ? 1100 : scene.collect ? 690 : scene.extraWin || frame?.wins.length ? 650 : 320);
     round.shownAt = now;
-    round.advanceAt = now + (motion.matches ? 45 : state.fast ? hold * 0.45 : hold);
+    round.advanceAt = now + (hold === Infinity ? hold : motion.matches ? 45 : state.fast ? hold * 0.45 : hold);
     if (grid && !motion.matches) {
       if (round.upcoming.wild !== undefined) {
         round.transition = { grid, wild: round.upcoming.wild };
@@ -549,7 +568,7 @@ async function start() {
     if (state.free) state.multiplier = 0;
     state.free = false;
     state.full = Boolean(frame.full);
-    if (panda || expansionRespin || info.ladder) state.locked = [];
+    if (panda || expansionRespin || info.ladder || info.chance?.kind === 'blackjack') state.locked = [];
     if (skin) {
       state.ladder = info.ladder?.base;
       state.ladderStep = 0;
@@ -584,6 +603,10 @@ async function start() {
     }
     if (round?.advanceAt) {
       if (now >= round.advanceAt) {
+        if (round.scene.scratchAuto) {
+          const { values, revealed } = round.scene.chanceBoard;
+          for (const index of values.keys()) revealed.add(index);
+        }
         if (round.upcoming) {
           round.scene = round.upcoming;
           showScene(round, now);

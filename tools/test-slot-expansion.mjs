@@ -151,7 +151,11 @@ try {
     const replay = await get(`/api/rounds/${round.roundId}/verify`);
     assert.equal(replay.ok, true, id);
     assert.deepEqual(replay.result, round.result, id);
-    if (round.result.feature?.type === 'scratch') await page.getByRole('button', { name: 'Revelar boleto' }).click();
+    if (round.result.feature?.type === 'scratch') {
+      const reveal = page.getByRole('button', { name: 'Revelar boleto', exact: true });
+      if (arcade) await reveal.press('Enter');
+      else await reveal.click();
+    }
     if (arcade) {
       await spin.waitFor({ timeout: 60000 });
       if (migratedEffects.has(theme.effect) || isChance) {
@@ -313,19 +317,28 @@ async function checkChanceRound(page, config, receipt) {
   assert.equal(result.win, Math.min(maxWin, expected), id);
   const round = { ...receipt, result, win: result.win * receipt.bet };
   await page.route('**/api/spin', (route) => route.fulfill({ json: round }), { times: 1 });
-  const response = page.waitForResponse((response) => response.url().endsWith('/api/spin'));
+  const play = async (action) => {
+    const [response] = await Promise.all([
+      page.waitForResponse((response) => response.url().endsWith('/api/spin')),
+      action(),
+    ]);
+    assert.deepEqual((await response.json()).result, result);
+  };
   if (arcadeSkins[id]) {
     const spin = page.getByRole('button', { name: 'GIRAR', exact: true });
     const outcome = kind === 'poker'
-      ? chance.paytable.find(({ key }) => key === result.frames[0].outcome).label : 'Punto repetido';
+      ? chance.paytable.find(({ key }) => key === result.frames[0].outcome).label
+      : { craps: 'Punto repetido', blackjack: '21 exactos', bingo: 'Giro gratis 1',
+        loteria: result.feature?.full ? '¡Tablero lleno!' : `${result.feature?.lines?.length} línea`,
+        scratch: 'Tres importes iguales', pachinko: 'Tablero completo' }[kind];
     await page.evaluate(() => {
       const announcement = document.querySelector('#announcement');
       window.lastChanceMessages = [];
       new MutationObserver(() => window.lastChanceMessages.push(announcement.textContent))
         .observe(announcement, { childList: true });
     });
-    await spin.press('Enter');
-    assert.deepEqual((await (await response).json()).result, result);
+    await play(() => spin.press('Enter'));
+    if (kind === 'scratch') await page.getByRole('button', { name: 'Revelar boleto', exact: true }).press('Enter');
     await spin.waitFor({ timeout: 60000 });
     await checkArcadeSettlement(page, config, round);
     const messages = await page.evaluate(() => window.lastChanceMessages);
@@ -333,8 +346,7 @@ async function checkChanceRound(page, config, receipt) {
     if (kind === 'poker') assert.equal(new Set(result.frames[0].grid.flat()).size, config.cols * config.rows);
     return;
   }
-  await page.getByRole('button', { name: 'Girar', exact: true }).click();
-  assert.deepEqual((await (await response).json()).result, result);
+  await play(() => page.getByRole('button', { name: 'Girar', exact: true }).click());
   if (kind === 'poker') {
     await page.locator('.chance-reel-card').first().waitFor();
     assert.equal(new Set(result.frames[0].grid.flat()).size, 15);

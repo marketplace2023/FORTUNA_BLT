@@ -17,8 +17,16 @@ function findFixtures(game) {
   const anywhere = engine === 'anywhere';
   const cascade = engine !== 'lines';
   const respin = feature?.type === 'respinLock';
+  const chanceCases = {
+    blackjack: ['dealer', 'twenty-one'],
+    bingo: ['no-line', 'line', 'full-card'],
+    loteria: ['no-line', 'line', 'full-card'],
+    scratch: ['scratch'],
+    pachinko: ['extra-ball', 'bin-multiplier'],
+  }[chance?.kind];
   const required = chance?.kind === 'craps' ? ['loss', 'win', 'point', 'seven', 'roll-limit']
     : chance?.kind === 'poker' ? ['loss', 'win', 'straight', 'full']
+    : chanceCases ? ['loss', 'win', ...chanceCases]
     : cascade ? ['loss', 'win', 'chain', 'free', 'retrigger']
     : respin ? ['loss', 'win', 'respin', 'full'] : ['loss', 'win', 'wild1', 'wild2', 'wild3'];
   if (id === 'samurai-viento') required.push('power12');
@@ -42,6 +50,17 @@ function findFixtures(game) {
         keep(outcome === 'pair' ? 'win' : outcome ?? 'loss', result);
       } else if (chance?.kind === 'craps') {
         keep(result.feature ? result.feature.hit ? 'point' : 'seven' : result.win ? 'win' : 'loss', result);
+      } else if (chanceCases) {
+        const f = result.feature;
+        if (!f) keep(result.win ? 'win' : 'loss', result);
+        else if (f.type === 'blackjack') keep(f.wildReel == null ? 'dealer' : 'twenty-one', result);
+        else if (f.type === 'bingo' || f.type === 'loteria') {
+          keep(f.full ? 'full-card' : f.lines.length ? 'line' : 'no-line', result);
+        } else if (f.type === 'scratch') keep('scratch', result);
+        else {
+          if (f.balls.length === 4) keep('extra-ball', result);
+          if (f.multiplier > 1) keep('bin-multiplier', result);
+        }
       } else if (respin) {
         if (result.frames.at(-1).full) keep('full', result);
         else if (result.feature) {
@@ -133,7 +152,7 @@ try {
     });
 
     for (const [kind, result] of fixtures) {
-      const animated = ['chain', 'wild3', 'base-mult', 'respin', 'point', 'straight'].includes(kind);
+      const animated = ['chain', 'wild3', 'base-mult', 'respin', 'point', 'straight', 'twenty-one', 'extra-ball'].includes(kind);
       if (animated) {
         await page.emulateMedia({ reducedMotion: 'no-preference' });
       }
@@ -152,6 +171,22 @@ try {
       await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })));
       receiptReady.resolve();
       await response;
+      if (kind === 'scratch') {
+        const tile = page.getByRole('button', { name: 'Raspar casilla 1', exact: true });
+        await tile.press('Enter');
+        await page.waitForFunction(() => document.querySelector('#announcement').textContent.startsWith('Casilla 1 · Importe'));
+        await page.setViewportSize({ width: 844, height: 390 });
+        await page.waitForFunction(() => document.querySelector('#arcade canvas').width === 844);
+        const second = await page.getByRole('button', { name: 'Raspar casilla 2', exact: true }).boundingBox();
+        const third = await page.getByRole('button', { name: 'Raspar casilla 3', exact: true }).boundingBox();
+        await page.mouse.move(second.x + second.width / 2, second.y + second.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(third.x + third.width / 2, third.y + third.height / 2, { steps: 8 });
+        await page.mouse.up();
+        await page.waitForFunction(() => document.querySelector('#announcement').textContent.startsWith('Casilla 3 · Importe'));
+        await page.getByRole('button', { name: 'Revelar boleto', exact: true }).press('Enter');
+        await page.setViewportSize(viewport);
+      }
       await page.waitForFunction(() => /^(Premio:|Pantalla llena|Elige tu apuesta)/.test(document.querySelector('#announcement').textContent), null, { timeout: 30000 })
         .catch(async (error) => {
           const status = await page.locator('#announcement').textContent();
@@ -219,6 +254,27 @@ try {
           `Punto ${point} · ${i ? `Tirada ${i} · Salió ${a + b}` : 'Punto fijado'} (${a} y ${b})`));
         const ending = hit ? `Punto repetido · ×${multiplier}` : kind === 'seven' ? 'Salió siete' : 'Se agotaron las tiradas';
         assert.ok(states.some(([message]) => message.startsWith(ending)));
+      } else if (chance && result.feature) {
+        const f = result.feature;
+        const messages = states.map(([message]) => message);
+        if (f.type === 'blackjack') {
+          assert.equal(messages.filter((m) => m.startsWith('Carta ')).length, f.cards.length);
+          assert.ok(messages.includes(f.wildReel == null ? `El crupier termina con ${f.total}` : `21 exactos · Rodillo comodín ${f.wildReel + 1}`));
+          if (f.wildReel != null) {
+            assert.ok(states.some(([m, grid]) => m.startsWith(`Rodillo comodín ${f.wildReel + 1}`) && grid.startsWith(describe(frames[1]))));
+          }
+        } else if (f.type === 'bingo') {
+          assert.deepEqual(messages.filter((m) => m.startsWith('Bolas ')).flatMap((m) => m.slice(6).split(' · ').map(Number)), f.drawn);
+          assert.deepEqual(states.filter(([m]) => m.startsWith('Giro gratis ')).map(([, grid]) => grid), frames.slice(1).map(describe));
+        } else if (f.type === 'loteria') {
+          assert.deepEqual(messages.filter((m) => m.startsWith('¡')).slice(0, f.drawn.length),
+            f.drawn.map((card) => `¡${game.def.symbols[card].n}!`));
+          assert.ok(messages.some((m) => m.startsWith(f.full ? '¡Tablero lleno!' : `${f.lines.length} línea`)));
+        } else if (f.type === 'scratch') assert.ok(messages.some((m) => m.startsWith('Tres importes iguales')));
+        else {
+          assert.deepEqual(messages.filter((m) => /^Bola \d+$/.test(m)), f.balls.map((_, i) => `Bola ${i + 1}`));
+          assert.ok(messages.some((m) => m.startsWith(`Tablero completo · ×${f.multiplier}`)));
+        }
       } else if (result.feature?.type === 'respinLock') {
         const respins = states.filter(([message]) => message.includes(' bloqueadas'));
         assert.deepEqual(respins.map(([, grid]) => grid), frames.map((frame) =>
@@ -249,7 +305,10 @@ try {
       for (const label of Object.values(chance.labels)) assert.ok((await pay.textContent()).includes(label));
     }
     await page.getByRole('button', { name: 'Reglas', exact: true }).press('Enter');
-    assert.ok((await page.locator('#rules-summary').textContent()).includes(game.configHash));
+    await page.waitForFunction((hash) => document.querySelector('#rules-summary').textContent.includes(hash), game.configHash)
+      .catch(async (error) => {
+        throw new Error(`${id} · reglas: ${await page.locator('#rules-summary').textContent()} · ${errors.join(' · ')}`, { cause: error });
+      });
     await page.getByRole('button', { name: 'Cerrar menú', exact: true }).press('Enter');
 
     const feature = [...fixtures.values()].find((result) => result.feature || result.free);
@@ -273,6 +332,9 @@ try {
     const receiptPromise = page.waitForResponse((response) => response.url().endsWith('/api/spin'));
     await spin.press('Enter');
     const receipt = await (await receiptPromise).json();
+    if (receipt.result.feature?.type === 'scratch') {
+      await page.getByRole('button', { name: 'Revelar boleto', exact: true }).press('Enter');
+    }
     await spin.waitFor({ timeout: 30000 });
     const current = await page.request.get(`${origin}/api/me`);
     assert.equal((await current.json()).balance, receipt.balance);

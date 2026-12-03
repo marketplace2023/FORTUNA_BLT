@@ -1,5 +1,6 @@
 import { Container, FillGradient, Graphics, Rectangle, Sprite, Text } from 'pixi.js';
 import { multiplierValue } from './slot-arcade-round.js';
+import { chanceBoard } from './slot-arcade-chance-view.js';
 
 const cream = 0xffe9c7;
 const gold = 0xe8b469;
@@ -215,6 +216,14 @@ function makeReels(parent, board, textures, textureIds, { cols, rows, engine, th
       return tile;
     });
     const badges = palette && tiles.map(() => label(layer, '', w / 2, 0, Math.min(13, cell * 0.16)));
+    const numbers = chance?.kind === 'bingo' && tiles.map(() => {
+      const ball = new Container({ x: w / 2 });
+      ball.addChild(new Graphics().circle(0, 0, cell * 0.14).fill(0xfff4db).stroke({ color: 0xae956c, width: 1.5 }));
+      layer.addChild(ball);
+      const value = label(ball, '', 0, 0, cell * 0.16, { color: 0x241a19 });
+      value.style.dropShadow = false;
+      return { ball, value };
+    });
     reels.push({
       paint(strip, travel, changes, progress = 1, origins) {
         const index = Math.floor(travel);
@@ -223,9 +232,12 @@ function makeReels(parent, board, textures, textureIds, { cols, rows, engine, th
           const tile = tiles[row];
           const id = strip[index + row];
           const mult = multiplierValue(id);
+          const number = numbers?.[row];
+          const [art, value] = number ? id?.split('~') ?? [] : [id];
           const badge = badges?.[row];
           if (badge) badge.visible = id === 'W' || id === 'S' || mult > 0;
-          const texture = textures[mult ? 'M' : id];
+          const texture = textures[mult ? 'M' : art];
+          if (number) number.ball.visible = Boolean(value);
           tile.visible = Boolean(texture);
           if (!tile.visible) continue;
           tile.texture = texture;
@@ -234,6 +246,11 @@ function makeReels(parent, board, textures, textureIds, { cols, rows, engine, th
           const displacement = origins ? (origins[row] - row) * (1 - progress) ** 2 : 0;
           tile.y = (row + 0.5 - offset - (1 - reveal) * 0.12 + displacement) * cell;
           placeArt(tile, w * 0.87, cell * (badge?.visible ? 0.77 : 0.91));
+          if (value) {
+            number.ball.y = tile.y;
+            number.ball.alpha = reveal;
+            number.value.text = value;
+          }
           if (badge?.visible) {
             badge.text = mult ? `×${mult}` : id === 'W' ? 'WILD' : 'SCATTER';
             badge.style.fill = theme.dark || !mult ? cream : 0x39281d;
@@ -497,10 +514,9 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
       sections[0][1] = chance.rules;
       sections.splice(1, 1);
     } else if (chance) {
-      sections[1] = [info.theme.cue, [
-        ...chance.rules,
-        `Probabilidad de activación por giro: ${chance.odds.toLocaleString('es')} %.`,
-      ]];
+      const rules = chance.rules.slice();
+      if (chance.odds != null) rules.push(`Probabilidad de activación por giro: ${chance.odds.toLocaleString('es')} %.`);
+      sections[1] = [info.theme.cue, rules];
     }
     actions.describeRules(sections);
     let nextY = 100;
@@ -526,7 +542,9 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
   const columns = skin ? Array.from({ length: paysCount }, (_, i) => w - 55 - (paysCount - 1 - i) * 68)
     : respin ? [w * 0.82] : [w * 0.56, w * 0.72, w * 0.87];
   columns.forEach((x, i) => label(body, pays[i].label, x, 157, 14, { color: muted }));
-  const rowHeight = skin && !respin ? Math.min(chance ? 36 : 42, (h - 220) / info.paytable.length) : respin ? 42 : 50;
+  const bonusRows = chance?.paytable.length ?? 0;
+  const available = bonusRows && !poker ? h - 246 - bonusRows * 35 : h - 220;
+  const rowHeight = skin && !respin ? Math.min(chance ? 36 : 42, available / info.paytable.length) : respin ? 42 : 50;
   const payAmounts = info.paytable.map(({ sym, pays }, i) => {
     const y = 193 + i * rowHeight;
     panel(body, 22, y - (rowHeight - 4) / 2, w - 44, rowHeight - 4, { border: 0x39564a, weight: 1, fill: 0x142d28, radius: 8 });
@@ -544,7 +562,7 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
     return (bet) => amounts.forEach((amount, j) => { amount.text = credits.format(pays[j].x * bet); });
   });
   const chanceAmounts = [];
-  if (chance) {
+  if (bonusRows) {
     const y = info.paytable.length ? 193 + info.paytable.length * rowHeight : 157;
     label(body, poker ? 'Manos de póquer' : 'Premios del bono', 25, y, 17, { align: 0, color: gold });
     chanceAmounts.push(...chance.paytable.map(({ label: name, x }, i) => {
@@ -604,6 +622,7 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
   let layout;
   let machine;
   let showDice;
+  let showChance;
   let meters;
   let keys;
   let shade;
@@ -653,6 +672,8 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
     if (title.width > width - 52) title.scale.set((width - 52) / title.width);
     machine = makeReels(cabinet, board, textures, Object.keys(symbols), info, { koi, panda, palette });
     showDice = info.chance?.kind === 'craps' ? diceBoard(cabinet, board, palette) : null;
+    showChance = info.chance && !['craps', 'poker'].includes(info.chance.kind)
+      ? chanceBoard(cabinet, board, textures, info, actions, palette, { panel, label, key, placeArt }) : null;
     const center = portrait ? width / 2 : board.x + board.width / 2;
     if (info.ladder || info.multValues) {
       panel(cabinet, center - 236, portrait ? 55 : 45, 472, 26,
@@ -887,6 +908,7 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
       });
       machine.decorate(state.locked, state.full);
       machine.award(state.wins, now - state.awardStart);
+      showChance?.(state.spin, now);
       if (flights) {
         const round = state.spin;
         const collect = round?.reducedMotion ? null : round?.scene?.collect;

@@ -1,3 +1,5 @@
+import { chanceScenes } from './slot-arcade-chance.js';
+
 export const arcadeSkins = {
   'frutas-neon': { sound: 'neon', atlas: 'symbols-v2.png', scene: 'arcade.png' },
   'dragon-jade': { sound: 'dragon', atlas: 'symbols-v2.png', scene: 'sanctuary.png' },
@@ -39,6 +41,11 @@ export const arcadeSkins = {
   'la-noche-de-los-faros': { squareCells: true, landscapeCellHeightScale: 0.6, dismissible: true, themeEffect: true },
   'siete-de-medianoche': { squareCells: true, themeEffect: true },
   'la-ultima-mano': { squareCells: true, themeEffect: true },
+  'veintiuno-de-oro': { squareCells: true, themeEffect: true },
+  'bingo-de-la-verbena': { squareCells: true, themeEffect: true },
+  'la-baraja-de-la-suerte': { squareCells: true, themeEffect: true },
+  'raspa-y-brilla': { squareCells: true, themeEffect: true },
+  'salon-de-acero': { squareCells: true, themeEffect: true },
 };
 
 export function multiplierValue(symbol) {
@@ -65,7 +72,7 @@ function* cascadeScenes(spin, message, anywhere, free = false) {
   }
 }
 
-export function* roundScenes(result, { cue, bonusTitle = 'Giros gratis', effect, chance } = {}) {
+export function* roundScenes(result, { cue, bonusTitle = 'Giros gratis', effect, chance, symbols } = {}) {
   if (result.engine === 'lines') {
     if (chance?.kind === 'poker') {
       const [frame] = result.frames;
@@ -90,6 +97,8 @@ export function* roundScenes(result, { cue, bonusTitle = 'Giros gratis', effect,
         dice: rolls.at(-1), hold: 1100, extraWin: win,
         message: hit ? `Punto repetido · ×${multiplier}` : a + b === 7 ? 'Salió siete' : 'Se agotaron las tiradas',
       };
+    } else if (feature && chance) {
+      yield* chanceScenes(result, { cue, symbols });
     } else if (feature?.reels) {
       const columns = feature.reels;
       const grid = result.frames[0].grid.slice();

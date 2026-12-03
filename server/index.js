@@ -683,6 +683,11 @@ const migratedSlotPages = new Map([
   ['la-noche-de-los-faros', 'la-noche-de-los-faros.html'],
   ['siete-de-medianoche', 'siete-de-medianoche.html'],
   ['la-ultima-mano', 'la-ultima-mano.html'],
+  ['veintiuno-de-oro', 'veintiuno-de-oro.html'],
+  ['bingo-de-la-verbena', 'bingo-de-la-verbena.html'],
+  ['la-baraja-de-la-suerte', 'la-baraja-de-la-suerte.html'],
+  ['raspa-y-brilla', 'raspa-y-brilla.html'],
+  ['salon-de-acero', 'salon-de-acero.html'],
 ]);
 const gamePages = new Map([
   ['club-frutal', 'club-frutal.html'],
