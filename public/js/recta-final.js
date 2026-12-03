@@ -11,7 +11,8 @@ const short = n => String(n).slice(-6);
 let app, view, player, snapshot, offset = 0, quotes = new Map(), chip;
 let page = 'board', sound = false, status = '', busy = false, refreshing = false;
 let history = [], selection = null, index = 0;
-let video, texture, mediaKey, resume, endedProgram, suppressAuto;
+let video, texture, mediaKey, resume, watchedRace, endedProgram, suppressAuto;
+let observingSince, announcedThrough = -Infinity, outcomeTimeout;
 
 function entrantNames() {
   const names = ['Relámpago', 'Brisa', 'Azabache', 'Canela', 'Vértigo', 'Centella', 'Cometa', 'Trueno'];
@@ -32,25 +33,62 @@ const horseNames = entrantNames();
 
 const now = () => Date.now() + offset;
 const resultFor = race => race && ({ ...race, win: race.ticket?.win ?? race.win ?? 0 });
-const finished = () => snapshot?.current && (endedProgram === snapshot.current.program || now() >= snapshot.current.endsAt);
-const currentResult = () => finished() ? resultFor(snapshot.current) : null;
+const activeRace = () => page === 'video' ? selection ?? watchedRace ?? snapshot?.current : snapshot?.current;
+const finished = (race = snapshot?.current) => race && (endedProgram === race.program
+  || ((!video || watchedRace?.program !== race.program) && now() >= race.endsAt));
 const editable = () => snapshot && now() < snapshot.closesAt && !busy;
 const total = tickets => tickets.reduce((sum, ticket) => sum + ticket.units, 0) / 10000;
 const boardReady = () => editable() && snapshot.enabled && Boolean(chip);
-const activeRace = () => selection && page === 'video' ? selection : snapshot?.current;
 
 function note(value) {
   status = value;
   if ($('status').textContent !== value) $('status').textContent = value;
 }
 
+function announceOutcome() {
+  if (!snapshot) return;
+  const liveRace = watchedRace ?? snapshot.current;
+  if (video && !finished(liveRace)) return;
+  const current = liveRace?.ticket ? resultFor(liveRace) : null;
+  const result = [current, ...snapshot.recent].find(race =>
+    race && finished(race) && race.program > announcedThrough
+    && race.endsAt >= observingSince - 10000 && Number.isFinite(race.win));
+  if (!result) return;
+  announcedThrough = result.program;
+
+  const card = $('race-outcome');
+  const won = result.win > 0;
+  const title = won ? '¡Boleto premiado!' : 'Apuesta perdida';
+  const prize = won ? `Premio: ${amount(result.win)} créditos` : '';
+  const race = `Ronda ${short(result.program)} · Llegada ${result.winner} → ${result.place}`;
+  $('outcome-title').textContent = title;
+  $('outcome-prize').textContent = prize;
+  $('outcome-prize').hidden = !won;
+  $('outcome-race').textContent = race;
+  card.dataset.outcome = won ? 'win' : 'loss';
+  card.hidden = false;
+  // Restart the same entrance even when two successive tickets share an outcome.
+  card.getAnimations({ subtree: true }).forEach(animation => {
+    animation.currentTime = 0;
+    animation.play();
+  });
+  $('outcome-announcement').textContent = [title, prize, race].filter(Boolean).join('. ');
+  clearTimeout(outcomeTimeout);
+  outcomeTimeout = setTimeout(() => {
+    if (!card.contains(document.activeElement)) card.hidden = true;
+  }, 10000);
+}
+
 function render() {
+  announceOutcome();
   const current = snapshot?.current;
+  const race = activeRace();
   const result = page === 'receipt' || page === 'results' ? resultFor(selection)
-    : page === 'video' ? (selection ? resultFor(selection) : currentResult()) : null;
+    : page === 'video' && (selection || finished(race)) ? resultFor(race) : null;
   const tickets = snapshot?.tickets ?? [];
   const visibleTickets = ['video', 'receipt', 'results'].includes(page)
-    ? (selection ?? current)?.ticket?.result.tickets ?? [] : tickets;
+    ? (selection ?? race)?.ticket?.result.tickets ?? [] : tickets;
+  const recent = snapshot?.recent.filter(arrival => finished(arrival)) ?? [];
   const marked = new Map();
   for (const { first, second, units } of visibleTickets) {
     const key = `${first}:${second}`;
@@ -77,13 +115,14 @@ function render() {
   ] : [];
   const rows = page === 'receipt' ? receiptRows : history;
   view.update({
-    snapshot, ready: page === 'board' && boardReady(), status: visibleStatus, chip, quotes, page, result, ticketTotal: total(visibleTickets), horseNames,
+    snapshot: snapshot && { ...snapshot, recent },
+    ready: page === 'board' && boardReady(), status: visibleStatus, chip, quotes, page, result, ticketTotal: total(visibleTickets), horseNames,
     lastTicket: tickets.at(-1),
     balance: snapshot?.balance, now, shownBalance, marked, sound, receipt: selection, resume: Boolean(resume),
     prev: index > 0 ? () => { index -= 5; render(); } : null,
     next: index + 5 < rows.length ? () => { index += 5; render(); } : null,
     receiptRows: receiptRows.slice(index, index + 5),
-    recentRows: (snapshot?.recent ?? []).map(race => ({
+    recentRows: recent.map(race => ({
       text: `${short(race.program)}  ·  ${race.winner} → ${race.place}${race.multiplier > 1 ? `  ·  Bono ×${race.multiplier}` : ''}`,
       action: async () => {
         await getHistory();
@@ -102,8 +141,8 @@ function render() {
       lobby: leave, help: () => showPage(page === 'help' ? 'board' : 'help'),
       sound: () => { sound = !sound; if (video) video.muted = !sound; render(); },
       video: page === 'video' ? () => {
-        suppressAuto = current?.program;
-        if (!selection && finished()) selection = current;
+        suppressAuto = race?.program;
+        if (!selection && finished(race)) selection = race;
         showPage(selection ? 'receipt' : 'board');
       } : ['receipt', 'results'].includes(page) || current ? () => showPage('video') : null,
       resume: () => resume?.(),
@@ -125,6 +164,7 @@ function inspect(race) {
 
 function showPage(next) {
   page = next;
+  if (next !== 'video') watchedRace = null;
   if (next === 'board') selection = null;
   index = 0;
   note('');
@@ -143,10 +183,14 @@ function apply(next) {
   const previous = snapshot;
   const changedRace = previous?.program !== next.program;
   snapshot = next;
+  observingSince ??= next.now;
   if (!next.chips.includes(chip)) chip = next.chips.includes(1) ? 1 : next.chips[0];
   if (changedRace) {
-    if (page === 'video' && !selection) page = 'board';
-    note('');
+    if (!video || finished(watchedRace)) {
+      if (page === 'video' && !selection) page = 'board';
+      watchedRace = null;
+      note('');
+    }
   }
   if (changedRace && next.current.ticket && !finished() && page === 'board' && suppressAuto !== next.current.program) page = 'video';
   syncMedia();
@@ -218,16 +262,18 @@ function clearMedia() {
 function syncMedia() {
   const race = activeRace();
   const showMedia = page === 'video' && race;
-  const photo = showMedia && (selection || finished());
+  const photo = showMedia && (selection || finished(race));
   const key = showMedia ? `${race.program}:${photo ? 'photo' : 'movie'}` : null;
   if (key === mediaKey) return;
+  const keepFrame = photo && mediaKey === `${race.program}:movie` && video?.ended && texture;
   mediaKey = key;
-  clearMedia();
+  if (!keepFrame) clearMedia();
   if (!showMedia) return;
   if (photo) {
     const still = new Image();
     still.onload = () => {
       if (key !== mediaKey) return;
+      if (keepFrame) clearMedia();
       texture = new Texture({ source: new ImageSource({ resource: still }) });
       view.media(texture);
     };
@@ -239,14 +285,18 @@ function syncMedia() {
   active.playsInline = true;
   active.muted = !sound;
   active.preload = 'auto';
+  watchedRace = race;
   video = active;
+  const position = Math.max(0, (now() - snapshot.openedAt) / 1000);
   const failure = () => {
     if (video !== active) return;
+    clearMedia();
     note('Video no disponible. El resultado se mostrará al final.');
+    syncMedia();
     render();
   };
   active.addEventListener('loadedmetadata', () => {
-    const position = Math.max(0, (now() - snapshot.openedAt) / 1000);
+    if (video !== active) return;
     active.currentTime = Math.min(position, Math.max(0, active.duration - .1));
   }, { once: true });
   active.addEventListener('playing', () => {
@@ -296,6 +346,10 @@ async function init() {
   app.stop();
   cabinet.prepend(app.canvas);
   view = createRaceCabinet(app);
+  $('outcome-dismiss').addEventListener('click', () => {
+    clearTimeout(outcomeTimeout);
+    $('race-outcome').hidden = true;
+  });
   const resize = () => {
     app.renderer.resize(cabinet.clientWidth, cabinet.clientHeight);
     view.resize();
@@ -309,11 +363,12 @@ async function init() {
   quotes = new Map(info.quotes.map(({ first, second, payout }) => [`${first}:${second}`, payout]));
   if (!player) return render();
   await refresh();
-  let resultWasVisible = Boolean(finished());
+  let resultWasVisible = Boolean(finished(activeRace()));
   setInterval(() => {
-    if (Boolean(finished()) !== resultWasVisible
+    const resultVisible = Boolean(finished(activeRace()));
+    if (resultVisible !== resultWasVisible
       || (snapshot && now() >= snapshot.closesAt && cabinet.dataset.phase === 'open')) {
-      resultWasVisible = Boolean(finished());
+      resultWasVisible = resultVisible;
       if (resultWasVisible && status === 'En carrera') note('');
       syncMedia();
       render();

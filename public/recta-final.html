@@ -11,8 +11,15 @@
 <body>
   <main id="cabinet" data-phase="loading" aria-label="Recta Final">
     <p id="loading" role="status">Abriendo Recta Final…</p>
+    <aside id="race-outcome" class="race-outcome" aria-labelledby="outcome-title" hidden>
+      <button id="outcome-dismiss" type="button" aria-label="Cerrar aviso del resultado">×</button>
+      <h2 id="outcome-title"></h2>
+      <p id="outcome-prize" hidden></p>
+      <p id="outcome-race"></p>
+    </aside>
     <div class="sr-only">
       <p role="status"><strong id="status"></strong> <span id="detail"></span></p>
+      <p id="outcome-announcement" role="status" aria-atomic="true"></p>
       <span>Saldo: <output id="balance">—</output></span>
       <ol id="podium" aria-label="Posiciones finales" hidden>
         <li>Ganador <strong id="winner"></strong></li>

@@ -81,7 +81,21 @@ try {
   const initial = await state();
   assert.equal(initial.current.ticket, null);
   assert.equal(initial.balance, 2000);
+  // Read the next two arrivals from the test clock before placing any tickets.
+  await setTime(OPEN_MS + 1000);
+  const firstRace = (await state()).current;
+  await setTime(ROUND_MS + OPEN_MS + 1000);
+  const secondRace = (await state()).current;
+  await setTime(5000);
   const page = await context.newPage();
+  await page.addInitScript(() => {
+    const createElement = Document.prototype.createElement;
+    Document.prototype.createElement = function (...args) {
+      const element = createElement.apply(this, args);
+      if (element instanceof HTMLVideoElement) window.testRaceVideo = element;
+      return element;
+    };
+  });
   const errors = [];
   const videos = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -118,7 +132,7 @@ try {
   await page.waitForFunction(() => document.querySelector('#balance').textContent === '1999');
   await clickCanvas(page, 'Borrar todo');
   await page.waitForFunction(() => document.querySelector('#balance').textContent === '2000');
-  await page.getByRole('button', { name: /^Ganador 4,/ }).press('Enter');
+  await page.getByRole('button', { name: new RegExp(`^Ganador ${firstRace.winner},`) }).press('Enter');
   await page.waitForFunction(() => document.querySelector('#balance').textContent === '1999');
   await clickCanvas(page, /^Exacta: primero 4, .+; segundo 7, /);
   await page.waitForFunction(() => document.querySelector('#balance').textContent === '1998');
@@ -141,6 +155,8 @@ try {
   assert.equal(await page.getByRole('button', { name: /^Ganador 4,/ }).count(), 0);
   await page.waitForFunction(() => document.querySelector('#status').textContent === 'En carrera');
   assert(videos.some(url => url.endsWith(`/${closed.current.raceId}.mp4`)));
+  const outcome = page.locator('#race-outcome');
+  assert(await outcome.isHidden());
   await page.screenshot({ path: path.join(output, 'ronda-video.png') });
   await clickCanvas(page, 'Ver tablero');
   await page.getByRole('button', { name: /^Ganador 4,/ }).waitFor();
@@ -153,13 +169,50 @@ try {
   await page.waitForFunction(() => document.querySelector('#status').textContent === 'Última ficha retirada');
   await clickCanvas(page, 'Alternar video');
   await page.waitForFunction(() => document.querySelector('#status').textContent === 'En carrera');
-  const finish = page.waitForResponse(response => response.url().endsWith(`/${closed.current.raceId}.webp`));
+  const photoPath = `/assets/recta-final/${closed.current.raceId}.webp`;
+  const photoRequests = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === photoPath) photoRequests.push(request);
+  });
+  await page.evaluate(() => { window.testRaceVideo.playbackRate = .25; });
+  const serverFinished = () => page.waitForResponse(async response =>
+    new URL(response.url()).pathname === '/api/recta-final/program' && response.ok()
+    && (await response.json()).recent[0]?.program === closed.current.program);
+  const afterDeadline = serverFinished();
   await setTime(closed.current.endsAt - opens + 300);
+  await afterDeadline;
+  await serverFinished();
+  assert(await page.evaluate(() => !window.testRaceVideo.paused && !window.testRaceVideo.ended));
+  assert.equal(await page.locator('#cabinet').getAttribute('data-phase'), 'running');
+  assert(await outcome.isHidden());
+  assert.equal(photoRequests.length, 0);
+
+  let releasePhoto;
+  const photoReady = new Promise(resolve => { releasePhoto = resolve; });
+  await page.route(`**${photoPath}`, async route => {
+    await photoReady;
+    await route.continue();
+  });
+  const photoRequested = page.waitForRequest(request => new URL(request.url()).pathname === photoPath);
+  const finish = page.waitForResponse(response => new URL(response.url()).pathname === photoPath);
+  await page.evaluate(() => {
+    const video = window.testRaceVideo;
+    video.playbackRate = 1;
+    video.currentTime = video.duration - .2;
+  });
+  await photoRequested;
+  assert(await page.evaluate(() => window.testRaceVideo.ended && window.testRaceVideo.hasAttribute('src')));
+  releasePhoto();
   assert((await finish).ok());
   await page.waitForSelector('#cabinet[data-phase="result"]');
   const result = closed.current.ticket.result;
   assert.deepEqual(await page.locator('#podium strong').allTextContents(), [result.winner, result.place, result.show].map(horse => `#${horse}`));
+  await outcome.waitFor();
+  assert.equal(await outcome.getAttribute('data-outcome'), 'win');
+  const prize = new Intl.NumberFormat('es', { maximumFractionDigits: 4 }).format(closed.current.ticket.win);
+  assert.equal(await outcome.locator('#outcome-prize').textContent(), `Premio: ${prize} créditos`);
   await page.screenshot({ path: path.join(output, 'ronda-llegada.png') });
+  await page.getByRole('button', { name: 'Cerrar aviso del resultado' }).click();
   await clickCanvas(page, 'Historial');
   await page.getByRole('button', { name: /Premio/ }).waitFor();
   await clickCanvas(page, /Premio/);
@@ -167,10 +220,25 @@ try {
   await clickCanvas(page, 'Ver cuotas ganadoras');
   await page.waitForSelector('#cabinet[data-page="results"]');
   await page.screenshot({ path: path.join(output, 'cuotas-ganadoras.png') });
+  assert(await outcome.isHidden());
+
+  await clickCanvas(page, 'Ver tablero');
+  const losingHorse = secondRace.winner === 1 ? 2 : 1;
+  await clickCanvas(page, new RegExp(`^Ganador ${losingHorse},`));
+  await page.waitForFunction(() => document.querySelector('#status').textContent === 'Ficha colocada');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await setTime(secondRace.endsAt - opens + 300);
+  await outcome.waitFor();
+  assert.equal(await page.locator('#cabinet').getAttribute('data-page'), 'board');
+  assert.equal(await outcome.getAttribute('data-outcome'), 'loss');
+  assert.equal(await outcome.locator('h2').textContent(), 'Apuesta perdida');
+  assert(await outcome.locator('#outcome-prize').isHidden());
+  assert.match(await page.locator('#outcome-announcement').textContent(), /Apuesta perdida/);
+  await page.screenshot({ path: path.join(output, 'aviso-apuesta-perdida.png') });
   assert.deepEqual(errors, []);
-  assert.equal(new Store(data).rounds.size, 1);
+  assert.equal(new Store(data).rounds.size, 2);
   execFileSync(process.execPath, ['tools/verify-ledger.js', path.join(data, 'ledger.jsonl'), path.join(data, 'state.json')], { cwd: root, windowsHide: true });
-  console.log('Recta Final: ganador, exacta, bonos, fichas, cierre, recuperación, video, historial y auditoría verificados.');
+  console.log('Recta Final: apuestas, cierre, video, avisos de premio y pérdida, historial y auditoría verificados.');
 } finally {
   await browser?.close();
   server.child.kill();

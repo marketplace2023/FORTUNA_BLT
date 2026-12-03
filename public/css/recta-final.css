@@ -4,3 +4,73 @@ body { margin: 0; background: #08132c; color: #eaf9ff; font: 16px system-ui, san
 #cabinet { position: fixed; inset: 0; overflow: clip; display: grid; place-items: center; }
 #cabinet canvas { position: absolute; inset: 0 auto auto 0; display: block; touch-action: manipulation; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.race-outcome {
+  --outcome-accent: #ffc0a7;
+  --outcome-edge: #c77860;
+  --outcome-surface: #332134;
+  position: absolute;
+  z-index: 2;
+  inset: 27% 0 auto;
+  overflow: hidden;
+  width: min(440px, calc(100% - 24px));
+  margin-inline: auto;
+  padding: 18px 43px 16px;
+  border: 2px solid var(--outcome-edge);
+  border-radius: 18px;
+  background: linear-gradient(155deg, var(--outcome-surface), #06172e 76%);
+  box-shadow: inset 0 0 0 3px #ffffff12, 0 9px 24px #000b;
+  color: #f1f7ff;
+  text-align: center;
+  pointer-events: none;
+  animation: outcome-arrive 280ms cubic-bezier(.18,.78,.24,1) both;
+}
+.race-outcome[data-outcome="win"] {
+  --outcome-accent: #ffeabb;
+  --outcome-edge: #ffd368;
+  --outcome-surface: #3d2918;
+}
+.race-outcome[data-outcome="win"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(112deg, transparent 36%, #ffe7a46b 50%, transparent 64%);
+  animation: outcome-shine 760ms 100ms ease-out both;
+}
+.race-outcome h2, .race-outcome p { position: relative; margin: 0; }
+.race-outcome h2 {
+  color: var(--outcome-accent);
+  font: italic bold clamp(22px, 4vw, 37px)/1.08 Georgia, serif;
+  text-shadow: 0 2px 2px #0009;
+}
+#outcome-prize { margin-top: 7px; font-size: clamp(16px, 3vw, 23px); font-weight: 800; }
+#outcome-race { margin-top: 9px; color: #c5d9ed; font-size: clamp(12px, 2vw, 15px); }
+#outcome-dismiss {
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  right: 5px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--outcome-accent);
+  font: 26px/1 system-ui, sans-serif;
+  cursor: pointer;
+  pointer-events: auto;
+}
+#outcome-dismiss:hover { background: #ffffff18; }
+#outcome-dismiss:focus-visible { outline: 2px solid #69faed; outline-offset: -4px; }
+@keyframes outcome-arrive {
+  from { opacity: .55; transform: translateY(-8px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes outcome-shine {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .race-outcome, .race-outcome[data-outcome="win"]::before { animation: none; }
+  .race-outcome[data-outcome="win"]::before { content: none; }
+}
