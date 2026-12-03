@@ -80,9 +80,16 @@ async function start() {
   const expansionRespin = lockRespin && Boolean(skin);
   const savedBet = Number(preference(betKey, info.defaultBet));
   const lobby = player?.sessionId ? '/terminal' : '/';
+  const bonusBackground = info.theme.bonusArt
+    ? `url("${info.theme.bonusArt}") center / cover` : info.theme.bonusScene;
+  if (bonusBackground) {
+    host.style.background = bonusBackground;
+    if (info.theme.bonusArt) await Assets.load(info.theme.bonusArt);
+  }
   const app = new Application();
   await app.init({
     background: '#061110',
+    backgroundAlpha: bonusBackground ? 0 : 1,
     antialias: true,
     autoDensity: true,
     resolution: Math.min(window.devicePixelRatio || 1, 2),
@@ -231,7 +238,11 @@ async function start() {
       return;
     }
     const { result } = receipt;
-    const scenes = skin && !lockRespin ? roundScenes(result, skin.wildCue ? info.theme.cue : undefined) : null;
+    const scenes = skin && !lockRespin ? roundScenes(result, {
+      cue: skin.wildCue || skin.themeEffect ? info.theme.cue : undefined,
+      bonusTitle: info.theme.bonusTitle,
+      effect: info.theme.effect,
+    }) : null;
     const scene = scenes?.next().value;
     const { grid } = scene?.frame ?? result.frames[0];
     const fast = motion.matches || state.fast;
@@ -393,7 +404,7 @@ async function start() {
       }
     },
   };
-  const view = createArcadeView(app.stage, textures, actions, info, { koi, panda, skin, effect });
+  const view = createArcadeView(app.stage, textures, actions, info, { koi, panda, skin, effect, bonusBackground });
   const resize = () => {
     view.resize(app, host);
     update();

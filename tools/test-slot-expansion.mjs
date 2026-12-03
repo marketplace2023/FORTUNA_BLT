@@ -14,7 +14,9 @@ import { loadGames, readPar } from '../server/games/index.js';
 import { Drbg } from '../server/rng.js';
 
 const chanceIds = new Set(CHANCE_SLOTS.map(({ id }) => id));
+const migratedEffects = new Set(['meteor', 'opera', 'mirror', 'carnival', 'kitchen']);
 const models = loadGames();
+const credits = new Intl.NumberFormat('es', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const probe = createServer().listen(0, '127.0.0.1');
 await once(probe, 'listening');
@@ -147,7 +149,16 @@ try {
     assert.equal(replay.ok, true, id);
     assert.deepEqual(replay.result, round.result, id);
     if (round.result.feature?.type === 'scratch') await page.getByRole('button', { name: 'Revelar boleto' }).click();
-    if (arcade) await spin.waitFor({ timeout: 60000 });
+    if (arcade) {
+      await spin.waitFor({ timeout: 60000 });
+      if (migratedEffects.has(theme.effect)) {
+        await checkArcadeSettlement(page, config, round);
+        assert.equal((await get('/api/me')).balance, round.balance, id);
+        assert.equal((await get(`/api/history?game=${id}`)).length, 1, id);
+        await checkCascadeRounds(page, config, round);
+        assert.equal((await get('/api/me')).balance, round.balance, id);
+      }
+    }
     else await page.waitForFunction(() => document.querySelector('#spinBtn').getAttribute('aria-busy') === 'false', null, { timeout: 60_000 });
     if (isChance) {
       await checkChanceRound(page, config, round).catch((error) => {
@@ -205,6 +216,70 @@ try {
       await exit;
     }
     await rm(dataDir, { recursive: true, force: true });
+  }
+}
+
+async function checkArcadeSettlement(page, config, { result, win, balance }) {
+  const lastSpin = result.free?.spins.at(-1) ?? result.base;
+  const { grid } = lastSpin.frames.at(-1);
+  const rows = grid[0].map((_, row) => grid.map((column) => {
+    const id = column[row];
+    return id.startsWith('M') ? `${config.symbols.M.n} ×${id.slice(1)}` : config.symbols[id].n;
+  }).join(', '));
+  assert.equal(await page.locator('#reel-summary').textContent(),
+    rows.map((row, i) => `Fila ${i + 1}: ${row}.`).join(' '), config.id);
+  assert.equal(await page.locator('#credit-summary').textContent(),
+    `Saldo demo: ${credits.format(balance)}. Último premio: ${credits.format(win)}.`, config.id);
+}
+
+async function checkCascadeRounds(page, config, receipt) {
+  const { id, engine, theme } = config;
+  const rng = new Drbg('ab'.repeat(32));
+  const model = models.get(id);
+  const cases = [
+    [(result) => result.win === 0 && !result.free, []],
+    [(result) => result.win > 0 && !result.free && result.base.frames.length >= 3,
+      [theme.effect === 'kitchen' ? 'En el pase' : 'Giro base · Cascada 1']],
+    [(result) => result.free?.retriggers > 0 && (engine !== 'anywhere' ||
+      result.free.spins.some((spin) => spin.raw > 0 && spin.mSum > 0)),
+    [theme.bonusTitle ?? 'Giros gratis', '¡Más giros!', 'Fin de giros gratis']],
+  ];
+  if (engine === 'anywhere') {
+    cases.push([(result) => result.base.applied > 1 && !result.free, ['Recogiendo multiplicadores', theme.cue]]);
+  }
+  const fixtures = Array(cases.length).fill(null);
+  for (let i = 0; i < 50000 && fixtures.includes(null); i++) {
+    const result = model.play(rng);
+    cases.forEach(([matches], index) => {
+      if (!fixtures[index] && matches(result)) fixtures[index] = result;
+    });
+  }
+  await page.evaluate(() => {
+    const announcement = document.querySelector('#announcement');
+    window.arcadeAnnouncements = [];
+    new MutationObserver(() => window.arcadeAnnouncements.push(announcement.textContent))
+      .observe(announcement, { childList: true });
+  });
+  const spin = page.getByRole('button', { name: 'GIRAR', exact: true });
+  for (const [index, [, markers]] of cases.entries()) {
+    const result = fixtures[index];
+    assert.ok(result, `${id}: falta el resultado reproducible ${index}`);
+    const win = result.win * receipt.bet;
+    const round = { ...receipt, result, win, balance: receipt.balance + win - receipt.bet };
+    await page.evaluate(() => { window.arcadeAnnouncements.length = 0; });
+    const response = page.waitForResponse((response) => response.url().endsWith('/api/spin'));
+    await page.route('**/api/spin', (route) => route.fulfill({ json: round }), { times: 1 });
+    await spin.press('Enter');
+    await response;
+    await spin.waitFor({ timeout: 60_000 });
+    await checkArcadeSettlement(page, config, round);
+    const announcements = await page.evaluate(() => window.arcadeAnnouncements);
+    let previous = -1;
+    for (const marker of markers) {
+      const position = announcements.findIndex((message, i) => i > previous && message.includes(marker));
+      assert.ok(position >= 0, `${id}: falta ${marker} en la secuencia`);
+      previous = position;
+    }
   }
 }
 

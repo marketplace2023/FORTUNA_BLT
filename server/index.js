@@ -668,6 +668,11 @@ const migratedSlotPages = new Map([
   ['bosque-bioluminiscente', 'bosque-bioluminiscente.html'],
   ['caravana-de-las-dunas', 'caravana-de-las-dunas.html'],
   ['cumbre-de-los-condores', 'cumbre-de-los-condores.html'],
+  ['meteoritos-del-canon', 'meteoritos-del-canon.html'],
+  ['la-opera-de-las-sombras', 'la-opera-de-las-sombras.html'],
+  ['la-mansion-de-los-espejos', 'la-mansion-de-los-espejos.html'],
+  ['carnaval-de-barranquilla', 'carnaval-de-barranquilla.html'],
+  ['arepas-de-madrugada', 'arepas-de-madrugada.html'],
 ]);
 const gamePages = new Map([
   ['club-frutal', 'club-frutal.html'],

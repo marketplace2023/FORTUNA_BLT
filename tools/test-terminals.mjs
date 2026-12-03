@@ -218,6 +218,8 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
       'estacion-aurora', 'expreso-polar', 'mision-titan', 'ciudad-de-vapor', 'el-palacio-de-cristal',
       'volcan-de-obsidiana', 'biblioteca-de-los-mapas-imposibles', 'bosque-bioluminiscente',
       'caravana-de-las-dunas', 'cumbre-de-los-condores',
+      'meteoritos-del-canon', 'la-opera-de-las-sombras', 'la-mansion-de-los-espejos',
+      'carnaval-de-barranquilla', 'arepas-de-madrugada',
     ];
     for (const id of ['samurai-viento', 'faraon-dorado', 'fiesta-dulce', ...expansionArcadeIds]) {
       await screen.goto(`/play/${id}`);

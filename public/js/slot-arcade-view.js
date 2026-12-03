@@ -156,7 +156,7 @@ function placeArt(sprite, width, height) {
   sprite.scale.set(factor);
 }
 
-function makeReels(parent, board, textures, textureIds, { cols, rows, engine }, { koi, panda, palette }) {
+function makeReels(parent, board, textures, textureIds, { cols, rows, engine, theme }, { koi, panda, palette }) {
   const { x, y, width, height } = board;
   panel(parent, x - 12, y - 12, width + 24, height + 24, { fill: palette?.frame ?? 0x14110c, border: palette?.accent ?? brass, weight: 4, radius: 20 });
   const step = width / cols;
@@ -199,7 +199,7 @@ function makeReels(parent, board, textures, textureIds, { cols, rows, engine }, 
           placeArt(tile, w * 0.87, cell * (badge?.visible ? 0.77 : 0.91));
           if (badge?.visible) {
             badge.text = mult ? `×${mult}` : id === 'W' ? 'WILD' : 'SCATTER';
-            badge.style.fill = mult ? 0x39281d : cream;
+            badge.style.fill = theme.dark || !mult ? cream : 0x39281d;
             badge.y = tile.y + cell * 0.36;
             badge.alpha = reveal;
           }
@@ -428,13 +428,14 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
   const columns = skin ? Array.from({ length: paysCount }, (_, i) => w - 55 - (paysCount - 1 - i) * 68)
     : respin ? [w * 0.82] : [w * 0.56, w * 0.72, w * 0.87];
   columns.forEach((x, i) => label(body, info.paytable[0].pays[i].label, x, 157, 14, { color: muted }));
+  const rowHeight = skin && !respin ? Math.min(42, (h - 220) / info.paytable.length) : respin ? 42 : 50;
   const payAmounts = info.paytable.map(({ sym, pays }, i) => {
-    const y = 193 + i * (respin || skin ? 42 : 50);
-    panel(body, 22, y - 19, w - 44, respin || skin ? 38 : 44, { border: 0x39564a, weight: 1, fill: 0x142d28, radius: 8 });
+    const y = 193 + i * rowHeight;
+    panel(body, 22, y - (rowHeight - 4) / 2, w - 44, rowHeight - 4, { border: 0x39564a, weight: 1, fill: 0x142d28, radius: 8 });
     const icon = new Sprite(textures[sym]);
     icon.anchor.set(0.5);
     icon.position.set(49, y);
-    placeArt(icon, 38, 37);
+    placeArt(icon, 38, Math.min(37, rowHeight - 5));
     body.addChild(icon);
     const name = label(body, info.symbols[sym].n, 79, y, 17, { align: 0 });
     if (skin) {
@@ -464,7 +465,7 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
   };
 }
 
-export function createArcadeView(stage, textures, actions, info, { koi, panda, skin, effect }) {
+export function createArcadeView(stage, textures, actions, info, { koi, panda, skin, effect, bonusBackground }) {
   const hasAuto = koi || panda || Boolean(skin);
   const expansionRespin = skin && info.feature?.type === 'respinLock';
   const palette = skin && {
@@ -656,6 +657,7 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
       fitVeil();
     },
     update(state) {
+      back.visible = !(bonusBackground && state.free);
       const nextModal = state.modal;
       if (modal !== nextModal) {
         if (overlay) overlay.destroy({ children: true });
@@ -684,7 +686,7 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
       keys.status.text = state.message;
       if (skin) {
         keys.next?.show(state.canSkip);
-        const maxWidth = layout.portrait ? (state.canSkip ? 365 : 485) : 740;
+        const maxWidth = layout.portrait ? (state.canSkip ? 365 : 485) : state.canSkip ? 570 : 740;
         keys.status.x = state.canSkip && layout.portrait ? 209 : layout.width / 2;
         keys.status.scale.set(1);
         if (keys.status.width > maxWidth) keys.status.scale.set(maxWidth / keys.status.width);

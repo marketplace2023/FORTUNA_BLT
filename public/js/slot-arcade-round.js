@@ -24,6 +24,11 @@ export const arcadeSkins = {
   'bosque-bioluminiscente': { squareCells: true, dismissible: true, themeEffect: true },
   'caravana-de-las-dunas': { squareCells: true, dismissible: true, themeEffect: true },
   'cumbre-de-los-condores': { squareCells: true, dismissible: true, themeEffect: true },
+  'meteoritos-del-canon': { squareCells: true, dismissible: true, themeEffect: true },
+  'la-opera-de-las-sombras': { squareCells: true, dismissible: true, themeEffect: true },
+  'la-mansion-de-los-espejos': { squareCells: true, landscapeCellHeightScale: 1.25, dismissible: true, themeEffect: true },
+  'carnaval-de-barranquilla': { squareCells: true, dismissible: true, themeEffect: true },
+  'arepas-de-madrugada': { squareCells: true, dismissible: true, themeEffect: true },
 };
 
 export function multiplierValue(symbol) {
@@ -50,7 +55,7 @@ function* cascadeScenes(spin, message, anywhere, free = false) {
   }
 }
 
-export function* roundScenes(result, wildCue = 'Descarga WILD') {
+export function* roundScenes(result, { cue, bonusTitle = 'Giros gratis', effect } = {}) {
   if (result.engine === 'lines') {
     yield { frame: result.frames[0], message: 'Giro base' };
     if (result.feature) {
@@ -64,7 +69,7 @@ export function* roundScenes(result, wildCue = 'Descarga WILD') {
           frame: last ? final : { grid: grid.slice(), wins: [], win: 0 },
           wild: col,
           featureSound: col === columns[0],
-          message: `${wildCue} · Rodillo ${col + 1}`,
+          message: `${cue ?? 'Descarga WILD'} · Rodillo ${col + 1}`,
         };
       }
     }
@@ -72,11 +77,18 @@ export function* roundScenes(result, wildCue = 'Descarga WILD') {
   }
 
   const anywhere = result.engine === 'anywhere';
-  yield* cascadeScenes(result.base, 'Giro base', anywhere);
+  for (const scene of cascadeScenes(result.base, 'Giro base', anywhere)) {
+    const orders = effect === 'kitchen' ? scene.frame?.wins.length : 0;
+    if (orders) scene.message = `En el pase · ${orders} ${orders === 1 ? 'pedido' : 'pedidos'}`;
+    if (scene.extraWin && ['kitchen', 'carnival'].includes(effect)) {
+      scene.message = `${cue} · ×${scene.multiplier}`;
+    }
+    yield scene;
+  }
   if (!result.free) return;
 
   let total = result.free.awarded;
-  yield { message: `Giros gratis · ${total} concedidos`, highlightScatters: true, free: true, multiplier: 0 };
+  yield { message: `${bonusTitle} · ${total} giros concedidos`, highlightScatters: true, free: true, multiplier: 0 };
   for (const [index, spin] of result.free.spins.entries()) {
     const position = `Giro gratis ${index + 1} de ${total}`;
     yield* cascadeScenes(spin, position, anywhere, true);
