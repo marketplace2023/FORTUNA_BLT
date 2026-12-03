@@ -21,7 +21,38 @@ colors:
   line: "#dce1e6"
   field-border: "#b7c1cb"
   switch-off: "#7b8691"
+  lobby-rock: "#111b17"
+  lobby-moss: "#1c2922"
+  lobby-fern: "#24382d"
+  lobby-mist: "#f7f3e8"
+  lobby-muted: "#b7c6b7"
+  lobby-brass: "#f2cf83"
 typography:
+  lobby-display:
+    fontFamily: "'Barlow Condensed', 'Lilita One', system-ui, sans-serif"
+    fontSize: "96px"
+    fontWeight: 800
+    lineHeight: 0.9
+    letterSpacing: "-.025em"
+  lobby-body:
+    fontFamily: "Nunito, system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontSize: "16px"
+    fontWeight: 700
+    lineHeight: 1.55
+  lobby-brand:
+    fontFamily: "'Lilita One', system-ui, sans-serif"
+    fontSize: "22px"
+    fontWeight: 400
+  cover-classic:
+    fontFamily: "Georgia, serif"
+  cover-neon:
+    fontFamily: "Impact, 'Arial Narrow', sans-serif"
+  cover-ocean:
+    fontFamily: "'Palatino Linotype', Georgia, serif"
+  cover-samurai:
+    fontFamily: "'Yu Mincho', Georgia, serif"
+  cover-sweet:
+    fontFamily: "'Arial Rounded MT Bold', 'Trebuchet MS', sans-serif"
   headline:
     fontFamily: "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif"
     fontSize: "26px"
@@ -266,3 +297,13 @@ El diálogo nativo reúne un título de 18px, un botón de cierre con etiqueta a
 - Usa el borde de campo y conserva visibles los valores al deshabilitar los campos.
 - Acompaña el color de estado con un texto y conserva el contorno de foco visible.
 - Alinea los importes a la derecha y usa cifras tabulares para facilitar su comparación.
+
+## Inicio · Páramo de Mérida
+
+El hero abre al amanecer, con la tragamonedas de latón y una ruleta entre frailejones. El valle en sombra deja espacio para el título y la acción demo. Hasta 900 px se usa un encuadre más cerrado del gabinete y el texto pasa debajo de la escena. La entrada ocurre una vez y el contenido aparece quieto con movimiento reducido.
+
+El verde roca continúa en la barra superior y el fondo del catálogo. La acción demo, el filtro activo y el anillo de foco usan latón. El bloque de verificación tiene una superficie verde más clara. Barlow Condensed en peso 800 identifica los encabezados. Nunito acompaña los controles y el texto, y Lilita One identifica la marca y las portadas que ya la usaban.
+
+Los filtros conservan el orden del catálogo y muestran su selección con fondo sólido. Las portadas mantienen sus propios colores y estilos de rotulación. El enlace al catálogo, los filtros y las tarjetas se pueden recorrer desde el teclado.
+
+La ilustración se generó con ImageGen para este inicio y se recortó para móvil. Las fichas de procedencia acompañan ambos WebP en `public/assets/lobby/`.

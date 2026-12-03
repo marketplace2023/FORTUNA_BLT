@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0d0a1a">
+  <meta name="theme-color" content="#111b17">
   <meta name="description" content="Prueba juegos originales en VLT Royale. Explora tragamonedas, ruleta europea, FortunaZoo y un hipódromo virtual con créditos de demostración.">
   <meta name="page-type" content="software">
   <meta name="site-kind" content="gaming">
@@ -18,7 +18,15 @@
   <a class="skip-link" href="#contenido">Ir al contenido</a>
   <header class="top">
     <div class="top-inner">
-      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">♛</span><span class="brand-name" data-site>VLT Royale</span></a>
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="8 10 48 48" fill="currentColor">
+            <path d="M14 44l4-22 10 10 4-14 4 14 10-10 4 22z"/>
+            <rect x="14" y="46" width="36" height="5" rx="2"/>
+          </svg>
+        </span>
+        <span class="brand-name" data-site>VLT Royale</span>
+      </a>
       <div class="top-right" id="account"></div>
     </div>
   </header>
@@ -68,18 +76,23 @@
     <section class="hero" aria-labelledby="hero-title" hidden>
       <div class="page-container">
         <div class="hero-copy" data-enter>
-          <h1 id="hero-title">Gira, cae,<br><em>multiplica.</em></h1>
-          <p class="lead">Tragamonedas, ruleta europea, FortunaZoo y un hipódromo virtual en una sala de juegos originales.</p>
+          <h1 id="hero-title">Azar entre <span>frailejones.</span></h1>
+          <p class="lead">Tragamonedas, ruleta europea, FortunaZoo e hipódromo virtual en una sala inspirada en el páramo de Mérida.</p>
           <div class="hero-cta">
-            <button class="btn btn-gold" id="heroDemo" type="button" aria-describedby="demo-note" disabled><span>Jugar en demo</span><span aria-hidden="true">→</span></button>
+            <button class="btn btn-gold" id="heroDemo" type="button" aria-describedby="demo-note" disabled>
+              <span>Jugar en demo</span>
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <path d="M3 10h13m-5-5 5 5-5 5"/>
+              </svg>
+            </button>
             <a class="catalog-link" href="#juegos">Ver catálogo</a>
           </div>
           <p id="demo-note" class="hero-note">2.000 créditos de prueba sin valor monetario · +18</p>
         </div>
       </div>
       <picture class="hero-art" aria-hidden="true">
-        <source media="(max-width: 760px)" srcset="/assets/lobby/royale-hero-mobile.webp" width="720" height="606">
-        <img src="/assets/lobby/royale-hero.webp" width="1536" height="1024" loading="lazy" fetchpriority="high" alt="">
+        <source media="(max-width: 900px)" srcset="/assets/lobby/paramo-merida-mobile.webp" width="840" height="712">
+        <img src="/assets/lobby/paramo-merida.webp" width="1672" height="941" loading="lazy" fetchpriority="high" alt="">
       </picture>
     </section>
 
@@ -87,7 +100,7 @@
       <section id="juegos" class="games-section" aria-labelledby="games-title" tabindex="-1" hidden>
         <div class="section-head">
           <div class="section-title">
-            <h2 id="games-title">Juegos</h2>
+            <h2 id="games-title">Sala de juegos</h2>
             <p id="games-count" role="status"></p>
           </div>
           <div class="chips" id="chips" role="group" aria-label="Filtrar juegos">
@@ -101,8 +114,10 @@
         </div>
         <div class="grid" id="grid"><p class="catalog-status" role="status">Cargando juegos…</p></div>
       </section>
+    </div>
 
-      <section class="trust" aria-labelledby="trust-title" hidden>
+    <section class="trust" aria-labelledby="trust-title" hidden>
+      <div class="page-container trust-layout">
         <h2 id="trust-title">Cada jugada<br>es verificable.</h2>
         <div class="trust-details">
           <div class="trust-item"><h3>RNG en el servidor</h3><p>HMAC-DRBG con semilla de 256 bits por ronda. El navegador solo dibuja el resultado.</p></div>
@@ -110,8 +125,8 @@
           <div class="trust-item"><h3>Libro mayor encadenado</h3><p>Cada ronda guarda semilla, versión de la matemática y hash del resultado, encadenada a la anterior.</p></div>
           <div class="trust-item"><h3>Verifica tus jugadas</h3><p>Desde el historial del juego, el servidor reproduce la ronda con su semilla y compara el resultado.</p></div>
         </div>
-      </section>
-    </div>
+      </div>
+    </section>
   </main>
 
   <footer class="foot" hidden>

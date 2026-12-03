@@ -4,6 +4,30 @@
   "title": "Sistema de diseño · VLT Royale",
   "extensions": {
     "colorMeta": {
+      "lobby-rock": {
+        "role": "neutral",
+        "displayName": "Roca · Fondo del inicio"
+      },
+      "lobby-moss": {
+        "role": "neutral",
+        "displayName": "Musgo · Superficie de tarjeta"
+      },
+      "lobby-fern": {
+        "role": "neutral",
+        "displayName": "Helecho · Bloque de verificación"
+      },
+      "lobby-mist": {
+        "role": "neutral",
+        "displayName": "Niebla · Texto principal"
+      },
+      "lobby-muted": {
+        "role": "neutral",
+        "displayName": "Salvia · Texto secundario"
+      },
+      "lobby-brass": {
+        "role": "primary",
+        "displayName": "Latón · Acciones del inicio"
+      },
       "brand": {
         "role": "primary",
         "displayName": "Verde de marca",
@@ -272,6 +296,18 @@
       }
     },
     "typographyMeta": {
+      "lobby-display": {
+        "displayName": "Titular del inicio",
+        "purpose": "Jerarquiza el hero, el catálogo y el bloque de verificación."
+      },
+      "lobby-body": {
+        "displayName": "Texto del inicio",
+        "purpose": "Compone la descripción, los controles y la información del catálogo."
+      },
+      "lobby-brand": {
+        "displayName": "Marca del inicio",
+        "purpose": "Identifica VLT Royale en la barra superior."
+      },
       "headline": {
         "displayName": "Título de vista",
         "purpose": "Identifica la sección de trabajo."
@@ -321,6 +357,11 @@
       }
     ],
     "motion": [
+      {
+        "name": "lobby-hero-settle",
+        "value": "transform 1.15s cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Asienta la ilustración una vez y respeta la preferencia de movimiento reducido."
+      },
       {
         "name": "switch-fill",
         "value": "background-color .15s ease-out",
