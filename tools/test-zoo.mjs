@@ -39,8 +39,32 @@ try{
   const get=async url=>(await context.request.get(origin+url,{headers:headers()})).json(),post=(url,data)=>context.request.post(origin+url,{data,headers:headers()});
   await page.goto(origin+'/play/fortunazoo');await page.waitForSelector('.animal-cell');await page.waitForFunction(()=>!document.querySelector('#demo').disabled);
   assert.equal(await page.locator('.animal-cell').count(),40);assert(await page.locator('#demo').isVisible());
-  await page.screenshot({path:path.join(output,'desktop.png'),fullPage:true});
-  for(const [width,height] of [[390,844],[320,568],[768,1024],[844,390],[1366,768]]){await page.setViewportSize({width,height});await delay(120);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`No horizontal overflow at ${width}`);const dimensions=await page.locator('#wheel').evaluate(n=>{const r=n.getBoundingClientRect();return{width:r.width,height:r.height};});assert(Math.abs(dimensions.width-dimensions.height)<1,'The wheel must stay circular');await page.screenshot({path:path.join(output,`${width}x${height}.png`),fullPage:true});}
+  const viewports = [[1440,1000],[1920,932],[390,844],[320,568],[768,1024],[844,390],[640,360],[1366,768]];
+  const inCabinet = locator => locator.evaluate(node => {
+    const {top, bottom, left, right, width, height} = node.getBoundingClientRect();
+    return width > 0 && height > 0 && top >= 0 && left >= 0 && bottom <= innerHeight && right <= innerWidth;
+  });
+  for (const [width, height] of viewports) {
+    await page.setViewportSize({width, height});
+    const pageSize = width <= 360 ? 12 : width <= 700 ? height <= 520 ? 10 : 20 : height <= 520 ? 20 : 40;
+    await page.waitForFunction(count => document.querySelectorAll('.animal-cell:not([hidden])').length === count, pageSize);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth && document.documentElement.scrollHeight === innerHeight));
+    for (const selector of ['.animal-cell:not([hidden])', '#demo', '#chips', '#ticketBtn']) {
+      for (const node of await page.locator(selector).all()) assert(await inCabinet(node), `${selector} fits at ${width}×${height}`);
+    }
+    assert(await page.locator('#wheelScene').isHidden());
+    if (await page.locator('#nextAnimals').isVisible()) {
+      await page.getByRole('button',{name:'Apostar a León',exact:true}).click();
+      while (await page.locator('#nextAnimals').isEnabled()) await page.locator('#nextAnimals').click();
+      assert(await page.getByRole('button',{name:'Apostar a Coatí',exact:true}).isVisible());
+      await page.getByRole('button',{name:'Apostar a Coatí',exact:true}).click();
+      assert.equal(await page.locator('#total').textContent(),'2,00');
+      while (await page.locator('#prevAnimals').isEnabled()) await page.locator('#prevAnimals').click();
+      assert.equal(await page.getByRole('button',{name:'Apostar a León',exact:true}).getAttribute('aria-pressed'),'true');
+      await page.locator('#clear').click();
+    }
+    await page.screenshot({path:path.join(output,`betting-${width}x${height}.png`)});
+  }
   const cashier=await browser.newContext();
   const adminPost=async (url,data)=>{const res=await cashier.request.post(origin+url,{data});assert.equal(res.status(),200,await res.text());return res.json();};
   const credentials={agency:'admin',name:'VLT-01',password:'zoo-test-terminal-only'};
@@ -56,29 +80,67 @@ try{
   assert.equal((await post('/api/terminal/login',credentials)).status(),200);
   await unlock();await cashier.close();
   await page.reload();await page.waitForFunction(()=>document.querySelector('#balance').textContent.includes('000'));await page.emulateMedia({reducedMotion:'reduce'});
-  await page.getByRole('button',{name:'Apostar a León',exact:true}).click();await page.getByRole('button',{name:'Apostar a León',exact:true}).click();await page.getByRole('button',{name:'Apostar a Tigre',exact:true}).click();assert.equal(await page.locator('#total').textContent(),'3,00');assert((await page.locator('#basket').textContent()).includes('76,80'));
+  await page.getByRole('button',{name:'Apostar a León',exact:true}).click();await page.getByRole('button',{name:'Apostar a León',exact:true}).click();await page.getByRole('button',{name:'Apostar a Tigre',exact:true}).click();assert.equal(await page.locator('#total').textContent(),'3,00');await page.locator('#ticketBtn').click();assert((await page.locator('#basket').textContent()).includes('76,80'));await page.getByRole('button',{name:'Cerrar boleto'}).click();
   await page.getByRole('button',{name:'Quitar ficha de León',exact:true}).click();assert.equal(await page.locator('#total').textContent(),'2,00');await page.getByRole('button',{name:'Apostar a León',exact:true}).click();
-  const firstResponse=page.waitForResponse(r=>r.url().endsWith('/api/spin')&&r.request().method()==='POST');await page.getByRole('button',{name:'Girar ruleta →',exact:true}).dblclick();const raw=await firstResponse,first=await raw.json(),firstPayload=raw.request().postDataJSON();await page.waitForSelector('#result:not([hidden])');
+  const firstResponse=page.waitForResponse(r=>r.url().endsWith('/api/spin')&&r.request().method()==='POST');await page.getByRole('button',{name:'Girar ruleta',exact:true}).dblclick();const raw=await firstResponse,first=await raw.json(),firstPayload=raw.request().postDataJSON();await page.waitForSelector('#result:not([hidden])');
   assert.equal(first.bet,3);assert.equal(first.balance,2000-first.bet+first.win);assert.equal(await page.locator('#wheel').getAttribute('data-pocket'),String(first.result.number));assert.equal((await get('/api/history?game=fortunazoo')).length,1);
   await page.getByRole('button',{name:'Verificar giro',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.verification').textContent.includes('Verificado'));
-  await page.getByRole('button',{name:'Ver repetición',exact:true}).click();await page.waitForSelector('#result:not([hidden])');assert.equal((await get('/api/history?game=fortunazoo')).length,1);
-  await page.screenshot({path:path.join(output,'result.png'),fullPage:true});await page.reload();await page.waitForSelector('#result:not([hidden])');assert.equal(await page.locator('#wheel').getAttribute('data-pocket'),String(first.result.number));
-  await page.getByRole('button',{name:'Nueva jugada →',exact:true}).click();await page.getByRole('button',{name:'Apostar a Guacamayo',exact:true}).click();
+  await page.getByRole('button',{name:'Repetición',exact:true}).click();await page.waitForSelector('#result:not([hidden])');assert.equal((await get('/api/history?game=fortunazoo')).length,1);
+  for (const [width, height] of viewports) {
+    await page.setViewportSize({width, height});
+    assert(await inCabinet(page.locator('#newBet')));
+    assert(await inCabinet(page.locator('#result')));
+    const frame = await page.locator('.wheel-frame').boundingBox();
+    assert(frame && frame.width > 80 && Math.abs(frame.width - frame.height) < 1);
+    if (width >= 960 && width / height >= 1.2) {
+      const result = await page.locator('#result').boundingBox();
+      assert(frame.x + frame.width / 2 >= width * .4, 'The desktop wheel is closer to the center');
+      assert(result.x - frame.x - frame.width <= 48, 'The result stays next to the wheel');
+    }
+    await page.waitForFunction(() => {
+      const wheel = document.querySelector('#wheel').getBoundingClientRect();
+      return Math.abs(wheel.width - document.querySelector('.wheel-frame').clientWidth) < 2;
+    });
+    assert(await inCabinet(page.locator('#wheel')));
+    await page.screenshot({path:path.join(output,`result-${width}x${height}.png`)});
+  }
+  await page.reload();await page.waitForSelector('#result:not([hidden])');assert.equal(await page.locator('#wheel').getAttribute('data-pocket'),String(first.result.number));
+  await page.locator('#edit').click();
+  assert.equal(await page.locator('#total').textContent(),'3,00');
+  assert(await page.getByRole('button',{name:'Apostar a León',exact:true}).isVisible());
+  await page.locator('#historyBtn').click();
+  await page.getByRole('button',{name:'Ver giro',exact:true}).click();
+  await page.waitForSelector('#result:not([hidden])');
+  await page.getByRole('button',{name:'Nueva jugada',exact:true}).click();await page.getByRole('button',{name:'Apostar a Guacamayo',exact:true}).click();
   let intercepted=0;await page.route('**/api/spin',async route=>{intercepted++;if(intercepted===1){await route.fetch();await route.abort('connectionfailed');}else await route.continue();});
-  await page.getByRole('button',{name:'Girar ruleta →',exact:true}).click();await page.waitForSelector('#result:not([hidden])');assert.equal(intercepted,2);await page.unroute('**/api/spin');assert.equal((await get('/api/history?game=fortunazoo')).length,2);
-  await page.getByRole('button',{name:'Nueva jugada →',exact:true}).click();await page.getByRole('button',{name:'Apostar a Cocodrilo',exact:true}).click();
-  await page.route('**/api/spin',async route=>{await route.fetch();await route.abort('connectionfailed');});await page.getByRole('button',{name:'Girar ruleta →',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('Recarga'));
+  await page.getByRole('button',{name:'Girar ruleta',exact:true}).click();await page.waitForSelector('#result:not([hidden])');assert.equal(intercepted,2);await page.unroute('**/api/spin');assert.equal((await get('/api/history?game=fortunazoo')).length,2);
+  await page.getByRole('button',{name:'Nueva jugada',exact:true}).click();await page.getByRole('button',{name:'Apostar a Cocodrilo',exact:true}).click();
+  await page.route('**/api/spin',async route=>{await route.fetch();await route.abort('connectionfailed');});await page.getByRole('button',{name:'Girar ruleta',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('Recarga'));
   assert(await page.locator('#spin').isDisabled());assert(await page.locator('#clear').isDisabled());await page.unroute('**/api/spin');await page.reload();await page.waitForSelector('#result:not([hidden])');assert.equal((await get('/api/history?game=fortunazoo')).length,3);
-  await page.getByRole('button',{name:'Nueva jugada →',exact:true}).click();await page.emulateMedia({reducedMotion:'no-preference'});await page.getByRole('button',{name:'Apostar a Mariposa',exact:true}).click();await page.getByRole('button',{name:'Girar ruleta →',exact:true}).click();await page.waitForSelector('#skip:not([hidden])');await delay(300);await page.getByRole('button',{name:'Ver resultado →',exact:true}).click();await page.waitForSelector('#result:not([hidden])');
+  await page.getByRole('button',{name:'Nueva jugada',exact:true}).click();await page.emulateMedia({reducedMotion:'no-preference'});await page.getByRole('button',{name:'Apostar a Mariposa',exact:true}).click();await page.getByRole('button',{name:'Girar ruleta',exact:true}).click();await page.waitForSelector('#skip:not([hidden])');await delay(300);await page.getByRole('button',{name:'Ver resultado',exact:true}).click();await page.waitForSelector('#result:not([hidden])');
   assert.equal((await get('/api/history?game=fortunazoo')).length,4);
   // The same rendering formula must stop under the fixed pointer for every animal.
-  const wheelPage=await context.newPage();await wheelPage.route('**/__wheel-test',r=>r.fulfill({contentType:'text/html',body:'<canvas id="testWheel" style="width:500px;height:500px"></canvas>'}));await wheelPage.goto(origin+'/__wheel-test');
-  const pockets=await wheelPage.evaluate(async order=>{const {ZooWheel}=await import('/js/zoo-wheel.js');const wheel=new ZooWheel(document.querySelector('canvas'));wheel.setOrder(order);await wheel.ready;const out=[];for(let n=1;n<=40;n++){await wheel.spin(n,{reduced:true});out.push(Number(wheel.canvas.dataset.pocket));}return out;},game.math.wheel);assert.deepEqual(pockets,Array.from({length:40},(_,i)=>i+1));
+  const wheelPage=await context.newPage();await wheelPage.route('**/__wheel-test',r=>r.fulfill({contentType:'text/html',body:'<div id="testWheel" style="width:500px;height:500px"></div>'}));await wheelPage.goto(origin+'/__wheel-test');
+  const pockets=await wheelPage.evaluate(async order=>{const {ZooWheel}=await import('/js/zoo-wheel.js');const wheel=new ZooWheel(document.querySelector('#testWheel'),order);await wheel.ready;const out=[];for(let n=1;n<=40;n++){await wheel.spin(n,{reduced:true});out.push(Number(wheel.canvas.dataset.pocket));}return out;},game.math.wheel);assert.deepEqual(pockets,Array.from({length:40},(_,i)=>i+1));
   const alphas=await wheelPage.evaluate(async()=>{const values=[];for(const suffix of ['a','b']){const i=new Image();i.src=`/assets/zoo/animals-${suffix}-v2.png`;await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const x=c.getContext('2d');x.drawImage(i,0,0);values.push(x.getImageData(0,0,1,1).data[3]);}return values;});assert.deepEqual(alphas,[0,0]);await wheelPage.close();
-  // A complete forty-pocket result list also supplies deterministic winning UI fixtures.
-  await page.getByRole('button',{name:'Nueva jugada →',exact:true}).click();await page.emulateMedia({reducedMotion:'reduce'});await page.getByRole('button',{name:'Apostar a León',exact:true}).click();
-  const winResult=settleRound(game,{int:()=>game.math.wheel.indexOf(1)},10000,[{id:'animal:1',units:10000}]).result;
-  await page.route('**/api/spin',r=>r.fulfill({json:{roundId:'UI-ZOO',bet:1,win:38.4,balance:2037.4,result:winResult}}));await page.getByRole('button',{name:'Girar ruleta →',exact:true}).click();await page.waitForSelector('#result:not([hidden])');assert.equal(await page.locator('#hubTitle').textContent(),'León');assert((await page.locator('#result').textContent()).includes('38,40'));await page.screenshot({path:path.join(output,'winning-ticket.png'),fullPage:true});await page.unroute('**/api/spin');
+  await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  for (const [number, name, caption] of [[1,'León','Retorno 38,40'],[2,'Tigre','Sin premio']]) {
+    await page.getByRole('button',{name:'Nueva jugada',exact:true}).click();
+    await page.getByRole('button',{name:'Apostar a León',exact:true}).click();
+    const {result, win} = settleRound(game,{int:()=>game.math.wheel.indexOf(number)},10000,[{id:'animal:1',units:10000}]);
+    const balance = 1999 + win/10000;
+    await page.route('**/api/spin',r=>r.fulfill({json:{roundId:'UI-ZOO',bet:1,win:win/10000,balance,result}}));
+    await page.getByRole('button',{name:'Girar ruleta',exact:true}).click();
+    await page.waitForSelector('#result:not([hidden])');
+    assert.equal(await page.locator('#hubTitle').textContent(),name);
+    assert.equal(await page.locator('#balance').textContent(),balance.toFixed(2).replace('.',','));
+    assert.equal(await page.locator('#result > strong').textContent(),caption);
+    assert.equal(await page.locator('#wheel').getAttribute('data-pocket'),String(number));
+    await page.screenshot({path:path.join(output,number === 1 ? 'winning-ticket.png' : 'losing-ticket.png')});
+    await page.unroute('**/api/spin');
+  }
+  await page.getByRole('link',{name:'Volver al lobby'}).click();await page.waitForURL('**/terminal');
   await page.goto(origin+'/');await page.waitForSelector('a[href="/play/fortunazoo"]');assert.equal(await page.locator('#grid .card').count(),games.size);
   await page.goto(origin+'/play/ruleta-eclipse');await page.waitForSelector('canvas');
   await page.goto(origin+'/play/panda-zen');await page.getByRole('button',{name:'GIRAR',exact:true}).waitFor();

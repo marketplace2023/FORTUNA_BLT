@@ -1,37 +1,172 @@
+import { Application, Sprite, Texture } from 'pixi.js';
+
 const TAU = Math.PI * 2;
-const mod = n => (n % TAU + TAU) % TAU;
+const STEP = TAU / 40;
+const mod = angle => (angle % TAU + TAU) % TAU;
+
 export class ZooWheel {
-  constructor(canvas, onTick) {
-    this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.onTick = onTick; this.angle = 0; this.cache = document.createElement('canvas'); this.order = []; this.images = [];
-    this.ready = Promise.all(['a','b'].map(letter => new Promise((resolve,reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => reject(Error('No se pudo cargar el arte de los animales. Recarga la página.')); image.src = `/assets/zoo/animals-${letter}-v2.png`; }))).then(images => { this.images = images; this.resize(); });
-    this.observer = new ResizeObserver(() => this.resize()); this.observer.observe(canvas.parentElement);
+  constructor(host, order, onTick) {
+    this.host = host;
+    this.order = order;
+    this.onTick = onTick;
+    this.angle = 0;
+    this.ready = this.init();
   }
-  setOrder(order) { this.order = order; this.resize(); }
-  resize() { const size = Math.max(1,Math.round(this.canvas.getBoundingClientRect().width * Math.min(devicePixelRatio || 1,2))); this.canvas.width = this.canvas.height = size; this.cache.width = this.cache.height = size; this.paint(); this.draw(); }
-  paint() {
-    if (!this.order.length) return;
-    const c = this.cache.getContext('2d'), s = this.cache.width, r = s*.485, cx = s/2, step = TAU/40;
-    c.clearRect(0,0,s,s); c.save(); c.translate(cx,cx);
-    const rim = c.createRadialGradient(0,-r*.2,r*.55,0,0,r); rim.addColorStop(0,'#a37128');rim.addColorStop(.88,'#f0c774');rim.addColorStop(.94,'#755526');rim.addColorStop(.975,'#ffe4a2');rim.addColorStop(1,'#88642c');
-    c.beginPath();c.arc(0,0,r,0,TAU);c.fillStyle=rim;c.fill();
-    for (let i=0;i<40;i++) {
-      const start=-Math.PI/2+i*step, end=start+step, center=start+step/2;
-      c.beginPath();c.arc(0,0,r*.956,start,end);c.arc(0,0,r*.445,end,start,true);c.closePath();
-      c.fillStyle=i%2?'#124a34':'#b9442b';c.fill();c.strokeStyle='#dbb66b';c.lineWidth=Math.max(1,s/900);c.stroke();
-      c.save();c.clip();c.rotate(center+Math.PI/2);c.fillStyle='#fff3d7';c.font=`700 ${s*.027}px Arial`;c.textAlign='center';c.textBaseline='middle';c.fillText(String(this.order[i]).padStart(2,'0'),0,-r*.884);
-      const id=this.order[i]-1, image=this.images[Math.floor(id/20)], local=id%20;
-      if(image){const width=s*.064,height=width*.9,cw=image.naturalWidth/5,ch=image.naturalHeight/4;c.drawImage(image,local%5*cw+cw*.07,Math.floor(local/5)*ch+ch*.04,cw*.86,ch*.92,-width/2,-r*.716-height/2,width,height);}
-      c.restore();
-      c.beginPath();c.arc(Math.cos(center)*r*.986,Math.sin(center)*r*.986,s*.0022,0,TAU);c.fillStyle='#fff2c0';c.fill();
+
+  async init() {
+    const images = await Promise.all(['a', 'b'].map(async letter => {
+      const image = new Image();
+      image.src = `/assets/zoo/animals-${letter}-v2.png`;
+      await image.decode();
+      return image;
+    }));
+
+    this.app = new Application();
+    await this.app.init({
+      backgroundAlpha: 0,
+      autoDensity: true,
+      autoStart: false,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      preference: 'webgl',
+    });
+    this.canvas = this.app.canvas;
+    this.canvas.id = 'wheel';
+    this.canvas.setAttribute('role', 'img');
+    this.canvas.setAttribute('aria-label', 'Ruleta con cuarenta animales numerados del uno al cuarenta');
+    this.disk = new Sprite(Texture.from(this.paint(images)));
+    this.disk.anchor.set(.5);
+    this.app.stage.addChild(this.disk);
+    this.host.append(this.canvas);
+    new ResizeObserver(() => this.resize()).observe(this.host);
+    this.resize();
+  }
+
+  resize() {
+    const size = this.host.clientWidth;
+    if (!size) return;
+    this.app.renderer.resize(size, size);
+    this.disk.position.set(size / 2);
+    this.disk.width = this.disk.height = size;
+    this.draw();
+  }
+
+  paint(images) {
+    // Bake the detailed rim and atlas art once, then rotate that texture in Pixi.
+    const texture = document.createElement('canvas');
+    const size = texture.width = texture.height = 1536;
+    const ctx = texture.getContext('2d');
+    const radius = size * .485;
+    ctx.translate(size / 2, size / 2);
+    const rim = ctx.createRadialGradient(0, -radius * .2, radius * .55, 0, 0, radius);
+    for (const [stop, color] of [[0, '#a37128'], [.88, '#f0c774'], [.94, '#755526'], [.975, '#ffe4a2'], [1, '#88642c']]) {
+      rim.addColorStop(stop, color);
     }
-    c.beginPath();c.arc(0,0,r*.455,0,TAU);c.fillStyle='#174d30';c.fill();c.strokeStyle='#e8c67c';c.lineWidth=s*.006;c.stroke();c.restore();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, TAU);
+    ctx.fillStyle = rim;
+    ctx.fill();
+
+    this.order.forEach((number, index) => {
+      const start = -Math.PI / 2 + index * STEP;
+      const end = start + STEP;
+      const center = start + STEP / 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * .956, start, end);
+      ctx.arc(0, 0, radius * .445, end, start, true);
+      ctx.closePath();
+      ctx.fillStyle = index % 2 ? '#124a34' : '#b9442b';
+      ctx.fill();
+      ctx.strokeStyle = '#dbb66b';
+      ctx.lineWidth = size / 900;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.clip();
+      ctx.rotate(center + Math.PI / 2);
+      ctx.fillStyle = '#fff3d7';
+      ctx.font = `700 ${size * .027}px Arial`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(number).padStart(2, '0'), 0, -radius * .884);
+      const image = images[Math.floor((number - 1) / 20)];
+      const local = (number - 1) % 20;
+      const cellWidth = image.naturalWidth / 5;
+      const cellHeight = image.naturalHeight / 4;
+      const width = size * .064;
+      const height = width * .9;
+      ctx.drawImage(image,
+        (local % 5 + .07) * cellWidth, (Math.floor(local / 5) + .04) * cellHeight,
+        cellWidth * .86, cellHeight * .92, -width / 2, -radius * .716 - height / 2, width, height);
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(Math.cos(center) * radius * .986, Math.sin(center) * radius * .986, size * .0022, 0, TAU);
+      ctx.fillStyle = '#fff2c0';
+      ctx.fill();
+    });
+
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * .455, 0, TAU);
+    ctx.fillStyle = '#174d30';
+    ctx.fill();
+    ctx.strokeStyle = '#e8c67c';
+    ctx.lineWidth = size * .006;
+    ctx.stroke();
+    return texture;
   }
-  draw() { const s=this.canvas.width;this.ctx.clearRect(0,0,s,s);this.ctx.save();this.ctx.translate(s/2,s/2);this.ctx.rotate(this.angle);this.ctx.drawImage(this.cache,-s/2,-s/2);this.ctx.restore();if(this.order.length)this.canvas.dataset.pocket=String(this.order[Math.floor(mod(-this.angle)/(TAU/40))%40]); }
-  async spin(number,{reduced=false}={}) {
-    await this.ready;this.finish();const index=this.order.indexOf(number);if(index<0)throw Error('Animal fuera de la rueda');
-    const landing=mod(-(index+.5)*TAU/40), from=this.angle;this.target=from+7*TAU+mod(landing-from);
-    if(reduced){this.angle=this.target;this.draw();this.target=null;return;}
-    return new Promise(resolve=>{this.resolve=resolve;const start=performance.now();let lastTick=-1;const tick=now=>{const t=Math.min(1,(now-start)/7800), ease=1-(1-t)**5;this.angle=from+(this.target-from)*ease;this.draw();const pocket=this.canvas.dataset.pocket;if(pocket!==lastTick){lastTick=pocket;this.onTick?.();}if(t<1)this.raf=requestAnimationFrame(tick);else{this.angle=this.target;this.target=null;this.resolve=null;this.draw();resolve();}};this.raf=requestAnimationFrame(tick);});
+
+  draw() {
+    this.disk.rotation = this.angle;
+    this.canvas.dataset.pocket = String(this.order[Math.floor(mod(-this.angle) / STEP) % this.order.length]);
+    this.app.render();
   }
-  finish() { cancelAnimationFrame(this.raf);if(this.target!==null&&this.target!==undefined){this.angle=this.target;this.target=null;this.draw();}if(this.resolve){this.resolve();this.resolve=null;} }
+
+  async spin(number, { reduced = false } = {}) {
+    await this.ready;
+    this.finish();
+    const index = this.order.indexOf(number);
+    if (index < 0) throw Error('Animal fuera de la rueda');
+
+    const landing = mod(-(index + .5) * STEP);
+    const from = this.angle;
+    const distance = 7 * TAU + mod(landing - from);
+    this.target = landing;
+    if (reduced) {
+      this.finish();
+      return;
+    }
+
+    return new Promise(resolve => {
+      this.resolve = resolve;
+      const start = performance.now();
+      let lastPocket;
+      const tick = now => {
+        const progress = Math.min(1, (now - start) / 7800);
+        if (progress === 1) {
+          this.finish();
+          return;
+        }
+        this.angle = from + distance * (1 - (1 - progress) ** 5);
+        this.draw();
+        const pocket = this.canvas.dataset.pocket;
+        if (pocket !== lastPocket) {
+          lastPocket = pocket;
+          this.onTick?.();
+        }
+        this.raf = requestAnimationFrame(tick);
+      };
+      this.raf = requestAnimationFrame(tick);
+    });
+  }
+
+  finish() {
+    cancelAnimationFrame(this.raf);
+    if (this.target !== undefined) {
+      this.angle = this.target;
+      this.target = undefined;
+      this.draw();
+    }
+    this.resolve?.();
+    this.resolve = undefined;
+  }
 }

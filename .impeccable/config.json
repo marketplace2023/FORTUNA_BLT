@@ -59,6 +59,18 @@
         ],
         "createdAt": "2026-12-02T14:55:37.534Z",
         "reason": "Codex: los contenedores corresponden al gabinete, su ventana de rodillos y sus medidores integrados en el diseno vintage documentado."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "dm sans",
+        "createdAt": "2026-12-03T17:38:06.257Z",
+        "reason": "Agente: DM Sans ya es la tipografía de interfaz de FortunaZoo; DESIGN.md describe el panel administrativo."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "dm serif display",
+        "createdAt": "2026-12-03T17:38:06.354Z",
+        "reason": "Agente: DM Serif Display ya forma parte de la identidad de FortunaZoo; DESIGN.md describe el panel administrativo."
       }
     ]
   }
