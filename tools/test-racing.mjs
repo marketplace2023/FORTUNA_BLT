@@ -73,11 +73,12 @@ try {
   assert.equal((await post('/api/racing/bet',{token:'bad',bet:1,horseId:1})).status(),401);
   await page.goto(`${origin}/play/hipodromo-royale`);await page.waitForSelector('.horse');
   assert.equal(await page.locator('.horse').count(),8);
-  await page.waitForSelector('#paddock canvas');
+  await page.waitForSelector('#track[data-renderer="pixi-webgl"]');
+  assert(await page.locator('#paddock').isVisible());
   await page.getByRole('button', { name: 'Lateral', exact: true }).click();
   assert(await page.locator('#paddock').isHidden());
   await page.getByRole('button', { name: 'Auto', exact: true }).click();
-  assert(await page.locator('#paddock canvas').isVisible());
+  assert(await page.locator('#paddock').isVisible());
   await page.screenshot({path:path.join(output,'desktop.png'),fullPage:true});
   assert.equal(await page.locator('select').count(), 0);
   for(const [width,height] of [[390,844],[320,568],[768,1024],[844,390],[568,320],[480,320],[1366,768]]) {
@@ -190,9 +191,8 @@ try {
   // Normal motion: skip the actual animation without creating a second wager.
   await page.getByRole('button',{name:'Preparar otra carrera →',exact:true}).click();await page.waitForSelector('#result[hidden]',{state:'attached'});
   await page.emulateMedia({reducedMotion:'no-preference'});await page.getByRole('button',{name:'Elegir Esmeralda',exact:true}).click();
-  const animatedResponse=page.waitForResponse(r=>r.url().endsWith('/api/racing/bet')&&r.request().method()==='POST');
-  await page.getByRole('button',{name:'Iniciar carrera',exact:true}).click();await page.waitForSelector('#skip:not([hidden])');
-  await delay(1200);await page.screenshot({path:path.join(output,'racing.png'),fullPage:true});
+  // Set up the observation before starting the timed replay. A software-WebGL
+  // screenshot taken mid-race can outlast the remainder of the 22-second replay.
   await page.evaluate(async ()=>{
     const podium=document.querySelector('#photoPodium');
     window.photoReveals=[];
@@ -208,7 +208,13 @@ try {
       return photoFrame.call(this,time,id);
     };
   });
-  await page.getByRole('button',{name:'Ver llegada',exact:true}).click();await page.waitForSelector('#result:not([hidden])');
+  const animatedResponse=page.waitForResponse(r=>r.url().endsWith('/api/racing/bet')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'Iniciar carrera',exact:true}).click();
+  await page.waitForSelector('#track[data-gates="closed"]');
+  assert(await page.locator('#countdown').isVisible());
+  await page.waitForSelector('#track[data-gates="open"]');
+  await page.getByRole('button',{name:'Ver llegada',exact:true}).click();
+  await page.waitForSelector('#result:not([hidden])');
   const {result:animatedResult}=await (await animatedResponse).json();
   assert.deepEqual(await page.evaluate(()=>window.photoReveals),[1,2,3].map(count=>animatedResult.order.slice(0,count)));
   const runout=await page.evaluate(()=>window.photoRunout);

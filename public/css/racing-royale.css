@@ -123,7 +123,7 @@ button:not(:disabled):hover, .back:hover {
   white-space: nowrap;
 }
 #paddock { display: none; position: absolute; inset: 0; overflow: hidden; background: url('/assets/racing/royale-paddock.webp') center 40% / cover; }
-[data-paddock] #paddock, #paddock canvas { display: block; }
+[data-paddock] #paddock { display: block; }
 [data-paddock] .distance div { display: none; }
 .scene::after {
   background: linear-gradient(90deg, #031d1466, transparent 31% 70%, #00160955),
@@ -315,7 +315,7 @@ button:not(:disabled):hover, .back:hover {
 }
 .running-order { gap: clamp(4px, .8vw, 16px); padding-right: calc(12 * var(--u)); }
 .order-label { font: italic 700 calc(19 * var(--u))/1 var(--serif); color: var(--gold); }
-.order-silks, .broadcast:has(#track[data-renderer="webgl"]) .order-silks {
+.order-silks {
   display: block;
   width: calc(52 * var(--u));
   height: calc(37 * var(--u));
@@ -366,7 +366,7 @@ button:not(:disabled):hover, .back:hover {
   .stake-control button { min-height: 24px; }
   .primary { min-height: 28px; font-size: 15px; }
   .ticket:has(#demo:not([hidden])) .primary { min-height: 22px; }
-  .order-silks, .broadcast:has(#track[data-renderer="webgl"]) .order-silks { height: 12px; }
+  .order-silks { height: 12px; }
   .running-order { gap: 4px; }
   .order-runner .runner-number { width: 19px; height: 14px; font-size: 10px; }
   .camera-controls button { min-width: 0; }

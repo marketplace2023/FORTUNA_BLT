@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Prototipo de foto finish · Hipódromo Royale</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="./meta.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div><p class="brand">Hipódromo Royale</p><h1>Prototipo de foto finish</h1></div>
+      <div id="variants" class="variants" role="group" aria-label="Renderizado">
+        <button data-variant="2d" aria-pressed="true" disabled>2.5D · Sprites</button>
+        <button data-variant="3d" aria-pressed="false" disabled>3D actual</button>
+      </div>
+    </header>
+    <div id="scene" class="scene" aria-label="Vista lateral de la llegada">
+      <div id="sprite-stage"></div>
+      <div id="model-stage" class="inactive"><canvas id="model-canvas"></canvas></div>
+      <span class="camera-label">META</span>
+      <span id="status" role="status">Cargando la pista…</span>
+    </div>
+    <div class="transport">
+      <button id="replay" disabled>Repetir</button>
+      <button id="pause" disabled>Continuar</button>
+      <label class="timeline">
+        <span>Instante de la llegada</span>
+        <input id="time" type="range" min="0" step="1" value="0" disabled>
+      </label>
+      <output id="timecode" for="time">0,00 s</output>
+    </div>
+    <ol id="podium" class="podium" aria-label="Tres primeros puestos"></ol>
+    <section class="benchmark" aria-label="Rendimiento">
+      <div><button id="benchmark" disabled>Medir FPS</button><p>La misma llegada, medida por separado en cada modo.</p></div>
+      <output id="metrics" role="status">Sin medición</output>
+    </section>
+    <p class="fixture">Carrera de prueba con un resultado fijo y sin apuestas.</p>
+  </main>
+  <script type="module" src="./meta.js"></script>
+</body>
+</html>

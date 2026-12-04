@@ -1,0 +1,107 @@
+{
+  "card": {
+    "horses": [
+      {
+        "id": 1,
+        "name": "Relámpago",
+        "color": "#d8483e"
+      },
+      {
+        "id": 2,
+        "name": "Bruma Real",
+        "color": "#527dd8"
+      },
+      {
+        "id": 3,
+        "name": "Oro Negro",
+        "color": "#dbad43"
+      },
+      {
+        "id": 4,
+        "name": "Esmeralda",
+        "color": "#45916c"
+      },
+      {
+        "id": 5,
+        "name": "Viento Sur",
+        "color": "#a473c5"
+      },
+      {
+        "id": 6,
+        "name": "Centella",
+        "color": "#dc8253"
+      },
+      {
+        "id": 7,
+        "name": "Gran Cacique",
+        "color": "#73a9b2"
+      },
+      {
+        "id": 8,
+        "name": "Luna de Plata",
+        "color": "#c28c9f"
+      }
+    ]
+  },
+  "runners": [
+    {
+      "id": 5,
+      "finishMs": 116173,
+      "pace": 0.00715,
+      "surge": 0.0264
+    },
+    {
+      "id": 4,
+      "finishMs": 116746,
+      "pace": -0.00055,
+      "surge": -0.00825
+    },
+    {
+      "id": 3,
+      "finishMs": 117187,
+      "pace": -0.00055,
+      "surge": 0.0066
+    },
+    {
+      "id": 6,
+      "finishMs": 117596,
+      "pace": 0.007700000000000001,
+      "surge": -0.022549999999999997
+    },
+    {
+      "id": 2,
+      "finishMs": 117846,
+      "pace": -0.01155,
+      "surge": 0.01265
+    },
+    {
+      "id": 1,
+      "finishMs": 118044,
+      "pace": 0.0132,
+      "surge": 0.0275
+    },
+    {
+      "id": 7,
+      "finishMs": 118456,
+      "pace": -0.01595,
+      "surge": -0.0022
+    },
+    {
+      "id": 8,
+      "finishMs": 118920,
+      "pace": -0.0038500000000000006,
+      "surge": 0.0165
+    }
+  ],
+  "order": [
+    5,
+    4,
+    3,
+    6,
+    2,
+    1,
+    7,
+    8
+  ],
+  "selected": 4
+}

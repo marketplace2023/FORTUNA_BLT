@@ -36,9 +36,10 @@ function garment(sections) {
     const tangent = spine.getTangent(v);
     const normal = new T.Vector3().crossVectors(lateral, tangent).normalize();
     const across = new T.Vector3().crossVectors(tangent, normal).normalize();
+    const folds = 1 + .044 * Math.sin(v * 52 + 2 * Math.sin(angle)) * Math.sin(Math.PI * v) ** 2;
     return spine.getPoint(v)
-      .addScaledVector(across, Math.cos(angle) * Math.max(.001, width))
-      .addScaledVector(normal, Math.sin(angle) * Math.max(.001, depth));
+      .addScaledVector(across, Math.cos(angle) * Math.max(.001, width) * folds)
+      .addScaledVector(normal, Math.sin(angle) * Math.max(.001, depth) * folds);
   });
 }
 
@@ -58,22 +59,37 @@ function curvedTube(points, radius) {
   return new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p => new T.Vector3(...p))), points.length * 3, radius, 6);
 }
 
+function satin(ctx, width, height) {
+  const drape = ctx.createLinearGradient(0, 0, width / 2, height);
+  drape.addColorStop(0, '#20172e35');
+  drape.addColorStop(.28, '#fff4dd29');
+  drape.addColorStop(.43, '#25192719');
+  drape.addColorStop(.64, '#fff8dc1c');
+  drape.addColorStop(1, '#21171344');
+  ctx.fillStyle = drape;
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = '#fff0de24';
+  for (let y = 1; y < height; y += 4) ctx.fillRect(0, y, width, 1);
+}
+
 function createJockey(horse) {
   const { primary, accent, pattern } = silksFor(horse);
   const cloth = new T.MeshPhysicalMaterial({
     map: fabric(256, 192, ctx => {
       paintSilks(ctx, { primary, accent, pattern }, 0, 0, 128, 192);
       paintSilks(ctx, { primary, accent, pattern }, 128, 0, 128, 192);
+      satin(ctx, 256, 192);
       ctx.fillStyle = '#17192324';
       ctx.fillRect(0, 175, 256, 17);
       ctx.fillStyle = '#fff2da26';
       for (let x = 0; x < 256; x += 128) ctx.fillRect(x, 0, 2, 192);
     }),
-    roughness: .57, sheen: .45, sheenRoughness: .65,
+    roughness: .52, sheen: .7, sheenRoughness: .55,
   });
   const material = (color, roughness = .68) => new T.MeshStandardMaterial({ color, roughness });
   const sleeve = material(accent, .58), trim = material(primary, .56), breeches = material(0xe8e5d9);
-  const helmet = material(primary, .34), skin = material(0xbb835f), leather = material(0x291e1a, .53);
+  const helmet = new T.MeshPhysicalMaterial({ color: primary, roughness: .38, clearcoat: .36 });
+  const skin = material(0xb47c58), leather = material(0x34241d, .49);
   const boots = material(0x1c2226, .42), lens = material(0x213645, .22), steel = material(0xa3a9ac, .42);
   const clothNumber = new T.MeshStandardMaterial({
     map: fabric(192, 128, ctx => {
@@ -94,6 +110,7 @@ function createJockey(horse) {
       ctx.strokeText(horse.id, 96, 70);
       ctx.fillStyle = '#fff8ec';
       ctx.fillText(horse.id, 96, 70);
+      satin(ctx, 192, 128);
     }),
     roughness: .78, side: T.DoubleSide,
   });
@@ -115,10 +132,10 @@ function createJockey(horse) {
   ]));
   oval(breeches, [-.36, 1.71, 0], [.20, .13, .19], .18);
   oval(skin, [.43, 2.06, 0], [.13, .09, .08], .28);
-  oval(skin, [.55, 2.10, 0], [.117, .132, .101], -.20);
-  oval(skin, [.60, 2.046, 0], [.097, .075, .079], -.24);
-  oval(skin, [.666, 2.086, 0], [.040, .035, .036], -.38);
-  oval(helmet, [.527, 2.184, 0], [.147, .113, .125], -.14);
+  oval(skin, [.55, 2.10, 0], [.113, .125, .094], -.20);
+  oval(skin, [.60, 2.046, 0], [.089, .071, .076], -.24);
+  oval(skin, [.652, 2.086, 0], [.034, .030, .031], -.38);
+  oval(helmet, [.527, 2.181, 0], [.146, .107, .117], -.14);
   oval(boots, [.607, 2.163, 0], [.144, .020, .116], -.16);
   oval(sleeve, [.519, 2.266, 0], [.089, .026, .034], -.22);
   oval(boots, [.551, 2.139, 0], [.128, .024, .109], -.14);

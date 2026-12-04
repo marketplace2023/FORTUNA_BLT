@@ -11,7 +11,6 @@ const compact = matchMedia('(max-width: 820px) and (orientation: portrait), (max
 const betButtons = [...document.querySelectorAll('[data-bet-type]')];
 const broadcast = $('.broadcast');
 const cameras = [...document.querySelectorAll('[data-camera]')];
-const paddock = $('#paddock');
 let camera = 'auto';
 function showPaddock() {
   broadcast.toggleAttribute('data-paddock', !state.result && camera === 'auto');
@@ -222,6 +221,7 @@ async function present(receipt, animate = true) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('#result').hidden = true;
   if (animate && !reduced) {
+    await track.prepareStart();
     $('#raceState').textContent = 'APUESTA REGISTRADA';
     for (let n = 3; n > 0; n--) { $('#countdown').hidden = false; $('#countdown').textContent = n; await new Promise(r => setTimeout(r, 600)); }
   }
@@ -360,7 +360,3 @@ async function init() {
 }
 bindLobbyKey();
 init().catch(e => { status(e.message); $('#refresh').disabled = false; });
-const paddockImage = '/assets/racing/royale-paddock.webp';
-import('./racing-paddock.js')
-  .then(({ mountPaddock }) => mountPaddock(paddock, paddockImage))
-  .catch(() => { /* The same artwork is available as the CSS background. */ });
