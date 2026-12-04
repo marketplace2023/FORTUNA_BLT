@@ -1,0 +1,438 @@
+:root {
+  --base: #02140f;
+  --surface: #08281e;
+  --line: #c7964166;
+  --muted: #ead9b3;
+  --gold: #ffe29a;
+  --ink: #fff7df;
+  --u: clamp(.54px, min(.06vw, .107dvh), 1.3px);
+  --serif: Georgia, 'Times New Roman', serif;
+  --metal: linear-gradient(167deg, #fff8c8 2%, #f4c45c 12%, #985209 29%, #ffda74 43%, #743b04 61%, #ec9b21 81%, #fff6ad 91%, #98510d);
+  --enamel: linear-gradient(180deg, #21634b 0%, #083627 25%, #02170f 62%, #0c442e 100%);
+  --gold-key: linear-gradient(180deg, #fff6ad 0%, #ffd34f 13%, #eb9a10 43%, #ac5100 51%, #ffcc37 88%, #fff3a1 100%);
+  --velvet:
+    radial-gradient(ellipse at 24% 0%, #1a624344, transparent 57%),
+    repeating-linear-gradient(47deg, transparent 0 34px, #4b9f771b 35px, transparent 36px 70px),
+    repeating-linear-gradient(-47deg, transparent 0 34px, #4b9f771b 35px, transparent 36px 70px),
+    linear-gradient(155deg, #0a3829, #021610 37%, #031d15 73%, #0c3b2a);
+  --bulbs: radial-gradient(circle, #fff 0 1.2px, #fff7a8 2.1px, #ffba38 3.3px, #ff9000b8 4px, #fa830045 6.5px, transparent 9px);
+  --key-shadow: inset 0 0 0 1px #fff7a379, inset 0 0 6px 2px #0a1507bd, 0 2px 4px #000b;
+  --frame-shadow: inset 0 0 0 2px #4c2905, inset 0 0 0 3px #ffe588cc, inset 0 0 15px 5px #000b, 0 5px 18px #000a, 0 0 11px #ffae3180;
+}
+
+body { grid-template-columns: minmax(0, 1fr); font-family: var(--serif); text-shadow: 0 1px 2px #000b; }
+::selection { color: #0b2014; background: #ffe29a; }
+:focus-visible { outline: 2px solid #fff3b0; outline-offset: 2px; }
+.topbar, .broadcast-head {
+  background: var(--velvet);
+  border-width: 0 0 3px;
+  border-style: solid;
+  border-image: var(--metal) 1;
+  box-shadow: 0 2px 8px #f2a92360;
+  z-index: 4;
+}
+.topbar { min-height: calc(99 * var(--u)); gap: calc(18 * var(--u)); }
+.topbar h1 {
+  display: flex;
+  gap: .19em;
+  align-items: center;
+  color: #fff2d2;
+  font: 700 clamp(19px, calc(55 * var(--u)), 70px)/1 var(--serif);
+  letter-spacing: -.035em;
+  text-shadow: 0 2px #4b2409, 0 4px 6px #000;
+}
+.topbar h1 em {
+  color: #ffd473;
+  font: 700 1.1em/.9 'Segoe Script', 'Brush Script MT', cursive;
+  text-shadow: 0 2px #7a3904, 0 3px 0 #1a0903;
+}
+.topbar h1::before, .topbar h1::after {
+  content: '';
+  width: .95em;
+  height: 1.45em;
+  background: url('/assets/racing/royale-laurel.webp') left center / auto 93% no-repeat;
+}
+.topbar h1::after { scale: -1 1; margin-left: .08em; }
+.cabinet-tools { gap: calc(12 * var(--u)); }
+.back, .topbar button, .broadcast-head button, .refresh, .details-btn,
+.bet-types button, .panel-switch button, .stake-control button, .camera-controls button,
+#cinema, .skip, .result-actions button, .history-row button, .dialog-heading button {
+  border: 2px solid transparent;
+  border-radius: clamp(8px, calc(18 * var(--u)), 22px);
+  background: var(--enamel) padding-box, var(--metal) border-box;
+  box-shadow: var(--key-shadow);
+  color: var(--ink);
+  font-weight: 700;
+  text-shadow: 0 1px 2px #000;
+}
+button:not(:disabled):hover, .back:hover {
+  border-color: #fff3bc;
+  filter: brightness(1.14);
+}
+.back { width: calc(73 * var(--u)); height: calc(58 * var(--u)); font-size: calc(37 * var(--u)); color: var(--gold); }
+.topbar button {
+  min-width: calc(119 * var(--u));
+  min-height: calc(49 * var(--u));
+  padding: 4px 11px;
+  font-size: clamp(12px, calc(21 * var(--u)), 26px);
+}
+.account {
+  justify-items: center;
+  align-content: center;
+  min-width: calc(192 * var(--u));
+  min-height: calc(69 * var(--u));
+  padding: 5px .6em;
+  border: 3px solid transparent;
+  border-radius: calc(22 * var(--u));
+  background: linear-gradient(#381b07, #110801 52%, #291205) padding-box, var(--metal) border-box;
+  box-shadow: inset 0 0 0 1px #ffe5998c, inset 0 0 9px #ffc24682, 0 1px 7px #d4883044;
+}
+.account strong { font-size: clamp(17px, calc(37 * var(--u)), 44px); }
+.account small { color: var(--gold); font-size: clamp(9px, calc(16 * var(--u)), 18px); }
+
+.broadcast {
+  --edge: clamp(7px, 1.05vw, 25px);
+  --panel-width: clamp(172px, 27.2vw, 660px);
+  --panel-padding: calc(20 * var(--u));
+  --row-height: clamp(20px, calc(52 * var(--u)), 64px);
+}
+.broadcast-head { min-height: calc(56 * var(--u)); padding-block: 3px; }
+.track-id { padding-left: calc(18 * var(--u)); }
+.track-id strong, #conditions { font: 700 clamp(11px, calc(23 * var(--u)), 27px)/1 var(--serif); color: var(--ink); }
+#conditions { font-weight: 400; }
+#conditions::before { content: '·'; margin-right: .4em; }
+#sound { width: calc(58 * var(--u)); min-height: calc(40 * var(--u)); color: var(--gold); }
+#sound svg { width: calc(28 * var(--u)); height: calc(23 * var(--u)); }
+#raceState {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: calc(380 * var(--u));
+  margin-block: calc(-6 * var(--u));
+  padding: .45em 1.6em;
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--bulbs) top left / 19px 9px repeat-x padding-box,
+    var(--bulbs) bottom left / 19px 9px repeat-x padding-box,
+    linear-gradient(#5b2b0a, #1e0b02 47%, #5a2604) padding-box,
+    var(--metal) border-box;
+  box-shadow: inset 0 0 6px #ffb238, 0 1px 15px #ffab3466;
+  color: #ffebac;
+  font-size: clamp(13px, calc(27 * var(--u)), 33px);
+  line-height: 1;
+  white-space: nowrap;
+}
+#paddock { display: none; position: absolute; inset: 0; overflow: hidden; background: url('/assets/racing/royale-paddock.webp') center 40% / cover; }
+[data-paddock] #paddock, #paddock canvas { display: block; }
+[data-paddock] .distance div { display: none; }
+.scene::after {
+  background: linear-gradient(90deg, #031d1466, transparent 31% 70%, #00160955),
+    linear-gradient(0deg, #00180b8c, transparent 14%);
+}
+.distance { bottom: 3px; }
+.distance span {
+  width: fit-content;
+  max-width: 100%;
+  padding: .24em 1.4em;
+  margin: 0 0 2px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--enamel) padding-box, var(--metal) border-box;
+  box-shadow: var(--key-shadow);
+  color: var(--gold);
+  font: italic 700 clamp(11px, calc(19 * var(--u)), 23px)/1.15 var(--serif);
+  letter-spacing: .045em;
+}
+[data-paddock] .distance { z-index: 3; }
+.race-menus { inset: 0; align-self: center; }
+.panel, .dialog {
+  border: clamp(3px, calc(6 * var(--u)), 7px) solid transparent;
+  border-radius: clamp(14px, calc(39 * var(--u)), 48px);
+  background: var(--velvet) padding-box, var(--metal) border-box;
+  box-shadow: var(--frame-shadow);
+}
+.program, .ticket, .broadcast-foot { position: relative; }
+.program::before, .ticket::before, .broadcast-foot::before {
+  position: absolute;
+  content: '';
+  pointer-events: none;
+  inset: -7px;
+  background:
+    radial-gradient(ellipse 23px 4px at 16% 6px, #ffffdf, #ffd449 27%, transparent),
+    radial-gradient(ellipse 14px 5px at 77% 6px, #ffffea, #ffbf25 35%, transparent),
+    radial-gradient(ellipse 4px 22px at calc(100% - 6px) 39%, #ffffdf, #ffc03d 24%, transparent),
+    radial-gradient(ellipse 4px 17px at 6px 72%, #fff7c7, #ffb83b 26%, transparent),
+    radial-gradient(ellipse 20px 5px at 26% calc(100% - 6px), #ffffdf, #ffbd28 30%, transparent),
+    radial-gradient(ellipse 28px 5px at 82% calc(100% - 6px), #fffbc9, #ffbc27 30%, transparent);
+  filter: drop-shadow(0 0 4px #ff9f26);
+}
+.panel h2 {
+  display: flex;
+  align-items: center;
+  gap: .28em;
+  color: var(--ink);
+  font: italic 700 clamp(19px, calc(44 * var(--u)), 54px)/1 var(--serif);
+  letter-spacing: -.035em;
+  text-shadow: 0 2px #5f350c, 0 3px 5px #000;
+}
+#programTitle::before, #ticketTitle::before, .primary::before {
+  content: '';
+  flex: none;
+  width: 1.25em;
+  height: 1.16em;
+  background: url('/assets/racing/royale-horse.webp') center / contain no-repeat;
+}
+#ticketTitle::before { background-image: url('/assets/racing/royale-coins.webp'); }
+#ticketTitle { justify-content: center; }
+.panel-head { margin-bottom: calc(12 * var(--u)); }
+.refresh { min-width: calc(54 * var(--u)); min-height: calc(45 * var(--u)); font-size: calc(30 * var(--u)); color: var(--gold); }
+.horses { gap: calc(3 * var(--u)); }
+.horse {
+  align-items: center;
+  padding-right: calc(6 * var(--u));
+  border: 1px solid #c69644;
+  border-radius: calc(22 * var(--u));
+  background: linear-gradient(180deg, #214531, #00160e 48%, #07251a 80%, #103c29);
+  box-shadow: inset 0 1px #edd79484, inset 0 -1px #330f00, 0 1px 3px #000;
+}
+.horse:has(.pick-horse:hover), .horse.chosen {
+  background: linear-gradient(#484021, #19281a 57%, #5a4319);
+  border-color: #ffe6a0;
+}
+.pick-horse { min-height: calc(var(--row-height) - 2px); gap: calc(12 * var(--u)); padding-inline: calc(10 * var(--u)); }
+.pick-horse:hover:not(:disabled) { border-color: transparent; }
+.horse-name, .odds {
+  font-weight: 700;
+  font-size: clamp(11px, calc(26 * var(--u)), 32px);
+  line-height: 1.08;
+}
+.horse-name { overflow-wrap: anywhere; }
+.odds { text-shadow: 0 1px #8f4a06, 0 2px 2px #000; }
+.details-btn {
+  flex: none;
+  width: calc(37 * var(--u));
+  height: calc(37 * var(--u));
+  padding: 0;
+  border-radius: 50%;
+  font: italic 700 clamp(12px, calc(25 * var(--u)), 27px)/1 var(--serif);
+}
+.details-btn:hover { background: var(--enamel) padding-box, var(--metal) border-box; }
+.expiry { color: var(--muted); font-size: clamp(9px, calc(13 * var(--u)), 16px); margin: calc(6 * var(--u)) 0 0; }
+.runner-number {
+  width: calc(57 * var(--u));
+  height: calc(39 * var(--u));
+  border: 1px solid #fff6;
+  border-radius: calc(12 * var(--u));
+  background: linear-gradient(#fff5, transparent 42%, #0005 51%, #0002 79%, #fff3), var(--horse-color);
+  background-color: oklch(from var(--horse-color) calc(l - .055) calc(c * 1.55) h);
+  box-shadow: inset 0 0 0 1px #fff4, inset 0 -2px 4px #0008, 0 1px 3px #000;
+  font: 700 calc(28 * var(--u))/1 var(--serif);
+  text-shadow: 0 1px 3px black, 0 -1px 1px #0009;
+}
+
+.ticket { grid-template-columns: minmax(0, 1fr); gap: calc(12 * var(--u)); }
+.selection { justify-content: center; min-height: calc(23 * var(--u)); color: var(--ink); }
+.selection, .selection strong, .ticket-values dt, .ticket-values dd {
+  font-size: clamp(12px, calc(22 * var(--u)), 27px);
+}
+.selection .runner-number { width: calc(38 * var(--u)); height: calc(29 * var(--u)); font-size: calc(20 * var(--u)); }
+.bet-types { gap: calc(8 * var(--u)); }
+.bet-types button { min-height: calc(72 * var(--u)); padding-block: calc(5 * var(--u)); }
+.bet-types strong { font-size: clamp(12px, calc(25 * var(--u)), 29px); font-style: italic; }
+.bet-types small { color: var(--ink); font-size: clamp(10px, calc(17 * var(--u)), 21px); margin-top: .12em; }
+.bet-types button[aria-pressed="true"], .panel-switch button[aria-pressed="true"],
+.camera-controls button[aria-pressed="true"], .primary, .result-actions button:first-child,
+.broadcast:fullscreen #cinema, .broadcast.cinema-expanded #cinema {
+  border: 2px solid transparent;
+  background: var(--gold-key) padding-box, var(--metal) border-box;
+  color: #122518;
+  text-shadow: 0 1px #fff5a6;
+  box-shadow: inset 0 0 0 1px #ffeeb1, inset 0 0 6px 2px #b65b04, 0 0 8px #f3a63091, 0 2px 4px #000b;
+}
+.bet-types button[aria-pressed="true"] small { color: inherit; }
+.stake-control {
+  grid-template-columns: calc(74 * var(--u)) minmax(0, 1fr) calc(74 * var(--u));
+  align-items: center;
+  gap: calc(7 * var(--u));
+  margin-top: calc(14 * var(--u));
+}
+.stake-control button {
+  min-height: calc(61 * var(--u));
+  background: linear-gradient(#b34521, #8c210a 31%, #490800 67%, #882510) padding-box, var(--metal) border-box;
+  color: #fff0a6;
+  font-size: calc(40 * var(--u));
+  line-height: 1;
+}
+.stake-control button:hover:not(:disabled) { background: linear-gradient(#d46732, #a32b0b 31%, #4b0900 67%, #a32e12) padding-box, var(--metal) border-box; }
+.stake-display {
+  min-height: calc(83 * var(--u));
+  padding: 4px;
+  border: 3px solid transparent;
+  border-radius: calc(25 * var(--u));
+  background: linear-gradient(135deg, #042d21, #01140e 65%, #062d21) padding-box, var(--metal) border-box;
+  box-shadow: var(--key-shadow);
+}
+.stake-display output { font: 700 calc(46 * var(--u))/1 var(--serif); }
+.stake-display span { color: var(--gold); font-size: clamp(8px, calc(14 * var(--u)), 18px); letter-spacing: .06em; }
+.ticket-values { gap: 0; }
+.ticket-values > div, .ticket-values .profit { padding: calc(5 * var(--u)) calc(6 * var(--u)); }
+.ticket-values > div + div { border-top: 1px solid var(--line); }
+.ticket-values dt { color: var(--ink); }
+.ticket-values .profit dt { color: var(--gold); font-weight: 700; }
+.primary {
+  display: flex;
+  min-height: calc(92 * var(--u));
+  justify-content: center;
+  align-items: center;
+  gap: .21em;
+  border-radius: 999px;
+  background: var(--bulbs) top center / 24px 11px repeat-x padding-box,
+    var(--bulbs) bottom center / 24px 11px repeat-x padding-box,
+    var(--gold-key) padding-box, var(--metal) border-box;
+  font: italic 700 clamp(13px, calc(39 * var(--u)), 51px)/1 var(--serif);
+  white-space: nowrap;
+}
+.primary::before { background-image: url('/assets/racing/royale-horseshoe.webp'); }
+.primary:hover:not(:disabled), .result-actions button:first-child:hover { background-color: #eaa617; }
+#bet:disabled { opacity: .9; filter: saturate(.84); }
+#demo { font: 700 clamp(11px, calc(19 * var(--u)), 24px)/1 var(--serif); }
+#demo::before { display: none; }
+.ticket:has(#demo:not([hidden])) { gap: calc(7 * var(--u)); }
+.ticket:has(#demo:not([hidden])) .primary { min-height: calc(53 * var(--u)); }
+.ticket-status, .login { font-size: clamp(10px, calc(15 * var(--u)), 16px); }
+
+.broadcast-foot {
+  z-index: 3;
+  overflow: clip;
+  grid-template-columns: minmax(0, 46%) minmax(0, 1fr) auto;
+  min-height: calc(136 * var(--u));
+  padding: calc(15 * var(--u)) calc(33 * var(--u)) calc(9 * var(--u));
+  border: clamp(3px, calc(5 * var(--u)), 7px) solid transparent;
+  border-radius: calc(41 * var(--u));
+  background: var(--bulbs) top center / clamp(19px, 3vw, 57px) 12px repeat-x padding-box,
+    var(--velvet) padding-box, var(--metal) border-box;
+  box-shadow: var(--frame-shadow);
+}
+.running-order { gap: clamp(4px, .8vw, 16px); padding-right: calc(12 * var(--u)); }
+.order-label { font: italic 700 calc(19 * var(--u))/1 var(--serif); color: var(--gold); }
+.order-silks, .broadcast:has(#track[data-renderer="webgl"]) .order-silks {
+  display: block;
+  width: calc(52 * var(--u));
+  height: calc(37 * var(--u));
+  object-fit: contain;
+  filter: drop-shadow(0 2px 2px #000);
+}
+.order-runner .runner-number { width: calc(48 * var(--u)); height: calc(31 * var(--u)); font-size: calc(23 * var(--u)); }
+.camera-controls { gap: clamp(4px, .75vw, 15px); }
+.camera-controls button {
+  min-width: calc(125 * var(--u));
+  min-height: calc(52 * var(--u));
+  font-size: clamp(11px, calc(23 * var(--u)), 28px);
+}
+#cinema { min-width: calc(59 * var(--u)); min-height: calc(48 * var(--u)); font-size: calc(30 * var(--u)); }
+.finish-place { border-color: #d0a15085; }
+.dialog { background-color: var(--surface); scrollbar-color: #c38a2e #042016; }
+
+@media (min-width: 1050px) and (min-height: 621px) {
+  .race-menus { align-self: start; padding-top: clamp(16px, 3dvh, 34px); }
+}
+@media (max-height: 620px) {
+  .broadcast { --panel-padding: 9px; --row-height: clamp(19px, calc((100dvh - 145px) / 8), 40px); }
+  .horse .runner-number { width: calc(45 * var(--u)); height: calc(33 * var(--u)); font-size: calc(23 * var(--u)); }
+  .ticket, .ticket:has(#demo:not([hidden])) { gap: 4px; }
+  .ticket-values > div, .ticket-values .profit { padding-block: 2px; }
+  .primary { min-height: 39px; }
+  .broadcast-foot { min-height: calc(105 * var(--u)); }
+}
+@media (max-height: 440px) and (min-width: 440px) {
+  :root { --u: .43px; }
+  .broadcast { --panel-padding: 5px; --row-height: clamp(16px, calc((100dvh - 211px) / 8), 25px); }
+  .topbar { gap: 6px; min-height: 35px; }
+  .topbar h1 { font-size: clamp(18px, 3.4vw, 26px); }
+  .topbar h1::before, .topbar h1::after { display: none; }
+  .topbar button { padding-inline: 6px; }
+  .account { gap: 0; padding-block: 0; }
+  .broadcast-head, .broadcast-foot { padding-block: 3px; }
+  .broadcast-foot { min-height: 40px; padding-top: 7px; }
+  .panel h2 { font-size: 18px; }
+  .ticket, .ticket:has(#demo:not([hidden])) { gap: 3px; }
+  .ticket .selection { min-height: 15px; }
+  .bet-types button { min-height: 25px; padding-block: 1px; }
+  .bet-types small { font-size: 9px; }
+  .odds, .horse-name { font-size: 12px; }
+  .stake-control { margin-top: 0; }
+  .stake-display { min-height: 29px; padding: 0 3px; }
+  .stake-display output { font-size: 20px; }
+  .stake-control button { min-height: 24px; }
+  .primary { min-height: 28px; font-size: 15px; }
+  .ticket:has(#demo:not([hidden])) .primary { min-height: 22px; }
+  .order-silks, .broadcast:has(#track[data-renderer="webgl"]) .order-silks { height: 12px; }
+  .running-order { gap: 4px; }
+  .order-runner .runner-number { width: 19px; height: 14px; font-size: 10px; }
+  .camera-controls button { min-width: 0; }
+  .ticket-values dt, .ticket-values dd { font-size: 11px; }
+  .ticket-values > div, .ticket-values .profit { padding: 1px 2px; }
+  .ticket:has(#demo:not([hidden])) .demo-credit { display: none; }
+}
+@media (max-width: 570px) and (max-height: 440px) and (min-width: 440px) {
+  .race-menus { padding-inline: 5px; }
+  .broadcast { --panel-width: clamp(160px, 35vw, 200px); }
+  #ticketTitle { font-size: 16px; white-space: nowrap; }
+  .pick-horse { gap: 3px; padding-inline: 4px; }
+  .horse-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .details-btn { width: 14px; height: 14px; font-size: 10px; }
+  .camera-controls button, #cinema { padding-inline: 5px; }
+  .broadcast-head { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .track-id { padding-left: 0; }
+}
+@media (max-height: 360px) and (min-width: 440px) {
+  .bet-types button { padding-block: 0; }
+  .bet-types strong { font-size: 11px; }
+  .bet-types small { font-size: 8px; }
+  .stake-display { border-width: 2px; }
+  .stake-display output { font-size: 17px; }
+  .stake-display span { line-height: 1; }
+  .ticket-values dt { font-size: 9px; }
+  .ticket-values .profit dd { font-size: 11px; }
+  .ticket-actions:has(#demo:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ticket-actions:has(#demo:not([hidden])) #bet::before { display: none; }
+  #demo { font-size: 10px; padding-inline: 2px; }
+}
+@media (max-width: 820px) and (orientation: portrait), (max-width: 439px) {
+  .topbar { padding-inline: 8px; gap: 3px 7px; }
+  .topbar h1 { font-size: clamp(17px, 5.2vw, 28px); }
+  .topbar h1::before, .topbar h1::after { display: none; }
+  .cabinet-tools { gap: 5px; }
+  .topbar button { min-width: auto; min-height: 22px; border-radius: 7px; padding: 1px 8px; font-size: 11px; }
+  .account { min-width: 56px; border-radius: 11px; padding: 2px 4px; }
+  .back { width: 32px; height: 38px; border-radius: 9px; }
+  .track-id { padding-left: 0; gap: 2px; }
+  #conditions::before { content: none; }
+  #conditions { font-size: 10px; line-height: 1.1; }
+  #raceState { min-width: 0; font-size: clamp(10px, 3vw, 14px); padding: 7px 10px; letter-spacing: .05em; background-size: 12px 5px, 12px 5px, auto, auto; }
+  .broadcast-head { gap: 4px; grid-template-columns: 1fr auto auto; min-height: 39px; }
+  #sound { width: 30px; height: 29px; }
+  .panel { --panel-padding: 9px; }
+  .horse { min-height: 36px; }
+  .pick-horse { min-height: 34px; padding-inline: 4px; gap: 4px; }
+  .details-btn { width: 22px; height: 22px; }
+  .horse-name { font-size: clamp(10px, 3vw, 15px); }
+  .odds { font-size: clamp(11px, 3.2vw, 16px); }
+  .ticket { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 7px 8px; }
+  .ticket h2 { font-size: clamp(14px, 4.6vw, 20px); }
+  .ticket h2 { justify-content: start; }
+  .selection, .selection strong { font-size: 12px; }
+  .selection { gap: 3px; }
+  .stake-control { grid-template-columns: 30px minmax(0, 1fr) 30px; margin: 0; }
+  .stake-control button { min-height: 33px; }
+  .primary { min-height: 39px; font-size: clamp(12px, 3.5vw, 18px); }
+  .primary::before { width: 1.3em; height: 1.3em; }
+  #demo { font-size: 12px; }
+  .broadcast-foot { grid-template-columns: minmax(0, 1fr) auto; min-height: 0; padding: 10px 9px 5px; }
+  .camera-controls { justify-self: center; }
+  .camera-controls button { min-width: 0; min-height: 27px; padding-inline: 8px; }
+  .running-order { gap: 7px; padding: 0; }
+  .order-runner .runner-number { width: 21px; height: 17px; font-size: 12px; }
+  #cinema { min-height: 26px; }
+  .distance { z-index: 1; }
+}

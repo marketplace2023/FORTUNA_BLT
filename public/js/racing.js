@@ -7,8 +7,15 @@ import { bindLobbyKey } from './game-keyboard.js';
 const $ = s => document.querySelector(s), ID = 'hipodromo-royale';
 const state = { card: null, selected: null, me: null, busy: false, result: null, stake: 1, betType: 'win', order: '' };
 const betTypes = { win: 'Ganador', place: 'Place', show: 'Show' };
-const compact = matchMedia('(max-width: 740px) and (orientation: portrait), (max-width: 439px)');
+const compact = matchMedia('(max-width: 820px) and (orientation: portrait), (max-width: 439px)');
 const betButtons = [...document.querySelectorAll('[data-bet-type]')];
+const broadcast = $('.broadcast');
+const cameras = [...document.querySelectorAll('[data-camera]')];
+const paddock = $('#paddock');
+let camera = 'auto';
+function showPaddock() {
+  broadcast.toggleAttribute('data-paddock', !state.result && camera === 'auto');
+}
 const pendingKey = 'royale-race-pending', lastKey = 'royale-race-last';
 const storage = { get(k) { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch {} }, remove(k) { try { sessionStorage.removeItem(k); } catch {} } };
 try { Sound.on = localStorage.getItem('racing-sound') === '1'; } catch { Sound.on = false; }
@@ -57,7 +64,8 @@ function controls() {
   $('#stakeUp').disabled = locked || index < 0 || index >= bets.length - 1;
   $('#refresh').disabled = state.busy || uncertain; $('#demo').disabled = state.busy;
   $('#raceMenus').hidden = !!state.result;
-  $('.broadcast').classList.toggle('showing-result', !!state.result);
+  broadcast.classList.toggle('showing-result', !!state.result);
+  showPaddock();
   betButtons.forEach(b => b.disabled = locked || !state.card);
   document.querySelectorAll('.pick-horse').forEach(b => b.disabled = locked);
 }
@@ -126,7 +134,6 @@ function setSound() {
 }
 async function showPhotoFinish(result, { still = false, focus = false } = {}) {
   const photo = $('#photoFinish'), podium = $('#photoPodium'), skip = $('#skip');
-  const broadcast = $('.broadcast'), cameras = document.querySelectorAll('[data-camera]');
   const leaders = result.order.slice(0, 3).map(id => ({
     horse: result.card.horses.find(h => h.id === id),
     time: result.runners.find(runner => runner.id === id).finishMs,
@@ -307,9 +314,11 @@ $('#showHorses').addEventListener('click', () => showPanel('horses'));
 $('#showTicket').addEventListener('click', () => showPanel('ticket'));
 $('#refresh').addEventListener('click', newCard);
 $('#skip').addEventListener('click', () => closePhoto ? closePhoto() : track.finish());
-document.querySelectorAll('[data-camera]').forEach(button => button.addEventListener('click', () => {
-  track.setCamera?.(button.dataset.camera);
-  document.querySelectorAll('[data-camera]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+cameras.forEach(button => button.addEventListener('click', () => {
+  camera = button.dataset.camera;
+  track.setCamera(camera);
+  showPaddock();
+  cameras.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
 }));
 $('#cinema').addEventListener('click', async () => {
   try { if (document.fullscreenElement) await document.exitFullscreen(); else await $('.broadcast').requestFullscreen(); }
@@ -351,3 +360,7 @@ async function init() {
 }
 bindLobbyKey();
 init().catch(e => { status(e.message); $('#refresh').disabled = false; });
+const paddockImage = '/assets/racing/royale-paddock.webp';
+import('./racing-paddock.js')
+  .then(({ mountPaddock }) => mountPaddock(paddock, paddockImage))
+  .catch(() => { /* The same artwork is available as the CSS background. */ });

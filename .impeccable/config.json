@@ -116,6 +116,33 @@
         ],
         "createdAt": "2026-12-04T15:59:43.867Z",
         "reason": "Ruleta del Eclipse: el reflejo rojo queda recortado a la marquesina iluminada del gabinete de Las Vegas solicitado."
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "public/racing.html"
+        ],
+        "createdAt": "2026-12-04T16:22:18.679Z",
+        "reason": "Agent: the supplied Las Vegas cabinet reference uses illuminated gold bezels, lamps and credit displays."
+      },
+      {
+        "rule": "radial-halo",
+        "value": "*",
+        "files": [
+          "public/racing.html"
+        ],
+        "createdAt": "2026-12-04T16:22:18.777Z",
+        "reason": "Agent: the detected radial shapes are individual marquee bulbs and metal reflections from the supplied cabinet reference."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "*",
+        "files": [
+          "public/racing.html"
+        ],
+        "createdAt": "2026-12-04T16:22:18.882Z",
+        "reason": "Agent: the sole font finding is the cursive Royale wordmark shown in the supplied reference."
       }
     ]
   }

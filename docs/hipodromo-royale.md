@@ -57,6 +57,18 @@ Se inspeccionan 320×568, 390×844, 480×320, 568×320, 768×1024, 844×390, 136
 
 ## Arte y prompts
 
+La pantalla de espera del gabinete Las Vegas muestra una escena de salida en PixiJS, con la misma imagen disponible en CSS. Al elegir una cámara manual o iniciar una carrera, el visor vuelve a mostrar la pista en tiempo real.
+
+Los WebP `royale-*.webp` de `public/assets/racing/` se generaron con la herramienta integrada `image_gen`. `royale-paddock.webp` contiene la escena de espera. Los otros cuatro archivos contienen un laurel, un caballo de perfil, monedas y una herradura con transparencia. Los marcos, luces y controles de esmalte se dibujan en `public/css/racing-royale.css`.
+
+Prompt de la escena de espera, con la referencia visual aportada:
+
+> Generate a single wide 16:9 production background plate for the waiting screen of Hipódromo Royale, an original Las Vegas horse-racing cabinet. Use the attached screenshot as visual reference for the central scenic image only. Cinematic photoreal premium game art, rich saturated emerald turf, handsome dense verdant trees and distant mountain ridges under afternoon blue sky and scattered white clouds, modest elegant green and cream grandstand on the right. The focus in the center is one row of eight thoroughbred race horses and jockeys in different jewel-toned silks standing behind open-sided white rails at the starting line, close three-quarter side view, gates recede diagonally towards the right. In the lower foreground a white rail recedes to the right, brilliant afternoon sun and realistic cast shadows. Keep all the main subjects in the middle 62% width, with room at both sides for overlays and extra scenery. Strong dimensional depth, clean detailed stallion silhouettes, premium racehorse photography. Absolutely no interface, no buttons, no text, no borders, no watermark. Fill the entire image with the racetrack itself.
+
+Prompt de los ornamentos:
+
+> Production game UI ornament sprite sheet on a genuinely transparent backdrop, four isolated metallic gold embossed jewelry icons in a single horizontal row with huge uniform spacing. Equal cells each occupy one quarter of the sheet width and the icons are centered in each cell. Exact left-to-right contents: (1) a symmetrical open laurel wreath with nothing inside and the opening at the top, (2) elegant thoroughbred chess-knight horse head in profile facing right, (3) a small stack of shiny gold casino coins next to two fallen coins, (4) a single horseshoe horseshoe open at the top, with five small nail holes, flanked by two small laurel arms. Polished warm yellow gold, deep amber bronze relief, precise bright edge speculars, sharp smooth silhouette, Las Vegas classic luxury arcade cabinet ornament aesthetic, all assets legible at 45px. No words, no letters, no numbers, no signs, no visible rectangle or backdrop, no central glow plate, no cast shadow outside the edges. Wide ratio. Leave clear space around every object so they can be cropped and used independently.
+
 Herramienta integrada `image_gen`, sin CLI ni API externa. Los originales se copiaron al proyecto:
 
 - `public/assets/racing/grounds.png`: entorno de hipódromo al atardecer.

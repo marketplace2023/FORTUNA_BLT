@@ -8,7 +8,8 @@
   <title>Hipódromo Royale · VLT</title>
   <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/css/racing.css">
-  <link rel="preload" href="/assets/racing/grounds.png" as="image">
+  <link rel="stylesheet" href="/css/racing-royale.css">
+  <link rel="preload" href="/assets/racing/royale-paddock.webp" as="image">
 </head>
 <body>
   <header class="topbar">
@@ -20,7 +21,7 @@
     </div>
     <div class="account"><strong id="balance">—</strong><small><span id="mode">INVITADO</span> · Créditos</small></div>
   </header>
-  <main class="broadcast" aria-label="Hipódromo virtual" data-panel="horses">
+  <main class="broadcast" aria-label="Hipódromo virtual" data-panel="horses" data-paddock>
     <div class="broadcast-head">
       <div class="track-id"><strong>Royal Park</strong><span id="conditions">—</span></div>
       <span id="raceState" role="status">Preparando la pista</span>
@@ -30,6 +31,7 @@
     <div class="viewport">
       <div class="scene">
         <canvas id="track" role="img" aria-label="Pista virtual de ocho caballos"></canvas>
+        <div id="paddock" aria-hidden="true"></div>
         <section id="photoFinish" class="photo-finish" aria-label="Foto finish" hidden>
           <h2 class="photo-finish-title">Foto finish</h2>
           <ol id="photoPodium" class="photo-podium" aria-label="Tres primeros puestos" aria-live="polite"></ol>

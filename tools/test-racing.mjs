@@ -73,6 +73,11 @@ try {
   assert.equal((await post('/api/racing/bet',{token:'bad',bet:1,horseId:1})).status(),401);
   await page.goto(`${origin}/play/hipodromo-royale`);await page.waitForSelector('.horse');
   assert.equal(await page.locator('.horse').count(),8);
+  await page.waitForSelector('#paddock canvas');
+  await page.getByRole('button', { name: 'Lateral', exact: true }).click();
+  assert(await page.locator('#paddock').isHidden());
+  await page.getByRole('button', { name: 'Auto', exact: true }).click();
+  assert(await page.locator('#paddock canvas').isVisible());
   await page.screenshot({path:path.join(output,'desktop.png'),fullPage:true});
   assert.equal(await page.locator('select').count(), 0);
   for(const [width,height] of [[390,844],[320,568],[768,1024],[844,390],[568,320],[480,320],[1366,768]]) {
@@ -124,6 +129,7 @@ try {
   assert.equal(receipt.balance,Math.round((before-receipt.bet+receipt.win)*10000)/10000);
   let history=await (await context.request.get(`${origin}/api/history?game=hipodromo-royale`)).json();assert.equal(history.length,1);
   assert.deepEqual(await page.locator('#runningOrder .runner-number').allTextContents(),receipt.result.order.map(String));
+  assert(await page.locator('#paddock').isHidden());
   assert.deepEqual(await page.locator('.finish-order .runner-number').allTextContents(),receipt.result.order.map(String));
   const silks=await page.locator('.finish-silks').evaluateAll(async images=>{
     await Promise.all(images.map(image=>image.decode()));
