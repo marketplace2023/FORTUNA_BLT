@@ -249,6 +249,11 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await pageLabel.filter({ hasText: /Página 1 de/ }).waitFor();
     const firstHref = await firstCard.getAttribute('href');
     await firstCard.press('ArrowRight');
+    assert.ok(await screen.locator('#grid .card').nth(1).evaluate((card) => card === document.activeElement));
+    await screen.keyboard.press('ArrowLeft');
+    await screen.keyboard.press('ArrowLeft');
+    assert.ok(await firstCard.evaluate((card) => card === document.activeElement));
+    await screen.keyboard.press('PageDown');
     await pageLabel.filter({ hasText: /Página 2 de/ }).waitFor();
     assert.notEqual(await firstCard.getAttribute('href'), firstHref);
     assert.ok(await firstCard.evaluate((card) => card === document.activeElement));

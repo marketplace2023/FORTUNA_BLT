@@ -96,6 +96,7 @@ function initCatalogPager() {
   const grid = $('#grid');
   const pager = $('#catalogPager');
   const select = $('#terminalFilter');
+  let columns = 1;
   select.append(...[...$('#chips').querySelectorAll('button')].map((button) =>
     el('option', { value: button.dataset.f }, button.textContent)));
   select.hidden = false;
@@ -103,8 +104,10 @@ function initCatalogPager() {
 
   new ResizeObserver(([{ contentRect: { width, height } }]) => {
     if (!width || !height) return;
-    const columns = Math.min(5, Math.max(1, Math.floor(width / (width < 450 ? 138 : 180))));
-    const rows = Math.min(width < 450 ? 3 : 2, Math.max(1, Math.floor(height / 156)));
+    const narrow = width < 450;
+    const wide = width >= 1280;
+    columns = Math.min(wide ? 7 : 5, Math.max(1, Math.floor(width / (narrow ? 138 : 180))));
+    const rows = Math.min(narrow || wide ? 3 : 2, Math.max(1, Math.floor(height / 156)));
     grid.style.setProperty('--catalog-columns', columns);
     grid.style.setProperty('--catalog-rows', rows);
     const capacity = columns * rows;
@@ -129,14 +132,26 @@ function initCatalogPager() {
     if (button) turnPage(Number(button.dataset.pageStep));
   });
   document.addEventListener('keydown', (event) => {
-    if (catalog.hidden || pager.hidden || !grid.querySelector('.card') || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey
+    if (catalog.hidden || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey
       || document.querySelector('dialog[open]') || event.target.closest('input, select, textarea, [contenteditable]')) return;
-    const step = { ArrowLeft: -1, PageUp: -1, ArrowRight: 1, PageDown: 1 }[event.key];
+    const cards = [...grid.querySelectorAll('.card')];
+    if (!cards.length) return;
+    const enterGrid = event.target === document.body || event.target === catalog;
+    if (event.key === 'PageUp' || event.key === 'PageDown') {
+      if (pager.hidden) return;
+      event.preventDefault();
+      turnPage(event.key === 'PageUp' ? -1 : 1);
+      if (enterGrid) grid.firstElementChild.focus({ preventScroll: true });
+      return;
+    }
+
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key];
     if (!step) return;
+    const index = cards.indexOf(event.target);
+    if (index < 0 && !enterGrid) return;
     event.preventDefault();
-    const currentPage = page;
-    turnPage(step);
-    if (currentPage !== page && event.target === document.body) grid.firstElementChild.focus({ preventScroll: true });
+    const next = index < 0 ? cards[0] : cards[index + step];
+    next?.focus({ preventScroll: true });
   });
 }
 
