@@ -13,6 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/lobby.css">
+  <link rel="stylesheet" href="/css/terminal-lobby.css">
 </head>
 <body>
   <a class="skip-link" href="#contenido">Ir al contenido</a>
@@ -21,6 +22,14 @@
       <a class="brand" href="/">
         <span class="brand-mark" aria-hidden="true">
           <svg width="24" height="24" viewBox="8 10 48 48" fill="currentColor">
+            <defs>
+              <linearGradient id="terminalCrown" x2="0" y2="1">
+                <stop stop-color="#fff0a2"/>
+                <stop offset=".43" stop-color="#ffcd36"/>
+                <stop offset=".72" stop-color="#d57a05"/>
+                <stop offset="1" stop-color="#ffdb6a"/>
+              </linearGradient>
+            </defs>
             <path d="M14 44l4-22 10 10 4-14 4 14 10-10 4 22z"/>
             <rect x="14" y="46" width="36" height="5" rx="2"/>
           </svg>
@@ -115,9 +124,9 @@
         </div>
         <div class="grid" id="grid"><p class="catalog-status" role="status">Cargando juegos…</p></div>
         <nav class="catalog-pager" id="catalogPager" aria-label="Páginas de juegos" hidden>
-          <button type="button" data-page-step="-1" aria-controls="grid" aria-keyshortcuts="PageUp" aria-disabled="true"><span aria-hidden="true">‹</span> Anterior</button>
+          <button type="button" data-page-step="-1" aria-controls="grid" aria-keyshortcuts="PageUp" aria-disabled="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 2-6 6 6 6"/></svg> Anterior</button>
           <span class="catalog-page" id="catalogPage" role="status" aria-atomic="true"></span>
-          <button type="button" data-page-step="1" aria-controls="grid" aria-keyshortcuts="PageDown" aria-disabled="true">Siguiente <span aria-hidden="true">›</span></button>
+          <button type="button" data-page-step="1" aria-controls="grid" aria-keyshortcuts="PageDown" aria-disabled="true">Siguiente <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 2 6 6-6 6"/></svg></button>
         </nav>
       </section>
     </div>

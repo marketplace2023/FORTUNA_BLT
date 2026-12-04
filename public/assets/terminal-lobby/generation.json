@@ -1,0 +1,22 @@
+{
+  "tool": "OpenAI ImageGen",
+  "reference": "Imagen de la sala VLT Royale proporcionada para el rediseño de la terminal",
+  "outputs": [
+    {
+      "files": ["cabinet.webp"],
+      "prompt": "Create the empty 16:9 background skin for a Las Vegas casino terminal based on the reference. Match the slim glossy navy header with sculpted polished gold rails, white-hot gold specular highlights and cyan flares. At the bottom, curve the gold rails down toward the middle and keep the amber bulb rows and magenta reflections near the sides. Leave the entire center blank and nearly black sapphire blue. Front-on, full bleed, no text, icons, buttons, cards or grid outlines."
+    },
+    {
+      "files": [
+        "club-frutal.webp", "fortunazoo.webp", "ruleta-eclipse.webp", "hipodromo-royale.webp",
+        "koi-dorado.webp", "panda-zen.webp", "frutas-neon.webp", "dragon-jade.webp",
+        "templo-jaguar.webp", "oceano-perlas.webp", "noche-catrinas.webp", "samurai-viento.webp"
+      ],
+      "prompt": "Generate a 4×3 edge-to-edge contact sheet of square independent casino game covers with no text, frames or interface. Give each tile saturated painterly 3D-style artwork, a strong focal subject and a dark lower fifth for the live title. In order: glossy red seven with tropical fruit, rainforest sanctuary and waterfall, Asian temple at orange solar eclipse, galloping racehorse and white-silk jockey, golden koi over an emerald pond, panda in a bamboo garden, glossy neon red star, jade dragon above waterfalls, golden jaguar in a jungle temple, radiant pearl in an undersea palace, Catrina in a Mexican plaza at night, samurai under red maple leaves."
+    },
+    {
+      "files": ["recta-final.webp"],
+      "prompt": "Create a square Recta Final game cover based on the fifth card in the top row. A chestnut racehorse and jockey in cream silks with yellow cap gallop to the right, filling the foreground. Put a red and white striped finish post and a tight pack of rival horses behind them. Use crisp, painterly game art, a warm moss and tan stadium backdrop, and dark grass in the lower fifth for the live title. No text or border."
+    }
+  ]
+}

@@ -71,6 +71,24 @@
         "value": "dm serif display",
         "createdAt": "2026-12-03T17:38:06.354Z",
         "reason": "Agente: DM Serif Display ya forma parte de la identidad de FortunaZoo; DESIGN.md describe el panel administrativo."
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-12-04T14:58:17.405Z",
+        "reason": "Revisión de la terminal: el botón Retirar saldo reproduce el borde rojo iluminado de la máquina en la referencia solicitada."
+      },
+      {
+        "rule": "radial-halo",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-12-04T14:58:17.498Z",
+        "reason": "Revisión de la terminal: el gradiente es un reflejo especular recortado al esmalte de los controles, visible en los botones de la referencia."
       }
     ]
   }

@@ -7,6 +7,11 @@ let filter = 'all';
 let page = 0;
 let pageSize = 1;
 const terminalPage = /^\/terminal\/?$/.test(location.pathname);
+const cabinetCovers = new Set([
+  'club-frutal', 'fortunazoo', 'ruleta-eclipse', 'hipodromo-royale', 'recta-final',
+  'koi-dorado', 'panda-zen', 'frutas-neon', 'dragon-jade', 'templo-jaguar',
+  'oceano-perlas', 'noche-catrinas', 'samurai-viento',
+]);
 const illustratedCovers = {
   'club-frutal': {
     className: 'themed-card',
@@ -104,10 +109,9 @@ function initCatalogPager() {
 
   new ResizeObserver(([{ contentRect: { width, height } }]) => {
     if (!width || !height) return;
-    const narrow = width < 450;
-    const wide = width >= 1280;
-    columns = Math.min(wide ? 7 : 5, Math.max(1, Math.floor(width / (narrow ? 138 : 180))));
-    const rows = Math.min(narrow || wide ? 3 : 2, Math.max(1, Math.floor(height / 156)));
+    const minTileWidth = width < 450 ? 138 : 158;
+    columns = Math.min(7, Math.max(1, Math.floor(width / minTileWidth)));
+    const rows = Math.min(3, Math.max(1, Math.floor(height / 132)));
     grid.style.setProperty('--catalog-columns', columns);
     grid.style.setProperty('--catalog-rows', rows);
     const capacity = columns * rows;
@@ -186,20 +190,24 @@ function renderGrid() {
     const cover = g.engine === 'roulette' && t.art
       ? { className: 'roulette-card', background: `linear-gradient(0deg, ${t.bg1}, transparent 75%), url("${t.art}") center / cover` }
       : illustratedCovers[g.id];
-    const coverBackground = cover?.background || t.scene || `radial-gradient(120% 90% at 50% 20%, ${t.bg2}, ${t.bg1})`;
+    const cabinetArt = terminalPage && cabinetCovers.has(g.id)
+      ? `/assets/terminal-lobby/${g.id}.webp`
+      : null;
+    const coverBackground = cabinetArt ? t.bg1
+      : cover?.background || t.scene || `radial-gradient(120% 90% at 50% 20%, ${t.bg2}, ${t.bg1})`;
     const themeClass = t.effect ? ' themed-card' : '';
-    const art = t.effect && t.art;
+    const art = cabinetArt || (t.effect && t.art);
     grid.append(
       el('a', { class: `card${themeClass}${cover ? ` ${cover.className}` : ''}`, href: `/play/${g.id}`, onclick: terminalPage ? undefined : (e) => go(e, g) },
         el('div', { class: 'cover', style: { background: coverBackground } },
-          el('span', { class: 'play-pill', 'aria-hidden': 'true' }, 'Jugar'),
+          terminalPage ? null : el('span', { class: 'play-pill', 'aria-hidden': 'true' }, 'Jugar'),
           art ? el('img', { class: 'slot-cover-art', src: art, alt: '', loading: 'lazy', decoding: 'async' }) : cover?.showSymbols !== false && [
             el('span', { class: 'mini m1', 'aria-hidden': 'true' }, b),
             el('span', { class: 'mini m2', 'aria-hidden': 'true' }, c),
             d ? el('span', { class: 'mini m3', 'aria-hidden': 'true' }, d) : null,
             el('span', { class: 'big', 'aria-hidden': 'true' }, a),
           ],
-          g.id === 'frutas-neon' ? el('span', { class: 'neon-cover-star', 'aria-hidden': 'true' }) : null,
+          g.id === 'frutas-neon' && !cabinetArt ? el('span', { class: 'neon-cover-star', 'aria-hidden': 'true' }) : null,
           el('span', { class: 'title' }, g.name),
         ),
         terminalPage ? null : el('div', { class: 'card-body' },
