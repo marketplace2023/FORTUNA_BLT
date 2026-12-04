@@ -1,4 +1,5 @@
 import { api, el, toast } from '/js/api.js';
+import { cashOfficeViews } from './cash-office.js';
 
 const currencies = ['VES', 'USD'];
 const currencyLabels = { VES: 'Bolívares (VES)', USD: 'Dólares (USD)' };
@@ -24,6 +25,10 @@ export function operationsViews({ view, modal, openForm, viewHeader, card, table
   const tableBody = (content) => el('div', { class: 'card-b flush' }, content);
   const stacked = (headers, rows) => table(headers, rows, { stacked: true });
   const detailLink = (shift, label = 'Ver turno') => el('a', { class: 'btn sm', href: `#cash/${shift.id}` }, label);
+  const { office, transfersCard } = cashOfficeViews({
+    view, viewHeader, card, stacked, table, tableBody, form, pagedButton, detailLink, dt, currencyAmount, cashier,
+    action, empty, row, tabular, chip, post, moneyInput, cents, moneyCells,
+  });
 
   function form(title, fields, submitLabel, submit, after) {
     openForm(title, fields, submitLabel, async (data) => {
@@ -74,21 +79,36 @@ export function operationsViews({ view, modal, openForm, viewHeader, card, table
   }
 
   function summary(shift) {
+    const handover = shift.handover;
+    const opening = [row('Fondo inicial contado', ...moneyCells(shift.initial))];
+    if (handover) {
+      opening.unshift(row('Fondo dejado por el turno anterior', ...moneyCells(handover.expected)));
+      opening.push(row('Diferencia de apertura', ...moneyCells(handover.difference).map((amount, i) =>
+        handover.difference[currencies[i]] ? chip(amount, 'warn') : amount)));
+    }
+    const headings = ['Concepto', tabular('Bolívares'), tabular('Dólares')];
+    if (!shift.expected) {
+      const body = tableBody(table(headings, opening));
+      body.classList.add('operations-summary');
+      return body;
+    }
     const { cashRecharges, manualIn, paidWithdrawals, manualOut } = shift.breakdown;
-    const rows = [row('Fondo inicial', ...moneyCells(shift.initial)),
+    const rows = [...opening,
       row('+ Recargas en efectivo', ...moneyCells(cashRecharges)), row('+ Entradas manuales', ...moneyCells(manualIn)),
       row('− Retiros pagados', ...moneyCells(paidWithdrawals)), row('− Salidas manuales', ...moneyCells(manualOut)),
       row(...['Efectivo esperado', ...moneyCells(shift.expected)]
         .map((value) => el('strong', {}, value)))];
-    const count = shift.closing ?? shift.pending;
+    const count = shift.closing ?? shift.pending ?? shift.count;
     if (count) {
+      const difference = count.difference ?? Object.fromEntries(currencies.map((currency) =>
+        [currency, count.counted[currency] - shift.expected[currency]]));
       rows.push(row('Efectivo contado', ...moneyCells(count.counted)),
-        row('Diferencia', ...moneyCells(count.difference).map((amount, i) =>
-          count.difference[currencies[i]] ? chip(amount, 'warn') : amount)));
+        row('Diferencia de cierre', ...moneyCells(difference).map((amount, i) =>
+          difference[currencies[i]] ? chip(amount, 'warn') : amount)));
       if (count.retained) rows.push(row('Efectivo entregado', ...moneyCells(count.delivered)),
         row('Fondo para el siguiente turno', ...moneyCells(count.retained)));
     }
-    const body = tableBody(table(['Concepto', tabular('Bolívares'), tabular('Dólares')], rows));
+    const body = tableBody(table(headings, rows));
     body.classList.add('operations-summary');
     return body;
   }
@@ -105,32 +125,31 @@ export function operationsViews({ view, modal, openForm, viewHeader, card, table
 
   function openShift(drawer, reload) {
     const inputs = { VES: moneyInput('VES'), USD: moneyInput('USD') };
-    for (const currency of currencies) {
-      if (drawer.retained) inputs[currency].value = drawer.retained[currency] / 100;
-    }
     form(`Abrir turno · ${drawer.name}`, [
-      el('p', {}, drawer.retained
-        ? 'Confirma el fondo que dejó el turno anterior. Si el importe contado es distinto, corrígelo antes de abrir.'
-        : 'Indica el efectivo que queda como fondo inicial. Escribe 0 si no hay fondo en una moneda.'),
+      el('p', {}, drawer.hasHandover
+        ? 'Cuenta el fondo recibido. Al abrir verás la comparación con el fondo que dejó el turno anterior.'
+        : 'Cuenta el fondo inicial. Escribe 0 si no hay efectivo en una moneda.'),
       currencyFields(inputs),
     ], 'Abrir turno', (fields) => post('cash/shifts', { drawerId: drawer.id, initial: countedAmounts(fields) }), reload);
   }
 
-  function adjust(shift, reload) {
+  function adjust(shift, reload, transfer = false) {
     const requestId = newRequestId();
-    form('Registrar movimiento de efectivo', [
-      el('label', {}, 'Movimiento', el('select', { name: 'direction' },
+    form(transfer ? 'Entregar efectivo' : 'Registrar movimiento de efectivo', [
+      transfer ? null : el('label', {}, 'Movimiento', el('select', { name: 'direction' },
         el('option', { value: 'in' }, 'Entrada de efectivo'), el('option', { value: 'out' }, 'Salida de efectivo'))),
       el('label', {}, 'Moneda', el('select', { name: 'currency' }, currencies.map((currency) =>
         el('option', { value: currency }, currencyLabels[currency])))),
       el('label', {}, 'Importe', moneyInput('amount', '0.01')),
+      transfer ? el('label', {}, 'Destino', el('input', { name: 'destination', required: true, maxlength: 80, placeholder: 'Caja fuerte o tesorería' })) : null,
+      transfer ? el('label', {}, 'Referencia de entrega (opcional)', el('input', { name: 'reference', maxlength: 120 })) : null,
       el('label', {}, 'Motivo', el('textarea', { name: 'reason', maxlength: 180, rows: 2, required: true })),
-    ], 'Registrar movimiento', ({ direction, currency, amount, reason }) => post(`cash/shifts/${shift.id}/movements`, {
-      direction, currency, amountCents: cents(amount), reason, requestId,
+    ], transfer ? 'Registrar entrega' : 'Registrar movimiento', ({ direction, currency, amount, reason, destination, reference }) => post(`cash/shifts/${shift.id}/movements`, {
+      direction: transfer ? 'out' : direction, currency, amountCents: cents(amount), reason, destination, reference, requestId,
     }), reload);
   }
 
-  function denominationCounter(currency, total, update) {
+  function denominationCounter(currency, total) {
     const rows = [];
     const list = el('div', { class: 'cash-denomination-list' });
     const message = el('p', { class: 'operations-help mute', role: 'status' });
@@ -162,7 +181,6 @@ export function operationsViews({ view, modal, openForm, viewHeader, card, table
         message.textContent = `Total contado: ${currencyAmount(currency, sum)}`;
       } else message.textContent = '';
       add.disabled = rows.length >= 30;
-      update();
     }
     list.addEventListener('input', sync);
     list.addEventListener('invalid', () => { toggle.open = true; }, true);
@@ -171,51 +189,74 @@ export function operationsViews({ view, modal, openForm, viewHeader, card, table
   }
 
   function closeShift(shift, reload) {
+    if (shift.count) return closeReview(shift, reload);
     const inputs = { VES: moneyInput('VES'), USD: moneyInput('USD') };
+    const counters = currencies.map((currency) => denominationCounter(currency, inputs[currency]));
+    let registered;
+    form(`Contar efectivo · ${shift.drawerName}`, [
+      el('p', {}, 'Cuenta el efectivo de cada moneda. Al guardar verás la diferencia y se pausarán los movimientos hasta finalizar el cierre.'),
+      currencyFields(inputs), ...counters.map(({ toggle }) => toggle),
+    ], 'Guardar conteo', async (fields) => {
+      const denominations = Object.fromEntries(currencies.map((currency, i) => [currency, counters[i].values()]).filter(([, rows]) => rows.length));
+      registered = await post(`cash/shifts/${shift.id}/count`, { revision: shift.revision, counted: countedAmounts(fields), denominations });
+    }, async () => {
+      await reload();
+      closeReview(registered, reload);
+    });
+  }
+
+  function closeReview(shift, reload) {
+    const { counted, seq } = shift.count;
+    const difference = currencies.some((currency) => counted[currency] !== shift.expected[currency]);
     const retained = Object.fromEntries(currencies.map((currency) => {
       const input = moneyInput(`retained-${currency}`);
       input.required = false;
       return [currency, input];
     }));
+    const destination = el('input', { name: 'destination', maxlength: 80, placeholder: 'Caja fuerte o tesorería' });
     const deliveryReference = el('input', { name: 'deliveryReference', maxlength: 120 });
+    const destinationFields = el('div', { class: 'operations-fields' },
+      el('label', {}, 'Destino', destination), el('label', {}, 'Referencia de entrega (opcional)', deliveryReference));
     const delivered = el('p', { class: 'operations-help mute', role: 'status' });
-    const reason = el('textarea', { name: 'reason', maxlength: 180, rows: 2 });
-    const difference = el('p', { class: 'operations-help mute', role: 'status' });
-    const reasonLabel = el('span', {}, 'Motivo (opcional)');
     const update = () => {
-      const valid = currencies.every((currency) => inputs[currency].value && inputs[currency].validity.valid);
-      const values = valid && currencies.map((currency) => cents(inputs[currency].value) - shift.expected[currency]);
-      difference.textContent = values ? `Diferencia del arqueo: ${values.map((value, i) => currencyAmount(currencies[i], value)).join(' · ')}` : '';
-      reason.required = Boolean(values && values.some(Boolean));
-      reasonLabel.textContent = reason.required ? 'Motivo de la diferencia' : 'Motivo (opcional)';
       const hasFund = currencies.some((currency) => retained[currency].value !== '');
       for (const currency of currencies) {
         retained[currency].required = hasFund;
-        retained[currency].setCustomValidity(retained[currency].value && cents(retained[currency].value) > cents(inputs[currency].value)
+        retained[currency].setCustomValidity(retained[currency].value && cents(retained[currency].value) > counted[currency]
           ? 'El fondo no puede superar el efectivo contado.' : '');
       }
-      delivered.textContent = valid && hasFund && currencies.every((currency) => retained[currency].value && retained[currency].validity.valid)
-        ? `Efectivo a entregar: ${currencies.map((currency) =>
-          currencyAmount(currency, cents(inputs[currency].value) - cents(retained[currency].value))).join(' · ')}` : '';
+      const valid = hasFund && currencies.every((currency) => retained[currency].value && retained[currency].validity.valid);
+      const amounts = valid ? currencies.map((currency) => counted[currency] - cents(retained[currency].value)) : [];
+      const hasDelivery = amounts.some(Boolean);
+      destinationFields.hidden = !hasDelivery;
+      destination.required = hasDelivery;
+      destination.disabled = deliveryReference.disabled = !hasDelivery;
+      delivered.textContent = valid ? `Efectivo a entregar ${amounts.map((value, i) =>
+        currencyAmount(currencies[i], value)).join(' · ')}` : '';
     };
-    for (const input of [...Object.values(inputs), ...Object.values(retained)]) input.addEventListener('input', update);
-    const counters = currencies.map((currency) => denominationCounter(currency, inputs[currency], update));
-    const funds = el('div', { class: 'operations-fields' }, currencies.map((currency) =>
-      el('label', {}, `Fondo siguiente · ${currency}`, retained[currency])));
-    form(`Cerrar turno · ${shift.drawerName}`, [
-      summary(shift),
-      el('details', { class: 'cash-close-payments', open: true }, el('summary', {}, 'Recargas electrónicas'), electronicSummary(shift)),
-      currencyFields(inputs), ...counters.map(({ toggle }) => toggle), difference,
-      el('label', {}, reasonLabel, reason),
-      el('div', {}, el('h3', {}, 'Entrega y fondo siguiente'),
-        el('p', { class: 'operations-help mute' }, 'Deja ambos importes en blanco si no vas a registrar la entrega. Escribe 0 si vas a entregar todo.')),
-      funds, delivered, el('label', {}, 'Referencia de entrega (opcional)', deliveryReference),
+    for (const input of Object.values(retained)) input.addEventListener('input', update);
+    const comparison = el('div', { class: 'operations-summary cash-comparison' }, table(['Concepto', tabular('Bolívares'), tabular('Dólares')], [
+      row('Esperado', ...moneyCells(shift.expected).map((value) => el('span', { class: 'cash-amount' }, value))),
+      row('Contado', ...moneyCells(counted).map((value) => el('span', { class: 'cash-amount' }, value))),
+      row('Diferencia', ...currencies.map((currency) => {
+        const delta = counted[currency] - shift.expected[currency];
+        const value = currencyAmount(currency, delta);
+        return delta ? chip(value, 'warn') : el('span', { class: 'cash-amount' }, value);
+      })),
+    ]));
+    update();
+    form(`Revisar cierre · ${shift.drawerName}`, [
+      comparison,
+      el('label', {}, difference ? 'Motivo de la diferencia' : 'Observación (opcional)',
+        el('textarea', { name: 'reason', maxlength: 180, rows: 2, required: difference })),
+      el('p', { class: 'operations-help mute' }, 'Indica cuánto quedará en el cajón. Usa 0 para entregar todo. Si dejas los campos en blanco, el conteo completo quedará como fondo del siguiente turno.'),
+      el('div', { class: 'operations-fields' }, currencies.map((currency) => el('label', {}, `Fondo siguiente · ${currency}`, retained[currency]))),
+      delivered, destinationFields,
     ], 'Confirmar cierre', async (fields) => {
-      const denominations = Object.fromEntries(currencies.map((currency, i) => [currency, counters[i].values()]).filter(([, rows]) => rows.length));
       const result = await post(`cash/shifts/${shift.id}/close`, {
-        revision: shift.revision, counted: countedAmounts(fields), reason: fields.reason, denominations,
+        countSeq: seq, reason: fields.reason,
         retained: retained.VES.value === '' ? undefined : Object.fromEntries(currencies.map((currency) => [currency, cents(retained[currency].value)])),
-        deliveryReference: fields.deliveryReference,
+        destination: fields.destination, deliveryReference: fields.deliveryReference,
       });
       if (result.pending) toast('Arqueo enviado a la administración para aprobación.');
     }, reload);
@@ -238,6 +279,7 @@ export function operationsViews({ view, modal, openForm, viewHeader, card, table
   }
 
   async function cash(id) {
+    if (id === 'resumen' && !cashier()) return office();
     if (id) return cashDetail(id);
     const content = el('div', {}, empty('Cargando caja…'));
     let history = [];
@@ -291,6 +333,7 @@ export function operationsViews({ view, modal, openForm, viewHeader, card, table
       const drawerRows = data.drawers.map((drawer) => row(
         el('strong', {}, drawer.name),
         drawer.shift?.pending ? chip('Pendiente de aprobación', 'warn')
+          : drawer.shift?.count ? chip('Cierre en curso', 'warn')
           : drawer.occupied ? chip('En turno', 'good') : chip('Disponible', 'neutral'),
         drawer.shift?.openedBy ?? '—',
         drawer.shift ? detailLink(drawer.shift) : !shift && !drawer.occupied
@@ -299,8 +342,10 @@ export function operationsViews({ view, modal, openForm, viewHeader, card, table
       const sections = [
         shift ? card(`Mi turno · ${shift.drawerName}`, `Abierto ${dt(shift.openedAt)}`, summary(shift),
           shift.pending ? detailLink(shift, 'Ver arqueo pendiente')
-            : el('div', { class: 'row' }, action('Registrar movimiento', () => adjust(shift, load)),
-              action('Cerrar turno', () => closeShift(shift, load), 'btn sm primary'))) : null,
+            : shift.count ? detailLink(shift, 'Continuar cierre')
+              : el('div', { class: 'row' }, action('Registrar movimiento', () => adjust(shift, load)),
+                action('Entregar efectivo', () => adjust(shift, load, true)),
+                action('Cerrar turno', () => closeShift(shift, load), 'btn sm primary'))) : null,
         card('Cajas', !shift && drawerRows.length ? 'Selecciona una caja disponible para iniciar tu turno.' : null,
           tableBody(drawerRows.length ? stacked(['Caja', 'Estado', 'A cargo', 'Acciones'], drawerRows)
             : empty(cashier() ? 'Solicita a la administración que habilite una caja.' : 'Agrega una caja por cada cajón donde se guarda efectivo.')),
@@ -315,7 +360,9 @@ export function operationsViews({ view, modal, openForm, viewHeader, card, table
       content.replaceChildren(...sections.filter(Boolean));
     }
 
-    view.replaceChildren(el('div', { class: 'operations-view' }, viewHeader('Caja', pagedButton('Actualizar', () => load())), content));
+    view.replaceChildren(el('div', { class: 'operations-view' }, viewHeader('Caja', el('div', { class: 'row' },
+      cashier() ? null : el('a', { class: 'btn sm', href: '#cash/resumen' }, 'Resumen diario'),
+      pagedButton('Actualizar', () => load()))), content));
     await load();
   }
 
@@ -323,17 +370,21 @@ export function operationsViews({ view, modal, openForm, viewHeader, card, table
     const content = el('div', { class: 'operations-view' }, viewHeader('Caja'), empty('Cargando turno…'));
     let movements = [];
     async function load(before) {
-      const { shift, movements: page, nextBefore } = await api(`/admin/api/cash/shifts/${encodeURIComponent(id)}${before ? `?before=${before}` : ''}`);
+      const { shift, movements: page, nextBefore, transfers } = await api(`/admin/api/cash/shifts/${encodeURIComponent(id)}${before ? `?before=${before}` : ''}`);
       if (!content.isConnected) return;
       movements = before ? movements.concat(page) : page;
       content.classList.toggle('cash-print-report', Boolean(shift.closing));
-      const count = shift.closing ?? shift.pending;
+      const count = shift.closing ?? shift.pending ?? shift.count;
       const review = (decision) => form(decision === 'approve' ? 'Aprobar cierre' : 'Devolver para recuento', [
         el('p', {}, decision === 'approve' ? 'El arqueo se registrará tal como lo presentó el cajero.'
           : 'El turno volverá a estar disponible para registrar movimientos y presentar otro arqueo.'),
       ], decision === 'approve' ? 'Aprobar cierre' : 'Devolver arqueo',
       () => post(`cash/shifts/${id}/review`, { decision, requestSeq: shift.pending.seq }), () => load());
-      const detailTitle = shift.closing ? 'Cierre' : shift.pending ? 'Arqueo pendiente' : 'Turno';
+      const reset = () => form('Autorizar recuento', [
+        el('p', {}, 'El conteo anterior quedará en auditoría y el turno volverá a admitir movimientos.'),
+        el('label', {}, 'Motivo', el('textarea', { name: 'reason', maxlength: 180, rows: 2, required: true })),
+      ], 'Autorizar recuento', (fields) => post(`cash/shifts/${id}/count/reset`, { ...fields, countSeq: shift.count.seq }), () => load());
+      const detailTitle = shift.closing ? 'Cierre' : shift.pending ? 'Arqueo pendiente' : shift.count ? 'Cierre en curso' : 'Turno';
       const denominations = count?.denominations ?? {};
       const denominationRows = currencies.flatMap((currency) => (denominations[currency] ?? []).map(({ unit, count: quantity }) =>
         row(currency, currencyAmount(currency, unit), quantity, currencyAmount(currency, unit * quantity))));
@@ -345,25 +396,31 @@ export function operationsViews({ view, modal, openForm, viewHeader, card, table
           el('a', { class: 'btn sm', href: '#cash' }, 'Volver a Caja'))),
       card('Arqueo', `Turno ${shift.id} · Abierto por ${shift.openedBy} · ${dt(shift.openedAt)}`, el('div', {}, summary(shift), count
         ? el('div', { class: 'card-b operations-note' },
-          el('p', {}, `${shift.closing ? 'Cerrado' : 'Presentado'} por ${count.by} · ${dt(count.ts)}`),
+          el('p', {}, `${shift.closing ? 'Cerrado' : shift.pending ? 'Presentado' : 'Contado'} por ${count.by} · ${dt(count.ts)}`),
+          count.countedBy ? el('p', {}, `Conteo registrado por ${count.countedBy} · ${dt(count.countedAt)}`) : null,
           count.approval ? el('p', {}, `Arqueo presentado por ${count.approval.by} · ${dt(count.approval.ts)}`) : null,
           shift.pending ? el('p', {}, `Límites de aprobación: ${moneyCells(shift.pending.tolerance).join(' · ')}`) : null,
           count.reason ? el('p', {}, el('strong', {}, 'Observación '), count.reason) : null,
+          shift.count && cashier() ? el('p', {}, 'Si necesitas corregir el conteo, solicita un recuento a la administración.') : null,
           count.deliveryReference ? el('p', {}, el('strong', {}, 'Referencia de entrega '), count.deliveryReference) : null) : null),
       shift.pending && !cashier() ? el('div', { class: 'row' },
         action('Devolver para recuento', () => review('return')), action('Aprobar cierre', () => review('approve'), 'btn sm primary'))
-        : count ? null : action('Cerrar turno', () => closeShift(shift, load), 'btn sm primary')),
-      card('Recargas electrónicas', null, electronicSummary(shift)),
-      denominationRows.length ? card('Conteo por denominación', null, tableBody(table(
+        : shift.count ? el('div', { class: 'row' },
+          cashier() ? null : action('Autorizar recuento', reset),
+          action('Continuar cierre', () => closeShift(shift, load), 'btn sm primary'))
+          : count ? null : action('Cerrar turno', () => closeShift(shift, load), 'btn sm primary')),
+      shift.electronic ? card('Recargas electrónicas', null, electronicSummary(shift)) : null,
+      transfers.length ? transfersCard(transfers, () => load()) : null,
+      denominationRows.length ? card('Conteo por denominación', null, el('div', { class: 'card-b flush cash-denominations-report' }, table(
         ['Moneda', tabular('Valor unitario'), tabular('Cantidad'), tabular('Subtotal')], denominationRows))) : null,
       shift.closing?.journal?.length ? card('Asientos de cierre', 'Registro interno del ajuste y del efectivo entregado.', tableBody(table(
         ['Debe', 'Haber', tabular('Importe')], shift.closing.journal.map((entry) =>
           row(journalNames[entry.debit], journalNames[entry.credit], currencyAmount(entry.currency, entry.amountCents)))))) : null,
-      el('div', { class: 'cash-movement-detail' }, card('Movimientos', null, el('div', {}, tableBody(movements.length ? stacked(['Fecha', 'Operación', tabular('Importe'), 'Registrado por', 'Detalle'],
+      shift.expected ? el('div', { class: 'cash-movement-detail' }, card('Movimientos', null, el('div', {}, tableBody(movements.length ? stacked(['Fecha', 'Operación', tabular('Importe'), 'Registrado por', 'Detalle'],
         movements.map((entry) => row(dt(entry.ts), entry.type === 'play_open' ? 'Recarga' : entry.type === 'play_paid' ? 'Pago de retiro'
           : entry.direction === 'in' ? 'Entrada de efectivo' : 'Salida de efectivo', currencyAmount(entry.currency, entry.amountCents),
         entry.by, entry.reason || [entry.method, entry.accountName, entry.reference, entry.playerId].filter(Boolean).join(' · ')))) : empty('Este turno aún no tiene movimientos.')),
-      nextBefore ? el('div', { class: 'card-b' }, pagedButton('Movimientos anteriores', () => load(nextBefore))) : null))),
+      nextBefore ? el('div', { class: 'card-b' }, pagedButton('Movimientos anteriores', () => load(nextBefore))) : null))) : null,
       ].filter(Boolean));
     }
 

@@ -42,7 +42,7 @@ const shortTicketAlphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const isOpen = (play) => play?.status === 'waiting' || play?.status === 'active';
 const reference = (seq) => `R-${seq}`;
 const activation = (p) => p.activation ?? p.seq;
-const payoutCents = (p) => Math.round(p.payout / (UNIT / 100));
+export const payoutCents = (p) => Math.round(p.payout / (UNIT / 100));
 
 export function setupTerminals({ store, accounting, cash, catalog, route, fail, sessionCookies, requireAdmin, requirePanel, loginLimit, ip, beforeCashout }) {
   migrateTerminalNames(store);

@@ -27,7 +27,7 @@ const rateDate = (date) => date.length === 10
   ? date.split('-').reverse().join('/')
   : caracasDateTime.format(new Date(date));
 const cashier = () => ME?.role === 'cashier';
-const allowedView = (name, section) => !cashier() || name === 'cash' || name === 'terminals'
+const allowedView = (name, section) => !cashier() || (name === 'cash' && section !== 'resumen') || name === 'terminals'
   || (name === 'settings' && section !== 'games');
 
 // ───────────── Sesión ─────────────
@@ -390,7 +390,7 @@ function framesOf(res, game) {
 }
 
 // ───────────── Terminales ─────────────
-async function terminals() {
+async function terminals(section) {
   const machines = el('div', {}, el('p', { class: 'terminal-empty', role: 'status' }, 'Cargando terminales…'));
   const cashNotice = el('div', { class: 'operations-notice', hidden: true });
   const pending = el('div', { class: 'card-b flush terminal-pending' });
@@ -403,8 +403,8 @@ async function terminals() {
   const sessionPath = (p, name) => `play-sessions/${p.id}/${name}`;
   const sessionBalance = (t) => t.play ? bolivares(t.play.balance) : '—';
   const machineState = (terminals) => JSON.stringify(terminals, (key, value) => key === 'balance' ? undefined : value);
-  const cashState = (cash) => `${cash.required}:${cash.shift?.id ?? ''}`;
-  const needsShift = () => data.cash.required && !data.cash.shift;
+  const cashState = (cash) => `${cash.required}:${cash.shift?.id ?? ''}:${cash.shift?.status ?? ''}`;
+  const needsShift = () => data.cash.required && data.cash.shift?.status !== 'open';
   const openCashLink = () => el('a', { class: 'btn sm', href: '#cash' }, 'Ir a Caja');
   const actualPayout = (play) => data.cash.required ? play.payoutCents / 100 : play.payout;
   let data;
@@ -513,9 +513,11 @@ async function terminals() {
       if (cashChanged) {
         cashNotice.hidden = !data.cash.required;
         const shift = data.cash.shift;
+        const titles = { open: 'Turno abierto', pending: 'Arqueo pendiente de aprobación', counted: 'Cierre de caja en curso' };
         cashNotice.replaceChildren(
-          el('div', {}, el('strong', {}, shift ? `Turno abierto · ${shift.drawerName}` : 'Turno de caja requerido'),
-            shift ? null : el('p', {}, 'Abre un turno para cobrar recargas y pagar retiros.')),
+          el('div', {}, el('strong', {}, shift ? `${titles[shift.status]} · ${shift.drawerName}` : 'Turno de caja requerido'),
+            needsShift() ? el('p', {}, shift ? 'Los cobros y pagos de esta caja están pausados hasta resolver el cierre.'
+              : 'Abre un turno para cobrar recargas y pagar retiros.') : null),
           openCashLink());
       }
       if (cashChanged || machineState(previous.terminals) !== machineState(data.terminals)) {
@@ -678,6 +680,8 @@ async function terminals() {
   }
 
   search.oninput = () => { if (data) drawPayments(); };
+  const pendingCard = card('Retiros pendientes', 'Busca la referencia del ticket para verificar el saldo en caja.', pending, search);
+  pendingCard.classList.add('terminal-pending-card');
   view.replaceChildren(el('div', { class: 'terminals-view' },
     el('header', { class: 'terminals-header' },
       el('h1', {}, 'Terminales'),
@@ -688,10 +692,16 @@ async function terminals() {
         el('h2', { id: 'terminal-machines-title' }, 'Máquinas'),
         action('Actualizar', ({ currentTarget }) => load(currentTarget).catch((err) => toast(err.message, 'error')), 'btn sm terminal-quiet')),
       machines),
-    card('Retiros pendientes', 'Busca la referencia del ticket para verificar el saldo en caja.', pending, search),
+    pendingCard,
     card('Sesiones liquidadas', 'Últimos 50 cierres', recent),
   ));
   await load();
+  if (section === 'retiros' && pendingCard.isConnected) {
+    const heading = pendingCard.querySelector('h2');
+    heading.tabIndex = -1;
+    pendingCard.scrollIntoView({ block: 'start' });
+    heading.focus({ preventScroll: true });
+  }
   const timer = setInterval(() => {
     if (!machines.isConnected) clearInterval(timer);
     else if (!document.hidden) load().catch((err) => {
@@ -947,6 +957,9 @@ async function ledger(content) {
     el('option', { value: '' }, 'Todo salvo rondas'),
     el('option', { value: 'play_open' }, 'Recargas'), el('option', { value: 'play_cashout' }, 'Retiros'), el('option', { value: 'play_paid' }, 'Pagos en la agencia'),
     el('option', { value: 'cash_open' }, 'Aperturas de caja'), el('option', { value: 'cash_close' }, 'Cierres de caja'),
+    el('option', { value: 'cash_count' }, 'Conteos de caja'), el('option', { value: 'cash_count_reset' }, 'Recuentos autorizados'),
+    el('option', { value: 'cash_receive' }, 'Recepciones de efectivo'), el('option', { value: 'cash_deposit' }, 'Depósitos de efectivo'),
+    el('option', { value: 'cash_reconcile' }, 'Conciliaciones electrónicas'),
     el('option', { value: 'cash_adjust' }, 'Movimientos de efectivo'),
     el('option', { value: 'admin' }, 'Acciones de administración'), el('option', { value: 'round' }, 'Rondas'),
     ME.role === 'owner' ? [
@@ -971,10 +984,15 @@ function describe(e) {
     : 'Aprobación por tolerancia desactivada';
   if (e.type === 'cash_close_request') return `Turno ${e.shiftId} · Arqueo enviado para aprobación`;
   if (e.type === 'cash_close_return') return `Turno ${e.shiftId} · Arqueo devuelto para recuento`;
+  if (e.type === 'cash_count') return `Turno ${e.shiftId} · Conteo ${currencyAmount('VES', e.counted.VES)} · ${currencyAmount('USD', e.counted.USD)}`;
+  if (e.type === 'cash_count_reset') return `Turno ${e.shiftId} · Recuento autorizado · ${e.reason}`;
+  if (e.type === 'cash_receive') return `Turno ${e.shiftId} · Entrega ${e.transferId} recibida`;
+  if (e.type === 'cash_deposit') return `Turno ${e.shiftId} · Depósito ${e.data.reference} · ${e.data.accountName}`;
+  if (e.type === 'cash_reconcile') return `Conciliación registrada · Ref. ${e.data.reference} · ${e.data.day}`;
   if (e.type === 'cash_close') return `Turno ${e.shiftId} · Diferencia ${currencyAmount('VES', e.difference.VES)} · ${currencyAmount('USD', e.difference.USD)}`;
   if (e.type === 'cash_adjust') {
     const { currency, amountCents } = e.cashMovement;
-    return `${e.direction === 'in' ? 'Entrada' : 'Salida'} · ${currencyAmount(currency, amountCents)} · ${e.reason}`;
+    return `${e.direction === 'in' ? 'Entrada' : 'Salida'} · ${currencyAmount(currency, amountCents)} · ${e.reason}${e.destination ? ` · ${e.destination}` : ''}`;
   }
   const session = `${e.username || ''} · ${e.playerId}`;
   if (e.type === 'play_open') {

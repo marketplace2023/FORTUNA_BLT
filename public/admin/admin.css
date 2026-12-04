@@ -164,13 +164,19 @@ input:is([type="checkbox"], [type="radio"]) { width: 16px; height: 16px; margin:
 .cash-denomination-list:not(:empty) { margin: 8px 0; }
 .cash-denomination input { width: 100%; }
 .operations-form details summary { cursor: pointer; font-weight: 600; }
-.cash-close-payments > .card-b { margin-top: 8px; }
+.cash-office-filters { padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.cash-office .t :is(th, td), .cash-trail { white-space: normal; overflow-wrap: anywhere; }
+.cash-office .operations-stacked td:first-child .mute { font-weight: 400; }
+.cash-trail > div + div { margin-top: 8px; }
+.cash-payment-list { padding-inline-start: 24px; margin-bottom: 0; }
+.cash-payment-list li + li { margin-top: 6px; }
+.cash-payment-list a { display: inline-block; margin-inline-start: 8px; }
+.cash-amount { white-space: nowrap; }
+.terminal-pending-card { scroll-margin-top: 80px; }
 .operations-form h3 { margin: 0 0 4px; font-size: 14px; }
 .form .cash-policy-toggle { display: flex; align-items: center; gap: 8px; }
-.modal:has(.cash-close-payments) { width: min(720px, calc(100% - 32px)); }
-.modal:has(.cash-close-payments) .modal-b,
-.operations-form:has(.cash-close-payments) { grid-template-columns: minmax(0, 1fr); }
-.operations-form:has(.cash-close-payments) :is(input, textarea) { min-width: 0; width: 100%; }
+.operations-form { grid-template-columns: minmax(0, 1fr); }
+.operations-form :is(input:not([type="checkbox"]), textarea) { min-width: 0; width: 100%; }
 .cash-electronic .t :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
 
 @media print {
@@ -188,6 +194,11 @@ input:is([type="checkbox"], [type="radio"]) { width: 16px; height: 16px; margin:
 }
 
 @media (max-width: 640px) {
+  .cash-office-totals .t th:first-child { width: 43%; }
+  .cash-comparison .t th:first-child { width: 36%; }
+  .cash-denominations-report .t th { overflow-wrap: normal; white-space: normal; font-size: 12px; }
+  .cash-denominations-report .t :is(th, td) { padding-inline: 8px; }
+  .cash-denominations-report .t td.num { white-space: nowrap; }
   .operations-summary .t :is(th, td) { padding: 10px 8px; white-space: normal; }
   .operations-summary .t { table-layout: fixed; }
   .operations-summary .t th:first-child { width: 46%; }

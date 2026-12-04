@@ -53,6 +53,9 @@ test('la caja atribuye cobros y pagos al turno, conserva el arqueo y restringe e
       assert.equal(response.status(), status, await response.text());
       return response.json();
     };
+    const count = (context, shift, counted, denominations) => request(context, `/admin/api/cash/shifts/${shift.id}/count`, {
+      revision: shift.revision, counted, denominations,
+    });
     const password = 'cajero-clave-test';
     await request(agency, '/admin/api/register', { username: 'agencia_centro', password });
     await request(outsider, '/admin/api/register', { username: 'agencia_sur', password });
@@ -109,7 +112,8 @@ test('la caja atribuye cobros y pagos al turno, conserva el arqueo y restringe e
     await request(relief, '/admin/api/cash/shifts', { drawerId: drawer.id, initial: { VES: 0, USD: 0 } }, 409);
     await request(cashier, '/admin/api/cash/shifts', { drawerId: secondary.id, initial: { VES: 0, USD: 0 } }, 409);
     const auxiliary = await request(relief, '/admin/api/cash/shifts', { drawerId: secondary.id, initial: { VES: 0, USD: 0 } });
-    await request(relief, `/admin/api/cash/shifts/${auxiliary.id}/close`, { revision: auxiliary.revision, counted: auxiliary.expected });
+    const auxiliaryCount = await count(relief, auxiliary, auxiliary.initial);
+    await request(relief, `/admin/api/cash/shifts/${auxiliary.id}/close`, { countSeq: auxiliaryCount.count.seq });
     await request(outsider, `/admin/api/cash/shifts/${opening.id}`, undefined, 404);
     await request(relief, `/admin/api/cash/shifts/${opening.id}`, undefined, 404);
 
@@ -125,27 +129,31 @@ test('la caja atribuye cobros y pagos al turno, conserva el arqueo y restringe e
     await request(cashier, `/admin/api/play-sessions/${transfer.id}/cashout`, { activation: transfer.activation });
     const next = await request(cashier, sessionPath, { shiftId, accountId: usd.id, method: 'Efectivo', amount: 2, requestId: 'recarga-dolares-3' });
     await request(terminal, '/api/terminal/unlock', { sessionId: next.id, pin: next.pin });
-    const movement = { direction: 'out', amountCents: 1000, currency: 'VES', requestId: 'movimiento-manual-1', reason: 'Retiro de fondo' };
+    const movement = { direction: 'out', amountCents: 1000, currency: 'VES', requestId: 'movimiento-manual-1', reason: 'Retiro de fondo',
+      destination: 'Caja fuerte', reference: 'Sobre parcial 030' };
     const movements = `/admin/api/cash/shifts/${shiftId}/movements`;
     await request(cashier, movements, movement);
     await request(cashier, movements, movement);
-    await request(cashier, movements, { ...movement, direction: 'in' }, 409);
+    await request(cashier, movements, { ...movement, amountCents: 1100 }, 409);
     const close = `/admin/api/cash/shifts/${shiftId}/close`;
     const counts = { VES: 10950, USD: 1200 };
-    await request(cashier, close, { revision: opening.revision, counted: counts }, 409);
+    await request(cashier, `${close.replace('/close', '')}/count`, { revision: opening.revision, counted: counts }, 409);
     const snapshot = (await request(cashier, '/admin/api/cash')).shift;
-    assert.deepEqual(snapshot.expected, { VES: 11000, USD: 1200 });
-    assert.deepEqual(snapshot.recharges.map(({ amountCents }) => amountCents), [2000, 3000, 200]);
-    await request(cashier, close, { revision: snapshot.revision, counted: counts }, 400);
+    assert.equal(snapshot.expected, undefined);
+    assert.equal(snapshot.breakdown, undefined);
+    assert.deepEqual((await request(cashier, `/admin/api/cash/shifts/${shiftId}`)).movements, []);
+    assert.deepEqual((await request(agency, `/admin/api/cash/shifts/${shiftId}`)).shift.expected, { VES: 11000, USD: 1200 });
+    await request(cashier, close, { revision: snapshot.revision, counted: counts }, 409);
 
     await register.getByRole('button', { name: 'Actualizar' }).click();
-    await register.getByRole('cell', { name: 'Bs 110,00' }).waitFor();
+    await register.getByRole('cell', { name: 'Bs 100,00' }).waitFor();
     const captureDir = process.env.CASH_TEST_SCREENSHOTS;
     if (captureDir) {
       await mkdir(captureDir, { recursive: true });
       await register.screenshot({ path: path.join(captureDir, 'cash-desktop.png'), fullPage: true });
     }
     await register.getByRole('button', { name: 'Cerrar turno' }).click();
+    assert.equal(await register.getByText('Efectivo esperado', { exact: true }).count(), 0);
     await register.getByLabel('Bolívares (VES)').fill('109.50');
     await register.getByText('Contar por denominación · USD').click();
     const dollars = register.locator('details').filter({ hasText: 'Contar por denominación · USD' });
@@ -153,8 +161,17 @@ test('la caja atribuye cobros y pagos al turno, conserva el arqueo y restringe e
     await dollars.getByLabel('Valor unitario').fill('1');
     await dollars.getByLabel('Cantidad').fill('12');
     assert.equal(await register.getByLabel('Dólares (USD)').inputValue(), '12');
+    await register.getByRole('button', { name: 'Guardar conteo' }).click();
+    await register.getByRole('heading', { name: /Revisar cierre/ }).waitFor();
+    const revealed = (await request(cashier, '/admin/api/cash')).shift;
+    assert.deepEqual(revealed.expected, { VES: 11000, USD: 1200 });
+    assert.deepEqual(revealed.recharges.map(({ amountCents }) => amountCents), [2000, 3000, 200]);
+    assert.deepEqual(revealed.count.counted, counts);
+    await request(cashier, movements, { ...movement, requestId: 'otro-movimiento-bloqueado' }, 409);
+    await request(cashier, `/admin/api/cash/shifts/${shiftId}/count/reset`, { countSeq: revealed.count.seq, reason: 'Recuento' }, 403);
     await register.getByLabel('Fondo siguiente · VES').fill('10');
     await register.getByLabel('Fondo siguiente · USD').fill('0');
+    await register.getByLabel('Destino').fill('Caja fuerte');
     await register.getByLabel('Referencia de entrega (opcional)').fill('Sobre de caja 031');
     await register.getByLabel('Motivo de la diferencia').fill('Faltan cincuenta céntimos');
     if (captureDir) {
@@ -192,10 +209,65 @@ test('la caja atribuye cobros y pagos al turno, conserva el arqueo y restringe e
     assert.deepEqual(closed.closing.delivered, { VES: 9950, USD: 1200 });
     assert.ok(closed.closing.journal.some((entry) => entry.debit === 'difference' && entry.amountCents === 50));
     assert.ok(closed.electronic.some((entry) => entry.method === 'Transferencia' && entry.amountCents === 3000 && entry.accountName));
-    assert.deepEqual((await request(relief, '/admin/api/cash')).drawers.find((item) => item.id === drawer.id).retained, closed.closing.retained);
+    assert.equal((await request(relief, '/admin/api/cash')).drawers.find((item) => item.id === drawer.id).hasHandover, true);
     assert.equal((await request(agency, '/admin/api/terminals')).terminals[0].play.status, 'active');
 
-    const nextShift = await request(relief, '/admin/api/cash/shifts', { drawerId: drawer.id, initial: { VES: 1000, USD: 0 } });
+    const officeUrl = '/admin/api/cash/office';
+    await request(cashier, officeUrl, undefined, 403);
+    const office = await request(agency, officeUrl);
+    assert.deepEqual(office.tickets, { count: 2, amountCents: 5000 });
+    assert.equal(office.pendingReceipt.VES, 10950);
+    assert.equal(office.pendingReceipt.USD, 1200);
+    assert.equal(office.pendingElectronic.VES, 3000);
+    const sent = office.transfers.find((entry) => entry.reference === movement.reference);
+    const delivery = `${officeUrl}/transfers/${sent.id}`;
+    await request(outsider, `${delivery}/receive`, { amountCents: 1000 }, 404);
+    await request(agency, `${delivery}/receive`, { amountCents: 950 }, 400);
+    await panel.goto('/admin#cash/resumen');
+    const deliveryRow = panel.getByRole('row').filter({ hasText: movement.reference });
+    await deliveryRow.getByRole('button', { name: 'Confirmar recepción' }).click();
+    await panel.getByLabel('Efectivo recibido').fill('10');
+    await panel.getByRole('button', { name: 'Guardar recepción' }).click();
+    await deliveryRow.getByText('Por depositar').waitFor();
+    const deposit = { accountId: ves.id, day: office.day, amountCents: 600, reference: 'Banco-1', previous: 0, final: false };
+    await request(agency, `${delivery}/deposit`, deposit);
+    await request(agency, `${delivery}/deposit`, deposit);
+    assert.equal((await request(agency, officeUrl)).pendingDeposit.VES, 400);
+    await request(agency, `${delivery}/deposit`, { ...deposit, accountId: usd.id, reference: 'Banco-2', amountCents: 400, previous: 1, final: true }, 400);
+    await panel.getByRole('button', { name: 'Actualizar' }).click();
+    await deliveryRow.getByRole('button', { name: 'Conciliar depósito' }).click();
+    await panel.getByLabel('Cuenta bancaria').selectOption(ves.id);
+    await panel.getByLabel('Importe acreditado').fill('4');
+    await panel.getByLabel('Referencia bancaria').fill('Banco-2');
+    await panel.getByRole('button', { name: 'Guardar depósito' }).click();
+    await deliveryRow.getByText('Depósito finalizado').waitFor();
+    const group = office.reconciliations[0];
+    const groupPath = `${officeUrl}/reconciliations/${group.id}`;
+    await request(outsider, groupPath, undefined, 404);
+    await request(agency, groupPath, { revision: group.revision, previous: null, amountCents: 2900, feeCents: 50, day: office.day, reference: 'Otro extracto' }, 400);
+    await panel.getByRole('button', { name: 'Conciliar', exact: true }).click();
+    await panel.getByLabel('Importe acreditado').fill('29');
+    await panel.getByLabel('Comisiones').fill('1');
+    await panel.getByLabel('Referencia del extracto').fill('Lote-pago-01');
+    await panel.getByRole('button', { name: 'Guardar conciliación' }).click();
+    await panel.getByRole('row').filter({ hasText: 'Transferencia' }).getByText('Conciliado').waitFor();
+    assert.equal((await request(agency, officeUrl)).pendingElectronic.VES, 0);
+    if (captureDir) {
+      await panel.setViewportSize({ width: 1280, height: 900 });
+      await panel.evaluate(() => window.scrollTo(0, 0));
+      await panel.screenshot({ path: path.join(captureDir, 'cash-office-desktop-viewport.png') });
+      await panel.screenshot({ path: path.join(captureDir, 'cash-office-desktop.png'), fullPage: true });
+      await panel.setViewportSize({ width: 390, height: 844 });
+      await panel.evaluate(() => window.scrollTo(0, 0));
+      await panel.screenshot({ path: path.join(captureDir, 'cash-office-mobile-viewport.png') });
+      await panel.screenshot({ path: path.join(captureDir, 'cash-office-mobile.png'), fullPage: true });
+    }
+    assert.equal(await panel.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await panel.getByRole('link', { name: 'Retiros por pagar (2)' }).click();
+    await panel.waitForFunction(() => document.activeElement?.textContent === 'Retiros pendientes');
+
+    const nextShift = await request(relief, '/admin/api/cash/shifts', { drawerId: drawer.id, initial: { VES: 990, USD: 0 } });
+    assert.deepEqual(nextShift.handover, { shiftId, expected: { VES: 1000, USD: 0 }, difference: { VES: -10, USD: 0 } });
     const pay = `/admin/api/play-sessions/${first.id}/pay`;
     const ticket = { reference: receipt.reference, code: receipt.code, shiftId: nextShift.id };
     await request(relief, pay, { ...ticket, shiftId }, 409);
@@ -217,9 +289,11 @@ test('la caja atribuye cobros y pagos al turno, conserva el arqueo y restringe e
     await request(agency, '/admin/api/users/luis_caja/status', { active: true });
     await request(relief, '/admin/api/cash', undefined, 401);
     const current = (await request(agency, `/admin/api/cash/shifts/${nextShift.id}`)).shift;
-    assert.deepEqual(current.expected, { VES: 4000, USD: 0 });
-    const finalized = await request(agency, `/admin/api/cash/shifts/${nextShift.id}/close`, { counted: current.expected, revision: current.revision });
+    assert.deepEqual(current.expected, { VES: 3990, USD: 0 });
+    const nextCount = await count(agency, current, current.expected);
+    const finalized = await request(agency, `/admin/api/cash/shifts/${nextShift.id}/close`, { countSeq: nextCount.count.seq });
     assert.equal(finalized.closing.by, 'agencia_centro');
+    assert.deepEqual(finalized.closing.retained, current.expected);
     assert.deepEqual((await request(outsider, '/admin/api/cash')).drawers, []);
 
     await request(cashier, '/admin/api/cash/policy', { tolerance: { VES: 100, USD: 0 } }, 403);
@@ -227,9 +301,15 @@ test('la caja atribuye cobros y pagos al turno, conserva el arqueo y restringe e
     const auditedShift = await request(cashier, '/admin/api/cash/shifts', { drawerId: drawer.id, initial: { VES: 1000, USD: 0 } });
     const closingPath = `/admin/api/cash/shifts/${auditedShift.id}/close`;
     const reviewPath = `/admin/api/cash/shifts/${auditedShift.id}/review`;
-    const auditedAmounts = { revision: auditedShift.revision, counted: { VES: 800, USD: 0 }, reason: 'Diferencia por revisar' };
+    const auditedCountPath = `/admin/api/cash/shifts/${auditedShift.id}/count`;
+    const auditedCounted = { VES: 800, USD: 0 };
+    await request(cashier, auditedCountPath, { revision: auditedShift.revision, counted: auditedCounted, denominations: { VES: [{ unit: 100, count: 7 }] } }, 400);
+    const auditedCount = await count(cashier, auditedShift, auditedCounted);
+    const reset = await request(agency, `${auditedCountPath}/reset`, { countSeq: auditedCount.count.seq, reason: 'Verificar los billetes' });
+    assert.equal((await request(cashier, '/admin/api/cash')).shift.expected, undefined);
+    const revisedCount = await count(cashier, reset, auditedCounted);
+    const auditedAmounts = { countSeq: revisedCount.count.seq, reason: 'Diferencia por revisar' };
     await request(cashier, closingPath, { ...auditedAmounts, retained: { VES: 900, USD: 0 } }, 400);
-    await request(cashier, closingPath, { ...auditedAmounts, denominations: { VES: [{ unit: 100, count: 7 }] } }, 400);
     const pending = (await request(cashier, closingPath, auditedAmounts)).pending;
     assert.equal((await request(cashier, closingPath, auditedAmounts)).pending.seq, pending.seq);
     await request(cashier, `/admin/api/cash/shifts/${auditedShift.id}/movements`, {
@@ -239,7 +319,8 @@ test('la caja atribuye cobros y pagos al turno, conserva el arqueo y restringe e
     await request(outsider, reviewPath, { decision: 'approve', requestSeq: pending.seq }, 404);
     const returned = await request(agency, reviewPath, { decision: 'return', requestSeq: pending.seq });
     await request(cashier, closingPath, auditedAmounts, 409);
-    const submitted = await request(cashier, closingPath, { ...auditedAmounts, revision: returned.revision });
+    const recounted = await count(cashier, returned, auditedCounted);
+    const submitted = await request(cashier, closingPath, { ...auditedAmounts, countSeq: recounted.count.seq });
     await panel.goto(`/admin#cash/${auditedShift.id}`);
     await panel.getByRole('button', { name: 'Aprobar cierre' }).click();
     await panel.getByRole('dialog').getByRole('button', { name: 'Aprobar cierre' }).click();
@@ -255,12 +336,33 @@ test('la caja atribuye cobros y pagos al turno, conserva el arqueo y restringe e
     const exported = await (await agency.request.get(`/admin/api/cash/export?${filters}`)).text();
     assert.match(exported, /Sobre de caja 031/);
     assert.match(exported, /Electrónico/);
+    assert.match(exported, /Diferencia de apertura/);
     assert.doesNotMatch(await (await outsider.request.get('/admin/api/cash/export')).text(), /Caja principal|ana_caja/);
+
+    const extra = await request(agency, '/admin/api/terminals', { name: 'VLT-02', password });
+    const extraShift = await request(cashier, '/admin/api/cash/shifts', { drawerId: drawer.id, initial: { VES: 800, USD: 0 } });
+    await request(cashier, `/admin/api/terminals/${extra.id}/sessions`, {
+      shiftId: extraShift.id, accountId: ves.id, method: 'Transferencia', amount: 5, requestId: 'recarga-transfer-4',
+    });
+    const stale = await request(agency, groupPath);
+    assert.equal(stale.reconciliation.stale, true);
+    assert.equal(stale.status, 'pending');
+    const updatedReport = await request(agency, officeUrl);
+    assert.equal(updatedReport.pendingElectronic.VES, 3500);
+    assert.equal(updatedReport.openingShortages.VES, 3000);
+    assert.equal(updatedReport.tickets.amountCents, 3000);
+    await request(agency, groupPath, { revision: group.revision, previous: stale.reconciliation.seq, amountCents: 3400,
+      feeCents: 100, day: office.day, reference: 'Lote-pago-02' }, 409);
+    const reviewed = await request(agency, groupPath, { revision: stale.revision, previous: stale.reconciliation.seq, amountCents: 3400,
+      feeCents: 100, day: office.day, reference: 'Lote-pago-02' });
+    assert.equal(reviewed.status, 'matched');
 
     const replay = new Store(dir);
     assert.deepEqual(replay.cash.view(replay.cash.shifts.get(nextShift.id)), finalized);
     assert.equal(replay.cash.shifts.get(shiftId).movements.length, 4);
     assert.equal(replay.cash.shifts.get(nextShift.id).movements.filter((entry) => entry.type === 'play_paid').length, 1);
+    assert.equal(replay.cash.transfers.get(sent.id).depositedCents, 1000);
+    assert.equal(replay.cash.reconciliations.get(group.id).data.feeCents, 100);
     assert.equal(replay.ledger.verify().ok, true);
     assert.deepEqual(errors, []);
   } finally {
