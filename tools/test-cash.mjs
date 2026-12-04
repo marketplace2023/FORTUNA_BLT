@@ -281,6 +281,10 @@ test('la caja atribuye cobros y pagos al turno, conserva el arqueo y restringe e
     const ticketRow = paymentPanel.getByRole('row').filter({ hasText: receipt.reference });
     await ticketRow.getByRole('button', { name: 'Registrar pago' }).click();
     await paymentPanel.getByRole('dialog').getByText(`${machine.name} · ${receipt.reference} · Bs 20,00`).waitFor();
+    assert.equal(await paymentPanel.getByRole('button', { name: 'Recuperar código' }).count(), 0);
+    const recover = `/admin/api/play-sessions/${first.id}/recover-ticket`;
+    await request(relief, recover, { reference: receipt.reference }, 403);
+    await request(outsider, recover, { reference: receipt.reference }, 404);
     const results = await Promise.all([request(relief, pay, ticket), request(relief, pay, ticket)]);
     assert.equal(results.filter((result) => result.alreadyPaid).length, 1);
     assert.ok(results.every((result) => result.paidCents === 2000));

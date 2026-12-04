@@ -423,11 +423,32 @@ async function terminals(section) {
         el('strong', {}, p.name), bolivares(actualPayout(p)), dt(p.closedAt), el('code', {}, p.reference),
         needsShift() ? openCashLink() : action('Registrar pago', () => {
           const shift = data.cash.shift;
+          const ticketInput = p.ticket ? el('input', {
+            name: 'code', type: 'password', maxlength: 32, autocomplete: 'off', required: true,
+          }) : null;
+          const recoveryStatus = el('span', { class: 'mute', role: 'status' });
+          const recovery = ticketInput && !cashier() ? el('div', { class: 'row' },
+            action('Recuperar código', async ({ currentTarget: button }) => {
+              button.disabled = true;
+              recoveryStatus.textContent = 'Recuperando código…';
+              try {
+                const { code } = await post(sessionPath(p, 'recover-ticket'), { reference: p.reference });
+                if (!modal.open || !ticketInput.isConnected) return;
+                ticketInput.value = code;
+                recoveryStatus.textContent = 'Código recuperado.';
+                ticketInput.focus();
+                modal.addEventListener('close', () => { ticketInput.value = ''; }, { once: true });
+              } catch (err) {
+                recoveryStatus.textContent = err.message;
+              } finally {
+                button.disabled = false;
+              }
+            }), recoveryStatus) : null;
           formDialog('Registrar pago', [
             el('p', {}, `${p.name} · ${p.reference} · ${bolivares(actualPayout(p))}`),
             shift ? el('p', { class: 'mute' }, `${shift.drawerName} · Efectivo en bolívares`) : null,
-            p.ticket ? el('label', {}, 'Código del ticket',
-              el('input', { name: 'code', type: 'password', maxlength: 32, autocomplete: 'off', required: true })) : null,
+            ticketInput ? el('label', {}, 'Código del ticket', ticketInput) : null,
+            recovery,
             el('p', {}, 'Entrega el efectivo cuando el sistema confirme el retiro.'),
           ], 'Confirmar pago', async ({ code }) => {
             const result = await post(sessionPath(p, 'pay'), { reference: p.reference, code, shiftId: shift?.id });
@@ -1004,6 +1025,7 @@ function describe(e) {
   if (e.type === 'play_paid') return `${session} · Pago registrado`;
   if (e.type === 'play_activate') return `${session} · Sesión activada`;
   if (e.type === 'play_pin') return `${session} · PIN renovado`;
+  if (e.type === 'admin' && e.action === 'terminal_ticket_recover') return `Código de ticket recuperado · ${e.detail.reference}`;
   if (e.type === 'credit') return `${e.username || e.playerId}: ${e.amount >= 0 ? '+' : ''}${money(e.amount)}${e.note ? ` · ${e.note}` : ''}`;
   if (e.type === 'admin') return `${e.action}${e.target ? ` → ${e.target}` : ''}${e.detail ? ` ${JSON.stringify(e.detail)}` : ''}`;
   if (e.type === 'player') return `${e.action}: ${e.username}`;

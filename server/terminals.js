@@ -378,6 +378,20 @@ export function setupTerminals({ store, accounting, cash, catalog, route, fail, 
     return playView(p);
   });
 
+  route('POST', '/admin/api/play-sessions/:id/recover-ticket', (req, { id }, body) => {
+    const a = requireAdmin(req);
+    const p = ownedPlay(a, id);
+    if (p.status !== 'pending' || !p.ticket || body.reference !== reference(p.cashoutSeq)) {
+      fail(409, 'El ticket ya no está pendiente. Actualiza la lista de retiros.');
+    }
+    const code = ticketCode(store.ledger.entries[p.cashoutSeq - 1]);
+    store.append({
+      type: 'admin', action: 'terminal_ticket_recover', ...eventsFor(p), target: id, by: a.username,
+      detail: { reference: body.reference },
+    });
+    return { code };
+  });
+
   route('POST', '/admin/api/play-sessions/:id/pay', (req, { id }, body) => {
     const a = requirePanel(req);
     const p = ownedPlay(a, id);

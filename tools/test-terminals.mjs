@@ -398,9 +398,19 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await panel.getByRole('button', { name: 'Actualizar', exact: true }).click();
     await panel.getByRole('searchbox', { name: 'Buscar retiro' }).fill(finalTicket.reference);
     await panel.getByRole('row', { name: /VLT-06.*Registrar pago/ }).getByRole('button', { name: 'Registrar pago' }).click();
-    await panel.getByLabel('Código del ticket').fill(finalTicket.code);
+    const recover = `/admin/api/play-sessions/${play}/recover-ticket`;
+    await request(cashier, recover, { data: { reference: ticket.reference }, status: 409 });
+    await panel.getByRole('button', { name: 'Recuperar código' }).click();
+    await panel.getByText('Código recuperado.', { exact: true }).waitFor();
+    assert.equal(await panel.getByLabel('Código del ticket').inputValue(), finalTicket.code);
+    const adminEvents = await request(cashier, '/admin/api/ledger?type=admin');
+    const recovered = adminEvents.filter((e) => e.action === 'terminal_ticket_recover');
+    assert.equal(recovered.length, 1);
+    assert.equal(recovered[0].by, username);
+    assert.deepEqual(recovered[0].detail, { reference: finalTicket.reference });
     await panel.getByRole('button', { name: 'Confirmar pago' }).click();
     await panel.getByRole('heading', { name: 'Pago registrado' }).waitFor();
+    await request(cashier, recover, { data: { reference: finalTicket.reference }, status: 409 });
 
     await request(machine, '/api/terminal/unlock', { data: { sessionId: play, pin }, status: 409 });
     const { player: nextPlayer } = await request(machine, '/api/terminal/unlock', { data: { sessionId: next.id, pin: next.pin } });
