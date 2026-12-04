@@ -37,6 +37,12 @@ Variables de entorno: `PORT`, `DATA_DIR` (por defecto `./data`), `SITE_NAME`, `A
 
 **Finanzas** muestra los cobros de recargas por cuenta y su historial. Al editar o desactivar una cuenta se conservan los datos con los que se registraron sus cobros.
 
+**Reportes** ofrece **Hoy**, **Esta semana**, **Semana pasada**, **Últimos 7 días**, **Este mes** y **Rango personalizado** según la hora de Venezuela. La semana comienza el lunes. Los últimos 7 días incluyen hoy y los seis días anteriores. En el rango personalizado se eligen las fechas Desde y Hasta, ambas inclusive. Cada agencia consulta sus propios movimientos y el propietario ve el total consolidado de todas las agencias.
+
+- **Dinero movido** suma los cobros de recargas y los retiros pagados a jugadores. El **balance del período** resta esos retiros de los cobros. Los cobros en USD conservan su importe original y se consolidan en bolívares a la tasa usada en cada recarga. Las recargas antiguas sin moneda registrada se toman por su importe original en bolívares.
+- **Resultado de juego** muestra las apuestas y premios acreditados en rondas reales. El resultado bruto (GGR) es lo apostado menos los premios acreditados.
+- **Saldo por liquidar** incluye el saldo de las sesiones y los retiros pendientes al final de la última fecha consultada. El retiro se registra como pagado en la fecha en que se entrega el dinero.
+
 ### Usuarios y turnos de caja
 
 1. Entra al panel con la cuenta de la agencia. Desde **Usuarios → Agregar cajero**, crea una cuenta personal por cajero. Los cajeros usan sus propias credenciales para entrar en `/admin` y operar las terminales y su caja.

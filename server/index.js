@@ -14,6 +14,7 @@ import { RECTA_FINAL_ID, RECTA_FINAL_ASSETS, RECTA_FINAL_VIDEOS } from './games/
 import { setupRectaFinal } from './recta-final-rounds.js';
 import { setupTerminals, agencyId, isOwner, visibleTo, catalogVersion } from './terminals.js';
 import { setupAccounting } from './accounting.js';
+import { setupReports } from './reports.js';
 import { setupCurrency } from './currency.js';
 import { isCashier, panelSubject, setupStaff } from './staff.js';
 import { setupCash } from './cash.js';
@@ -179,6 +180,7 @@ setupStaff({ store, route, fail, requireAdmin, adminLog });
 const cash = setupCash({ store, route, fail, requireAdmin, requirePanel });
 const currency = setupCurrency({ store, route, fail, requireAdmin, requirePanel });
 const accounting = setupAccounting({ store, route, fail, requireAdmin, currency });
+setupReports({ store, route, fail, requireAdmin });
 const terminals = setupTerminals({
   accounting, cash,
   store, catalog: CATALOG, route, fail, sessionCookies, requireAdmin, requirePanel, loginLimit, ip,

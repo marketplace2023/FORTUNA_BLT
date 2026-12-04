@@ -1,6 +1,7 @@
 import { api, money, bolivares, el, toast } from '/js/api.js';
 import { isCashMethod, MAX_RECHARGE, paymentAmounts } from '/js/payment-amount.js';
 import { operationsViews, newRequestId } from './operations.js';
+import { renderReports } from './reports.js';
 
 const $ = (s) => document.querySelector(s);
 const view = $('#view');
@@ -99,7 +100,8 @@ mobileNav.addEventListener('change', () => setMenuOpen(false));
 window.addEventListener('hashchange', route);
 
 const { users, cash } = operationsViews({ view, modal, openForm, viewHeader, card, table, dt, currencyAmount, cashier });
-const VIEWS = { dashboard, terminals, cash, accounting, users, audit, settings };
+const reports = () => renderReports({ view, viewHeader, kpi, card, table, currencyAmount, consolidated: ME.role === 'owner' });
+const VIEWS = { dashboard, terminals, cash, accounting, reports, users, audit, settings };
 const LEGACY_ROUTES = { players: 'terminals', games: 'settings/games', rounds: 'audit/rounds', par: 'audit/par' };
 async function route() {
   if (!ME) return;
