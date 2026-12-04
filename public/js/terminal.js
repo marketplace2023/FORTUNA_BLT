@@ -23,14 +23,14 @@ export async function initTerminal(renderGames) {
 
   function updateCatalog(state) {
     if (state?.status !== 'active') {
-      if (current?.status === 'active') grid.replaceChildren();
+      if (current?.status === 'active') renderGames(null);
       catalog = null;
       return;
     }
     const sessionId = state.player.sessionId;
     const version = state.catalogVersion;
     if (catalog?.sessionId === sessionId && catalog.version === version) return;
-    if (current?.player?.sessionId !== sessionId) grid.replaceChildren();
+    if (current?.player?.sessionId !== sessionId) renderGames(null);
     const request = { sessionId, version };
     catalog = request;
     api(`/api/games?version=${version}`).then((list) => {
@@ -55,6 +55,7 @@ export async function initTerminal(renderGames) {
     const active = state?.status === 'active';
     panel.hidden = active;
     games.hidden = !active;
+    document.body.classList.toggle('terminal-cabinet', active);
     if (cashout.open && (!active || cashoutSession !== state.player.sessionId)) {
       cashout.close();
     } else if (cashout.open) {

@@ -111,8 +111,14 @@
             <button class="chip" data-f="anywhere" type="button" aria-pressed="false">Paga en cualquier lugar</button>
             <button class="chip" data-f="roulette" type="button" aria-pressed="false">Ruletas</button>
           </div>
+          <select class="terminal-filter" id="terminalFilter" aria-label="Filtrar juegos" hidden></select>
         </div>
         <div class="grid" id="grid"><p class="catalog-status" role="status">Cargando juegos…</p></div>
+        <nav class="catalog-pager" id="catalogPager" aria-label="Páginas de juegos" hidden>
+          <button type="button" data-page-step="-1" aria-controls="grid" aria-keyshortcuts="ArrowLeft PageUp" aria-disabled="true"><span aria-hidden="true">←</span> Anterior</button>
+          <span class="catalog-page" id="catalogPage" role="status" aria-atomic="true"></span>
+          <button type="button" data-page-step="1" aria-controls="grid" aria-keyshortcuts="ArrowRight PageDown" aria-disabled="true">Siguiente <span aria-hidden="true">→</span></button>
+        </nav>
       </section>
     </div>
 

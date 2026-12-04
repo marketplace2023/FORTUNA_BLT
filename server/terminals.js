@@ -97,6 +97,7 @@ export function setupTerminals({ store, accounting, cash, catalog, route, fail, 
       openedAt: p.ts, closedAt: p.closedAt, paidAt: p.paidAt,
       reference: p.cashoutSeq === undefined ? undefined : reference(p.cashoutSeq),
       ticket: p.ticket === true, activation: activation(p),
+      usesTicket: Boolean(p.resumedFrom),
     };
   };
   const terminalView = (t, payoutPending = false) => ({
@@ -365,6 +366,22 @@ export function setupTerminals({ store, accounting, cash, catalog, route, fail, 
     store.append({ type: 'play_pin', ...eventsFor(p), by: a.username, pinHash });
     pinLimit.reset(p.terminalId);
     return { ...playView(p), pin };
+  });
+
+  route('POST', '/admin/api/play-sessions/:id/recover-pin', (req, { id }) => {
+    const a = requirePanel(req);
+    const p = ownedPlay(a, id);
+    if (!isOpen(p) || currentPlay(p.terminalId) !== p) fail(409, 'La sesión ya no está abierta. Actualiza el panel de terminales.');
+    if (p.resumedFrom) fail(409, 'Usa el ticket con el que se reanudó esta sesión.');
+
+    // Match the current verifier so existing and renewed PINs need no migration.
+    for (let value = 0; value < 10000; value++) {
+      const pin = value.toString().padStart(4, '0');
+      if (pinDigest(p.playerId, pin) !== p.pinHash) continue;
+      store.append({ type: 'admin', action: 'terminal_pin_recover', ...eventsFor(p), target: id, by: a.username });
+      return { pin };
+    }
+    fail(409, 'No se pudo recuperar el PIN de esta sesión.');
   });
 
   route('POST', '/admin/api/play-sessions/:id/cashout', (req, { id }, body) => {

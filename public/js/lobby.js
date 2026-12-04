@@ -4,6 +4,8 @@ import { initTerminal } from './terminal.js';
 let me = null;
 let games = [];
 let filter = 'all';
+let page = 0;
+let pageSize = 1;
 const terminalPage = /^\/terminal\/?$/.test(location.pathname);
 const illustratedCovers = {
   'club-frutal': {
@@ -34,7 +36,9 @@ async function init() {
   if (terminalPage) {
     document.body.classList.add('terminal-mode');
     $('.brand').href = '/terminal';
+    initCatalogPager();
     await initTerminal((list) => {
+      if (list === null) page = 0;
       games = list;
       renderGrid();
     });
@@ -83,22 +87,85 @@ function renderAccount() {
   );
 }
 
+function filteredGames() {
+  return (games || []).filter((game) => filter === 'all' || game.engine === filter);
+}
+
+function initCatalogPager() {
+  const catalog = $('#juegos');
+  const grid = $('#grid');
+  const pager = $('#catalogPager');
+  const select = $('#terminalFilter');
+  select.append(...[...$('#chips').querySelectorAll('button')].map((button) =>
+    el('option', { value: button.dataset.f }, button.textContent)));
+  select.hidden = false;
+  select.addEventListener('change', () => setFilter(select.value));
+
+  new ResizeObserver(([{ contentRect: { width, height } }]) => {
+    if (!width || !height) return;
+    const columns = Math.min(5, Math.max(1, Math.floor(width / (width < 450 ? 138 : 180))));
+    const rows = Math.min(width < 450 ? 3 : 2, Math.max(1, Math.floor(height / 156)));
+    grid.style.setProperty('--catalog-columns', columns);
+    grid.style.setProperty('--catalog-rows', rows);
+    const capacity = columns * rows;
+    if (capacity === pageSize) return;
+    const selected = grid.contains(document.activeElement)
+      ? filteredGames().findIndex((game) => `/play/${game.id}` === document.activeElement.getAttribute('href'))
+      : -1;
+    page = Math.floor((selected < 0 ? page * pageSize : selected) / capacity);
+    pageSize = capacity;
+    if (grid.querySelector('.card')) renderGrid();
+  }).observe(grid);
+
+  function turnPage(step) {
+    const next = page + step;
+    if (next < 0 || next * pageSize >= filteredGames().length) return;
+    page = next;
+    renderGrid();
+  }
+
+  pager.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-page-step]');
+    if (button) turnPage(Number(button.dataset.pageStep));
+  });
+  document.addEventListener('keydown', (event) => {
+    if (catalog.hidden || pager.hidden || !grid.querySelector('.card') || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey
+      || document.querySelector('dialog[open]') || event.target.closest('input, select, textarea, [contenteditable]')) return;
+    const step = { ArrowLeft: -1, PageUp: -1, ArrowRight: 1, PageDown: 1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const currentPage = page;
+    turnPage(step);
+    if (currentPage !== page && event.target === document.body) grid.firstElementChild.focus({ preventScroll: true });
+  });
+}
+
 function renderGrid() {
   const grid = $('#grid');
+  const focusedCard = grid.contains(document.activeElement) ? document.activeElement : null;
   grid.replaceChildren();
-  const visibleGames = games.filter((game) => filter === 'all' || game.engine === filter);
+  const visibleGames = filteredGames();
   const count = visibleGames.length;
-  if (!terminalPage) {
+  if (terminalPage) {
+    const pages = Math.ceil(count / pageSize);
+    page = Math.min(page, Math.max(0, pages - 1));
+    $('#catalogPager').hidden = pages < 2;
+    $('#catalogPage').textContent = pages > 1 ? `Página ${page + 1} de ${pages}` : '';
+    $('[data-page-step="-1"]').setAttribute('aria-disabled', String(page === 0));
+    $('[data-page-step="1"]').setAttribute('aria-disabled', String(page >= pages - 1));
+  } else {
     $('#games-count').textContent = count === 1 ? '1 juego' : `${count} juegos`;
   }
   if (!count) {
-    const message = terminalPage && !games.length
-      ? 'Esta terminal no tiene juegos disponibles.'
-      : 'No hay juegos disponibles en esta categoría.';
-    grid.append(el('p', { class: 'catalog-status' }, message));
+    const message = games === null ? 'Cargando juegos…'
+      : terminalPage && !games.length ? 'Esta terminal no tiene juegos disponibles.'
+        : 'No hay juegos disponibles en esta categoría.';
+    grid.append(el('p', { class: 'catalog-status', role: 'status' }, message));
+    if (focusedCard) $('#juegos').focus({ preventScroll: true });
     return;
   }
-  for (const g of visibleGames) {
+  const entries = terminalPage ? visibleGames.slice(page * pageSize, (page + 1) * pageSize) : visibleGames;
+  for (const g of entries) {
     const t = g.theme;
     const [a, b, c, d] = g.cover;
     const cover = g.engine === 'roulette' && t.art
@@ -130,6 +197,10 @@ function renderGrid() {
         ),
       ),
     );
+  }
+  if (focusedCard) {
+    const replacement = [...grid.children].find((card) => card.href === focusedCard.href);
+    (replacement || grid.firstElementChild).focus({ preventScroll: true });
   }
 }
 
@@ -183,15 +254,21 @@ heroDemo.addEventListener('click', async () => {
     catalog.scrollIntoView();
   }
 });
-$('#chips').addEventListener('click', (e) => {
-  const b = e.target.closest('.chip');
-  if (!b) return;
-  filter = b.dataset.f;
-  document.querySelectorAll('.chip').forEach((chip) => {
-    chip.classList.toggle('on', chip === b);
-    chip.setAttribute('aria-pressed', String(chip === b));
+function setFilter(nextFilter) {
+  filter = nextFilter;
+  page = 0;
+  if (terminalPage) $('#terminalFilter').value = filter;
+  $('#chips').querySelectorAll('.chip').forEach((chip) => {
+    const selected = chip.dataset.f === filter;
+    chip.classList.toggle('on', selected);
+    chip.setAttribute('aria-pressed', String(selected));
   });
   renderGrid();
+}
+
+$('#chips').addEventListener('click', (e) => {
+  const button = e.target.closest('.chip');
+  if (button) setFilter(button.dataset.f);
 });
 
 init().catch((e) => {

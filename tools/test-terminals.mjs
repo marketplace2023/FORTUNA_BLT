@@ -137,7 +137,10 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await request(cashier, '/admin/api/terminals', { data: { name: ' vlt-05 ', password }, status: 409 });
     const play = terminal.play.id;
     const pay = `/admin/api/play-sessions/${play}/pay`;
+    const recoverPin = `/admin/api/play-sessions/${play}/recover-pin`;
     await panel.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    assert.equal('pin' in terminal.play, false);
+    assert.deepEqual(await request(cashier, recoverPin, { data: {} }), { pin });
     const { payments: [firstPayment] } = await request(cashier, accountingPath);
     assert.deepEqual(
       [firstPayment.sessionId, firstPayment.currency, firstPayment.method, firstPayment.amountCents, firstPayment.rateUnits, firstPayment.reference],
@@ -155,6 +158,8 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     });
     const otherMachine = await browser.newContext({ baseURL: origin });
     await request(otherMachine, '/api/terminal/login', { data: { agency: 'agencia_sur', name: 'VLT-SUR', password } });
+    await request(other, recoverPin, { data: {}, status: 404 });
+    await request(otherMachine, recoverPin, { data: {}, status: 401 });
     const second = await request(cashier, '/admin/api/terminals', { data: { name: 'VLT-06', password } });
     const secondMachine = await browser.newContext({ baseURL: origin });
     const secondScreen = await secondMachine.newPage();
@@ -181,7 +186,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await screen.getByRole('button', { name: 'Desbloquear' }).click();
     await screen.getByRole('link', { name: /Koi Dorado/ }).click();
     await screen.waitForURL('**/play/koi-dorado');
-    const { sessionId: access } = await request(machine, '/api/me');
+    let { sessionId: access } = await request(machine, '/api/me');
 
     const koiSpin = screen.getByRole('button', { name: 'GIRAR', exact: true });
     await koiSpin.waitFor({ timeout: 20000 });
@@ -204,6 +209,33 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await screen.getByRole('button', { name: 'Volver al lobby' }).press('Enter');
     const koi = screen.getByRole('link', { name: /Koi Dorado/ });
     await koi.waitFor();
+    const terminalOptions = terminalCard.getByRole('button', { name: 'Opciones de VLT-05' });
+    // Rebind the device to reproduce a locked terminal with a live play session.
+    await request(machine, '/api/terminal/logout', { data: { password } });
+    await request(machine, '/api/terminal/login', { data: { agency: username, name: terminal.name, password } });
+    await screen.reload();
+    await input.waitFor();
+    await terminalCard.getByText('En juego', { exact: true }).waitFor();
+    await terminalOptions.click();
+    await terminalCard.getByRole('button', { name: 'Ver PIN', exact: true }).click();
+    const displayedPin = panel.locator('#modal .terminal-pin');
+    await displayedPin.waitFor();
+    const recoveredPin = await displayedPin.textContent();
+    assert.equal(recoveredPin, pin);
+    await panel.keyboard.press('Escape');
+    await displayedPin.waitFor({ state: 'detached' });
+    await input.fill(recoveredPin);
+    await screen.getByRole('button', { name: 'Desbloquear' }).click();
+    await koi.waitFor();
+    const recoveredPlayer = await request(machine, '/api/me');
+    assert.equal(recoveredPlayer.id, play);
+    assert.equal(recoveredPlayer.balance, race.balance);
+    assert.notEqual(recoveredPlayer.sessionId, access);
+    access = recoveredPlayer.sessionId;
+    const pinConsultations = (await request(cashier, '/admin/api/ledger?type=admin'))
+      .filter((entry) => entry.action === 'terminal_pin_recover');
+    assert.equal(pinConsultations.length, 2);
+    assert.ok(pinConsultations.every((entry) => entry.playerId === play && entry.by === username && !('pin' in entry)));
     await screen.getByRole('link', { name: /Frutas Neón/ }).click();
     await screen.waitForURL('**/play/frutas-neon');
     await screen.getByRole('button', { name: 'GIRAR', exact: true }).waitFor({ timeout: 20000 });
@@ -212,6 +244,21 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await screen.waitForURL('**/terminal');
     const desktop = screen.viewportSize();
     await screen.setViewportSize({ width: 640, height: 400 });
+    const pageLabel = screen.locator('#catalogPage');
+    const firstCard = screen.locator('#grid .card').first();
+    await pageLabel.filter({ hasText: /Página 1 de/ }).waitFor();
+    const firstHref = await firstCard.getAttribute('href');
+    await firstCard.press('ArrowRight');
+    await pageLabel.filter({ hasText: /Página 2 de/ }).waitFor();
+    assert.notEqual(await firstCard.getAttribute('href'), firstHref);
+    assert.ok(await firstCard.evaluate((card) => card === document.activeElement));
+    await screen.keyboard.press('PageUp');
+    assert.equal(await firstCard.getAttribute('href'), firstHref);
+    assert.ok(await screen.evaluate(() => {
+      const controls = [...document.querySelectorAll('#grid .card, #catalogPager')];
+      return document.documentElement.scrollHeight === innerHeight
+        && controls.every((control) => control.getBoundingClientRect().bottom <= innerHeight);
+    }));
     const chanceArcadeIds = ['cara-de-plata', 'keno-estelar', 'nueve-en-el-salon'];
     const expansionArcadeIds = [
       'el-ultimo-atraco', 'cafe-de-altura',
@@ -242,7 +289,6 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
       assert.equal(alias.headers().location, `/play/${id}`);
     }
     const { catalogVersion } = await request(machine, '/api/terminal');
-    const terminalOptions = terminalCard.getByRole('button', { name: 'Opciones de VLT-05' });
     await terminalOptions.click();
     await terminalCard.getByRole('button', { name: 'Configurar juegos' }).click();
     const koiOption = panel.getByRole('checkbox', { name: 'Koi Dorado' });
@@ -327,6 +373,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     assert.equal(retry.payout, race.balance);
     assert.equal(retry.status, 'pending');
     assert.equal(retry.reference, ticket.reference);
+    await request(cashier, recoverPin, { data: {}, status: 409 });
     assert.equal((await request(secondMachine, '/api/terminal')).receipt, null);
     const { pending: [pending] } = await request(cashier, '/admin/api/terminals');
     assert.equal(pending.reference, ticket.reference);
@@ -343,6 +390,9 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     const next = await responses.find((response) => response.ok()).json();
     assert.equal(next.initial, 100);
     assert.notEqual(next.pin, pin);
+    const { pin: renewedPin } = await request(cashier, `/admin/api/play-sessions/${next.id}/pin`, { data: {} });
+    assert.notEqual(renewedPin, next.pin);
+    assert.deepEqual(await request(cashier, `/admin/api/play-sessions/${next.id}/recover-pin`, { data: {} }), { pin: renewedPin });
     await screen.getByRole('button', { name: 'Listo', exact: true }).click();
     await screen.getByLabel('PIN de juego').waitFor();
     assert.equal(await screen.locator('#ticketCode').count(), 0);
@@ -360,6 +410,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     const resumed = await request(secondMachine, '/api/me');
     assert.equal(resumed.id, play);
     assert.equal(resumed.balance, race.balance);
+    await request(cashier, recoverPin, { data: {}, status: 409 });
     assert.notEqual(resumed.sessionId, access);
     assert.equal((await request(secondMachine, resume, { data: ticket })).player.sessionId, resumed.sessionId);
     assert.equal((await request(secondMachine, '/api/history', { session: resumed.sessionId })).length, 2);
@@ -413,7 +464,7 @@ test('un ticket conserva el saldo y permite reanudar la sesión o cobrar una sol
     await request(cashier, recover, { data: { reference: finalTicket.reference }, status: 409 });
 
     await request(machine, '/api/terminal/unlock', { data: { sessionId: play, pin }, status: 409 });
-    const { player: nextPlayer } = await request(machine, '/api/terminal/unlock', { data: { sessionId: next.id, pin: next.pin } });
+    const { player: nextPlayer } = await request(machine, '/api/terminal/unlock', { data: { sessionId: next.id, pin: renewedPin } });
     await request(machine, '/api/spin', { data: { gameId: 'koi-dorado', bet: 1 }, session: access, status: 423 });
     assert.deepEqual(await request(machine, '/api/history', { session: nextPlayer.sessionId }), []);
     assert.equal((await request(machine, '/api/me')).balance, 100);

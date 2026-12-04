@@ -498,6 +498,7 @@ async function terminals(section) {
         handler();
       }, classes);
       if (!cashier()) menu.append(menuAction('Configurar juegos', () => configureGames(t)));
+      if (p && !p.usesTicket) menu.append(menuAction('Ver PIN', () => recoverPin(p)));
       if (t.payoutPending) menu.append(menuAction('Ver retiros', () => {
         search.value = t.name;
         drawPayments();
@@ -578,6 +579,20 @@ async function terminals(section) {
       el('div', { class: 'terminal-pin' }, play.pin),
       el('p', {}, `Recarga de ${bolivares(play.initial)}. Entrega este PIN al jugador.`),
       el('p', { class: 'mute mono' }, play.id));
+  }
+  async function recoverPin(play) {
+    const content = el('div', { role: 'status' }, 'Consultando PIN…');
+    openModal(`PIN · ${play.name}`, content);
+    modal.addEventListener('close', () => content.replaceChildren(), { once: true });
+    try {
+      const { pin } = await post(sessionPath(play, 'recover-pin'));
+      if (!modal.open || !content.isConnected) return;
+      content.replaceChildren(
+        el('div', { class: 'terminal-pin' }, pin),
+        el('p', {}, 'Introduce este PIN en la terminal para continuar la sesión.'));
+    } catch (err) {
+      if (modal.open && content.isConnected) content.replaceChildren(el('p', { class: 'err' }, err.message));
+    }
   }
   async function recharge(t, button) {
     button.disabled = true;
@@ -1026,6 +1041,7 @@ function describe(e) {
   if (e.type === 'play_paid') return `${session} · Pago registrado`;
   if (e.type === 'play_activate') return `${session} · Sesión activada`;
   if (e.type === 'play_pin') return `${session} · PIN renovado`;
+  if (e.type === 'admin' && e.action === 'terminal_pin_recover') return `${session} · PIN consultado`;
   if (e.type === 'admin' && e.action === 'terminal_ticket_recover') return `Código de ticket recuperado · ${e.detail.reference}`;
   if (e.type === 'credit') return `${e.username || e.playerId}: ${e.amount >= 0 ? '+' : ''}${money(e.amount)}${e.note ? ` · ${e.note}` : ''}`;
   if (e.type === 'admin') return `${e.action}${e.target ? ` → ${e.target}` : ''}${e.detail ? ` ${JSON.stringify(e.detail)}` : ''}`;
