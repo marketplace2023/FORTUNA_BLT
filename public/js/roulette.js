@@ -439,8 +439,7 @@ async function init() {
   for (const [key, property] of Object.entries({ bg1: '--deep', bg2: '--felt', accent: '--gold', ink: '--ink' })) {
     if (info.theme[key]) root.setProperty(property, info.theme[key]);
   }
-  if (info.theme.art) root.setProperty('--art', `url("${info.theme.art}")`);
-  wheel = createWheel($('#wheel'), rules);
+  wheel = await createWheel($('#wheel'), rules);
   selectedChip = units(info.defaultChip);
   buildTable();
   bindChipDrag();
