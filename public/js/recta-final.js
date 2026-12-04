@@ -2,6 +2,7 @@ import { Application, ImageSource, Texture, VideoSource } from 'pixi.js';
 import 'pixi.js/accessibility';
 import { api } from './api.js';
 import { createRaceCabinet } from './recta-final-view.js';
+import { bindLobbyKey } from './game-keyboard.js';
 
 const $ = id => document.getElementById(id);
 const cabinet = $('cabinet');
@@ -378,6 +379,11 @@ async function init() {
   }, 800);
 }
 
+bindLobbyKey(() => {
+  if (!$('race-outcome').hidden) $('outcome-dismiss').click();
+  else if (page !== 'board') showPage('board');
+  else leave();
+});
 init().catch(error => {
   if (view) { note(error.message); render(); }
   else $('loading').textContent = 'No se pudo iniciar el gabinete de Recta Final.';

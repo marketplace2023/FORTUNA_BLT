@@ -3,5 +3,7 @@ html, body { overflow: hidden; }
 body { margin: 0; background: #061110; color: #f7ebd5; font: 16px system-ui, sans-serif; }
 #arcade { position: fixed; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: clip; }
 canvas { display: block; touch-action: manipulation; }
+#arcade > canvas:focus { outline: none; }
+#arcade button:focus-visible { outline: 3px solid #fff6bd; outline-offset: 2px; }
 .sr-only { position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 a { color: #f5c980; }

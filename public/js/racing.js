@@ -3,6 +3,7 @@ import { RaceTrack } from './race-track.js';
 import { silkEmblem } from './racing-silks.js';
 import { Sound } from './sound.js';
 import { soundButton } from './skin-common.js';
+import { bindLobbyKey } from './game-keyboard.js';
 const $ = s => document.querySelector(s), ID = 'hipodromo-royale';
 const state = { card: null, selected: null, me: null, busy: false, result: null, stake: 1, betType: 'win', order: '' };
 const betTypes = { win: 'Ganador', place: 'Place', show: 'Show' };
@@ -348,4 +349,5 @@ async function init() {
   }
   await newCard();
 }
+bindLobbyKey();
 init().catch(e => { status(e.message); $('#refresh').disabled = false; });

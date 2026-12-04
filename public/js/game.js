@@ -3,6 +3,7 @@ import { Sound } from './sound.js';
 import { playSlotEffect, playSlotWin, setSlotTheme } from './slot-theme.js';
 import { createReelPresentation, soundButton } from './skin-common.js';
 import { cardFace, showChanceBonus } from './slot-chance.js';
+import { bindLobbyKey } from './game-keyboard.js';
 
 const $ = (s) => document.querySelector(s);
 const gameId = location.pathname.split('/').filter(Boolean).pop();
@@ -925,4 +926,8 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+bindLobbyKey(() => {
+  if (!$('#overlay').hidden && ovResolve) closeOverlay();
+  else $('.back').click();
+});
 init().catch(e => { toast(e.message || 'No se pudo cargar el juego. Recarga para volver a intentar.', 'error'); });

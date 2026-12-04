@@ -1,6 +1,7 @@
 import { api, el, money } from './api.js';
 import { Sound } from './sound.js';
 import { ZooWheel } from './zoo-wheel.js';
+import { bindLobbyKey } from './game-keyboard.js';
 
 const $ = selector => document.querySelector(selector);
 const ID = 'fortunazoo';
@@ -435,4 +436,5 @@ async function init() {
   S.busy = false;
   controls();
 }
+bindLobbyKey();
 init().catch(showError);

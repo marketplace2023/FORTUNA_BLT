@@ -2,6 +2,7 @@ import { api, el } from './api.js';
 import { Sound } from './sound.js';
 import { soundButton } from './skin-common.js';
 import { createWheel } from './roulette-wheel.js';
+import { bindLobbyKey } from './game-keyboard.js';
 
 const $ = (selector) => document.querySelector(selector);
 const UNIT = 10000;
@@ -473,6 +474,7 @@ $('#soundBtn').onclick = () => {
   soundButton(Sound.on);
   if (Sound.on) { Sound.init(); Sound.pluck(440); }
 };
+bindLobbyKey();
 init().catch((err) => {
   $('#resultTitle').textContent = 'Mesa no disponible';
   $('#resultDetail').textContent = err.message;

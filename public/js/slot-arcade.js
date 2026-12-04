@@ -216,8 +216,24 @@ async function start() {
     if (featureSummary) {
       featureSummary.textContent = state.featureStatus ?? describeChanceBoard(state.spin?.scene?.chanceBoard, info.symbols);
     }
+    const active = document.activeElement;
+    const focusedButton = host.contains(active) && active.matches('button');
+    const modalChanged = renderedModal !== state.modal;
+    if (modalChanged && state.modal && !renderedModal) {
+      menuOpener = focusedButton ? active.title : '';
+    }
+    renderedModal = state.modal;
     view.update(state);
     view.draw(state, performance.now());
+    if (modalChanged) {
+      queueMicrotask(() => {
+        app.render();
+        const buttons = [...host.querySelectorAll('button[title]')];
+        const target = state.modal ? buttons[0] : buttons.find((button) => button.title === menuOpener);
+        if (target) target.focus({ preventScroll: true });
+        else if (focusedButton) app.canvas.focus({ preventScroll: true });
+      });
+    }
   }
 
   function choose(index) {
@@ -452,6 +468,9 @@ async function start() {
       }
     },
   };
+  let renderedModal = null;
+  let menuOpener;
+  app.canvas.tabIndex = -1;
   const view = createArcadeView(app.stage, textures, actions, info, { koi, panda, skin, effect, bonusBackground });
   const resize = () => {
     view.resize(app, host);
@@ -654,18 +673,40 @@ async function start() {
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
-    if (state.modal) {
-      if (event.code === 'Escape') actions.close();
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    const { code } = event;
+    const confirm = code === 'Enter' || code === 'NumpadEnter' || code === 'Space';
+    if (event.repeat && (confirm || code === 'Escape' || code === 'KeyM')) {
+      event.preventDefault();
       return;
     }
-    if (event.code === 'Space' && event.target.closest?.('button, a')) return;
-    const shortcut = {
-      Space: state.canSkip && !state.auto ? actions.skip : actions.spin,
+    if (code === 'Escape') {
+      event.preventDefault();
+      if (state.modal && state.modal !== 'session') actions.close();
+      else actions.lobby();
+      return;
+    }
+    const direction = {
+      ArrowUp: -1, ArrowDown: 1,
+      ...(state.modal && { ArrowLeft: -1, ArrowRight: 1 }),
+    }[code];
+    if (direction || code === 'Tab') {
+      event.preventDefault();
+      const buttons = [...host.querySelectorAll('button[title]')];
+      const step = direction || (event.shiftKey ? -1 : 1);
+      const index = buttons.indexOf(document.activeElement);
+      const next = index < 0 ? (step > 0 ? 0 : buttons.length - 1)
+        : (index + step + buttons.length) % buttons.length;
+      buttons[next]?.focus({ preventScroll: true });
+      return;
+    }
+    if (state.modal || (confirm && host.contains(event.target) && event.target.matches('button, a'))) return;
+    const play = state.canSkip && !state.auto ? actions.skip : actions.spin;
+    const shortcut = confirm ? play : {
       ArrowLeft: () => actions.step(-1),
       ArrowRight: () => actions.step(1),
-      Escape: actions.settings,
-    }[event.code];
+      KeyM: actions.settings,
+    }[code];
     if (shortcut) {
       event.preventDefault();
       shortcut();

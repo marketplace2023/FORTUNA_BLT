@@ -25,6 +25,14 @@ En el primer arranque se crea el usuario `admin` con una contraseña aleatoria. 
 
 Variables de entorno: `PORT`, `DATA_DIR` (por defecto `./data`), `SITE_NAME`, `ADMIN_PASSWORD`.
 
+## Botones del gabinete
+
+Configura el controlador USB como teclado. Asigna **Tab** a Siguiente, **Enter** a Confirmar y **Esc** a Volver. **Shift + Tab** recorre los controles en sentido inverso. Para desbloquear la terminal con un PIN, el jugador necesita las teclas numéricas.
+
+- En el lobby, las **flechas** recorren las tarjetas y **Enter** (o **Espacio**) abre el juego. **←/→** pasan a la página vecina al llegar al extremo. **Página arriba/abajo** cambia de página directamente.
+- En las tragamonedas PixiJS, **←/→** cambian la apuesta y **↑/↓** recorren los botones. **Enter** o **Espacio** activan el botón enfocado. Sin un botón enfocado, giran, continúan cuando el juego ofrece esa opción o paran el juego automático. **M** abre Ajustes.
+- En los menús de las tragamonedas, las **flechas** recorren las opciones y **Esc** cierra el menú. Desde el juego, **Esc** vuelve al lobby.
+
 ## Agencia y terminales
 
 1. Registra una **agencia** en `/admin`. En **Terminales**, crea una máquina con un nombre único en la agencia, como **VLT-01**, y una contraseña propia.

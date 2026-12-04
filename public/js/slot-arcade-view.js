@@ -392,7 +392,7 @@ function mountDialog(root, width, height, portrait, textures, actions, modal, in
       key(body, 24, 421, (w - 56) / 2, 66, 'Juego automático', actions.auto, { size: 18 });
       key(body, w / 2 + 4, 421, (w - 56) / 2, 66, 'Historial', actions.history, { size: 18 });
     }
-    label(body, 'Espacio · girar     ←/→ · apuesta     Esc · cerrar', w / 2, h - 37, portrait ? 15 : 18, { color: muted });
+    label(body, 'Flechas · navegar     Enter · elegir     Esc · cerrar', w / 2, h - 37, portrait ? 15 : 18, { color: muted });
     return {
       overlay,
       veil,
@@ -767,14 +767,14 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
     const utilityWidth = portrait ? 75 : 55;
     key(cabinet, portrait ? 349 : 75, utilityY, utilityWidth, 55, 'Lobby', actions.lobby,
       { title: 'Volver al lobby', icon: 'lobby' });
-    key(cabinet, portrait ? 438 : 1310, utilityY, utilityWidth, 55, 'Pagos', actions.pay,
+    const pay = key(cabinet, portrait ? 438 : 1310, utilityY, utilityWidth, 55, 'Pagos', actions.pay,
       { title: 'Tabla de pagos', icon: 'pay' });
     if (multiplier) {
       const layer = new Container();
       cabinet.addChild(layer);
       flights = { layer, board, collect: null };
     }
-    keys = { amounts, status, next, ladder, multiplier, spin, down, up, settings, speed, auto, target, lockMap };
+    keys = { amounts, status, next, ladder, multiplier, spin, down, up, settings, pay, speed, auto, target, lockMap };
   }
 
   return {
@@ -864,6 +864,7 @@ export function createArcadeView(stage, textures, actions, info, { koi, panda, s
       keys.auto?.select(state.auto > 0);
       keys.auto?.text(state.auto ? 'PARAR' : 'AUTO');
       keys.settings.enable(!busy && !state.auto);
+      keys.pay.enable(!busy && !state.auto);
       keys.speed?.select(state.fast);
       keys.speed?.enable(!busy && !state.auto);
       keys.down.enable(canBet && state.betIndex > 0);

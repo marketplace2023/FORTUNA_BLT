@@ -141,6 +141,14 @@ function initCatalogPager() {
     const cards = [...grid.querySelectorAll('.card')];
     if (!cards.length) return;
     const enterGrid = event.target === document.body || event.target === catalog;
+    const index = cards.indexOf(event.target);
+    if (enterGrid || index >= 0) {
+      if (event.code === 'Space' || (enterGrid && event.key === 'Enter') || (event.repeat && event.key === 'Enter')) {
+        event.preventDefault();
+        if (!event.repeat) (cards[index] || cards[0]).click();
+        return;
+      }
+    }
     if (event.key === 'PageUp' || event.key === 'PageDown') {
       if (pager.hidden) return;
       event.preventDefault();
@@ -151,11 +159,17 @@ function initCatalogPager() {
 
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key];
     if (!step) return;
-    const index = cards.indexOf(event.target);
     if (index < 0 && !enterGrid) return;
     event.preventDefault();
     const next = index < 0 ? cards[0] : cards[index + step];
-    next?.focus({ preventScroll: true });
+    if (next) next.focus({ preventScroll: true });
+    else if (event.key === 'ArrowRight' && index === cards.length - 1 && page * pageSize + cards.length < filteredGames().length) {
+      turnPage(1);
+      grid.firstElementChild.focus({ preventScroll: true });
+    } else if (event.key === 'ArrowLeft' && index === 0 && page > 0) {
+      turnPage(-1);
+      grid.lastElementChild.focus({ preventScroll: true });
+    }
   });
 }
 
