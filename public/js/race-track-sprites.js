@@ -100,7 +100,7 @@ function mountStall(field, texture) {
 
 export function projectRaceRunner(entry, scene, camera, w, h) {
   const { lane, distance, finishMs } = entry;
-  const { leader, time, phase, firstCrossing } = scene;
+  const { leader, time, firstCrossing } = scene;
   const perspective = .74 + lane * .079;
   const span = Math.min(w, h * 2.12);
   const laneStep = Math.min(h * .047, span * .034);
@@ -108,12 +108,13 @@ export function projectRaceRunner(entry, scene, camera, w, h) {
     const x = w / 2 + span * (time - finishMs) * .000115 * perspective;
     return { x, y: h * .49 + laneStep * lane, size: span * .174 * perspective };
   }
-  const trail = Math.min(12, Math.max(0, leader - distance));
   if (camera === 'front') {
-    const depth = 1 / (1 + trail * .064);
-    const spread = 1 - Math.min(.27, phase * 1.4);
+    // A fixed camera projects each lane away from the vanishing point as its
+    // runner approaches. Changes in the leader's pace cannot pull it backwards.
+    const approach = Math.max(0, Math.min(1, distance / 160));
+    const depth = .65 / (1 - .40 * approach);
     return {
-      x: w / 2 + span * (lane - 3.5) * .112 * depth * spread,
+      x: w / 2 + span * (lane - 3.5) * .112 * depth,
       y: h * .46 + depth * Math.min(h * .39, span * .30),
       size: span * .192 * depth,
     };
@@ -129,6 +130,7 @@ export function projectRaceRunner(entry, scene, camera, w, h) {
       size: span * .173 * perspective,
     };
   }
+  const trail = Math.min(12, Math.max(0, leader - distance));
   const approach = scene.shot === 'finish' && firstCrossing;
   const frame = approach ? .59 : .73;
   return {
@@ -225,8 +227,7 @@ export async function mountRaceSprites(canvas, canvasOnly) {
         const texture = camera === 'front' ? art.frontPlate : camera === 'start' ? art.startPlate : art.metaPlate;
         plate.texture = texture ?? art.metaPlate;
         const scale = Math.max(w / plate.texture.width, h / plate.texture.height);
-        const push = camera === 'front' ? 1 + .035 * Math.sin(scene.leader * .034) : 1;
-        plate.scale.set(scale * push);
+        plate.scale.set(scale);
         plate.position.set(w / 2, h / 2);
       }
 

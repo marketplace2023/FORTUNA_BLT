@@ -91,6 +91,17 @@ try {
   assert(released.positions.every(({ x, y }, i) => x > launch.origins[i].x && y > launch.origins[i].y),
     'Every runner advances down and to the right, across the starting line');
   await page.screenshot({ path: path.join(output, 'starting-release.png') });
+  const frontAdvances = await page.evaluate(async () => {
+    const { projectRaceRunner } = await import('/js/race-track-sprites.js');
+    return [[1280, 720], [390, 690]].every(([width, height]) =>
+      qaScene.entries.every(entry => {
+        const before = projectRaceRunner({ ...entry, distance: 74 }, { leader: 75, phase: .47 }, 'front', width, height);
+        const after = projectRaceRunner({ ...entry, distance: 78 }, { leader: 87, phase: .55 }, 'front', width, height);
+        return after.y > before.y && after.size > before.size &&
+          Math.abs(after.x - width / 2) > Math.abs(before.x - width / 2);
+      }));
+  });
+  assert(frontAdvances, 'Frontal runners approach even when their gap to the leader grows');
   for (const [name, phase, shot] of [
     ['start', .035, 'start'], ['side', .27, 'side'], ['front', .52, 'front'],
     ['finish-approach', .90, 'finish'], ['finish', .989, 'finish'], ['official', 1, 'finish'],
