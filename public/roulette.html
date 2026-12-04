@@ -52,7 +52,7 @@
 
       <section class="betting" id="board" aria-label="Apuestas" tabindex="-1">
         <div class="board-head">
-          <div class="mode" role="group" aria-label="Vista de apuestas">
+          <div class="mode" data-arrow-nav role="group" aria-label="Vista de apuestas">
             <button type="button" data-mode="table" aria-pressed="true">Mesa</button>
             <button type="button" data-mode="inside" aria-pressed="false">Combinadas</button>
             <button type="button" data-mode="track" aria-pressed="false">Pista</button>
@@ -62,10 +62,10 @@
 
         <div class="chip-bar">
           <div><strong>Fichas</strong><small id="limits"></small></div>
-          <div class="chips" id="chips" role="group" aria-label="Valor de ficha"></div>
+          <div class="chips" id="chips" data-arrow-nav role="group" aria-label="Valor de ficha"></div>
         </div>
         <div class="board-surface">
-          <div class="classic" id="classic">
+          <div class="classic" id="classic" data-arrow-nav>
             <div class="numbers" id="numbers" role="group" aria-label="Plenos y columnas"></div>
             <div class="outside-table">
               <div class="dozens" id="dozens" role="group" aria-label="Docenas"></div>
@@ -78,20 +78,24 @@
               <select id="insideType"></select>
               <span id="insidePayout"></span>
             </div>
-            <div id="groups" class="groups"></div>
+            <div id="groups" class="groups" data-arrow-nav></div>
             <div class="pages" id="insidePages" hidden>
               <button id="insidePrev" type="button" aria-label="Combinaciones anteriores">‹</button>
               <span id="insidePage" role="status"></span>
               <button id="insideNext" type="button" aria-label="Combinaciones siguientes">›</button>
             </div>
           </div>
-          <div id="track" hidden>
+          <div id="track" data-arrow-nav hidden>
             <div class="track-pockets" id="trackPockets" role="group" aria-label="Plenos en el orden de la rueda"></div>
             <div class="calls" id="calls" role="group" aria-label="Apuestas de vecindad"></div>
           </div>
         </div>
 
-        <p class="message" id="message" role="status"></p>
+        <div class="board-foot">
+          <p class="message" id="message" role="status"></p>
+          <button type="button" id="keyboardHelp" class="keyboard-help" aria-haspopup="dialog"
+            aria-keyshortcuts="Shift+H">Atajos <kbd>Mayús + H</kbd></button>
+        </div>
       </section>
     </div>
 

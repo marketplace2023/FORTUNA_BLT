@@ -3,6 +3,7 @@ import { Sound } from './sound.js';
 import { soundButton } from './skin-common.js';
 import { createWheel } from './roulette-wheel.js';
 import { bindLobbyKey } from './game-keyboard.js';
+import { bindRouletteKeyboard, shortcuts, updateBettingTabStops } from './roulette-keyboard.js';
 
 const $ = (selector) => document.querySelector(selector);
 const UNIT = 10000;
@@ -17,6 +18,7 @@ const INSIDE = { split: 'Caballo', street: 'Transversal', trio: 'Trío con cero'
 const INSIDE_PAGE_SIZE = 24;
 const gameId = location.pathname.split('/').filter(Boolean)[1];
 const dlg = $('#dialog');
+const board = $('#board');
 let info, rules, wheel, user, storageKey;
 let selectedChip = 0;
 let stakes = new Map();
@@ -28,8 +30,18 @@ let pending = null;
 let busy = false;
 let mode = 'table';
 let insidePage = 0;
+let liftedBet = null;
 
 function setMessage(message = '') { $('#message').textContent = message; }
+
+function moveStake(source, target) {
+  if (source === target || !stakes.has(source)) return;
+  const next = new Map(stakes);
+  const value = next.get(source);
+  next.delete(source);
+  if (target) next.set(target, (next.get(target) || 0) + value);
+  edit(next);
+}
 
 function validateTotal(bets) {
   const total = totalOf(bets);
@@ -43,6 +55,7 @@ function edit(next) {
   if (error) { setMessage(error); return; }
   undoStack.push(stakes);
   stakes = next;
+  liftedBet = null;
   setMessage();
   Sound.init();
   Sound.pluck(587.33, 0, .018);
@@ -58,14 +71,13 @@ function addStakes(positions, chip = selectedChip) {
 }
 
 function bindChipDrag() {
-  const board = $('.board-surface');
-  const panel = $('#board');
+  const surface = $('.board-surface');
   let drag;
   let suppressClick = false;
 
   function destination(event) {
     const target = document.elementFromPoint(event.clientX, event.clientY);
-    return { bet: target?.closest('.bet:not(:disabled)'), outside: !board.contains(target) };
+    return { bet: target?.closest('.bet:not(:disabled)'), outside: !surface.contains(target) };
   }
 
   function finish(event, dropped) {
@@ -85,14 +97,10 @@ function bindChipDrag() {
       if (target) addStakes({ [target]: 1 }, value);
       return;
     }
-    if (id === target || (!target && !outside)) return;
-    const next = new Map(stakes);
-    next.delete(id);
-    if (target) next.set(target, (next.get(target) || 0) + value);
-    edit(next);
+    if (target || outside) moveStake(id, target);
   }
 
-  panel.addEventListener('pointerdown', (event) => {
+  board.addEventListener('pointerdown', (event) => {
     suppressClick = false;
     if (drag || busy || pending || !event.isPrimary || event.button !== 0) return;
     const source = event.target.closest('#chips button, .bet.has-stake');
@@ -102,7 +110,7 @@ function bindChipDrag() {
     drag = { source, id, value, pointer: event.pointerId, x: event.clientX, y: event.clientY };
     source.setPointerCapture(event.pointerId);
   });
-  panel.addEventListener('pointermove', (event) => {
+  board.addEventListener('pointermove', (event) => {
     if (drag?.pointer !== event.pointerId) return;
     if (!drag.ghost) {
       if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
@@ -119,26 +127,45 @@ function bindChipDrag() {
       drag.highlighted = bet;
     }
   });
-  panel.addEventListener('pointerup', (event) => finish(event, true));
-  panel.addEventListener('pointercancel', (event) => finish(event, false));
-  panel.addEventListener('lostpointercapture', (event) => finish(event, false));
-  panel.addEventListener('click', (event) => {
+  board.addEventListener('pointerup', (event) => finish(event, true));
+  board.addEventListener('pointercancel', (event) => finish(event, false));
+  board.addEventListener('lostpointercapture', (event) => finish(event, false));
+  board.addEventListener('click', (event) => {
     if (!suppressClick || !event.detail) return;
     suppressClick = false;
     event.preventDefault();
     event.stopImmediatePropagation();
   }, true);
-  panel.addEventListener('keydown', (event) => {
-    if (event.key !== 'Delete' || busy || pending) return;
-    const id = event.target.closest('.bet.has-stake')?.dataset.bet;
-    if (!id) return;
-    const next = new Map(stakes);
-    next.delete(id);
-    edit(next);
-  });
+}
+
+function updateLiftedBet(id, message) {
+  liftedBet = id;
+  setMessage(message);
+  sync();
+}
+
+function handleStakeKey(event) {
+  if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || busy || pending) return;
+  const id = event.target.closest('.bet:enabled')?.dataset.bet;
+  const moving = event.shiftKey && event.key === 'Enter';
+  if (!id || (!moving && event.key !== 'Delete')) return;
+  event.preventDefault();
+  if (event.repeat) return;
+  if (!moving) {
+    moveStake(id);
+  } else if (liftedBet && liftedBet !== id) {
+    moveStake(liftedBet, id);
+  } else if (liftedBet) {
+    updateLiftedBet(null, 'Movimiento cancelado.');
+  } else if (stakes.has(id)) {
+    updateLiftedBet(id, 'Elige otra casilla y pulsa Mayús + Entrar.');
+  } else {
+    setMessage('Elige primero una casilla con apuesta.');
+  }
 }
 
 function sync() {
+  const focused = document.activeElement;
   const locked = busy || Boolean(pending);
   for (const b of document.querySelectorAll('.bet')) {
     const { bet: id } = b.dataset;
@@ -147,6 +174,7 @@ function sync() {
     const boost = def.kind === 'straight' && lastResult?.boosts.find((x) => x.number === def.numbers[0]);
     b.disabled = locked;
     b.classList.toggle('has-stake', Boolean(value));
+    b.classList.toggle('is-lifted', id === liftedBet);
     b.classList.toggle('is-winner', Boolean(lastResult && def.numbers.includes(lastResult.number) && (value || def.kind === 'straight')));
     if (boost) b.dataset.mult = `×${boost.mult}`;
     else delete b.dataset.mult;
@@ -171,6 +199,11 @@ function sync() {
   $('#spin').disabled = busy || (!pending && (!total || total < units(info.minBet) || Boolean(validateTotal(stakes))));
   $('#spin span').textContent = busy ? 'Girando…' : pending ? 'Recuperar giro' : 'Girar';
   $('#spin').classList.toggle('is-spinning', busy);
+  updateBettingTabStops(board);
+  if (focused.disabled && $('#game').contains(focused)) {
+    const fallback = pending && !busy ? $('#spin') : $(`[data-mode="${mode}"]`);
+    fallback.focus();
+  }
 }
 
 function betButton(id, text, style = {}) {
@@ -214,7 +247,7 @@ function buildTable() {
     }, call.label, el('small', {}, `${count} fichas`)));
   }
   for (const value of info.chips) $('#chips').append(el('button', {
-    type: 'button', 'data-units': units(value), 'aria-label': `Ficha de ${value} créditos`,
+    type: 'button', tabindex: '-1', 'data-units': units(value), 'aria-label': `Ficha de ${value} créditos`,
     onclick: () => { selectedChip = units(value); sync(); },
   }, String(value).replace('.', ',')));
   $('#chips').style.setProperty('--chip-count', info.chips.length);
@@ -236,9 +269,11 @@ function renderInside() {
 }
 
 function changeInsidePage(page) {
+  const focused = document.activeElement;
   insidePage = page;
   renderInside();
   sync();
+  if (focused.disabled) $('#insidePages button:enabled')?.focus();
 }
 
 function switchMode(next) {
@@ -308,6 +343,7 @@ async function spin() {
     bets: [...stakes.entries()].map(([id, value]) => ({ id, amount: value / UNIT })),
   });
   busy = true;
+  liftedBet = null;
   const request = pending;
   setMessage();
   sync();
@@ -355,6 +391,22 @@ function showDialog(title, ...content) {
   $('#dialogTitle').textContent = title;
   $('#dialogBody').replaceChildren(...content);
   if (!dlg.open) dlg.showModal();
+  else dlg.querySelector('header button').focus();
+}
+
+function showKeyboardHelp() {
+  const rows = [
+    ['Tab / Mayús + Tab', 'Avanzar o retroceder entre grupos y controles.'],
+    ['Flechas', 'Recorrer vistas, fichas o casillas dentro del grupo.'],
+    ['1–9', 'Elegir una ficha por su posición desde las vistas, las fichas o las casillas.'],
+    ['Entrar / Espacio', 'Activar el control enfocado o colocar una ficha.'],
+    ['Supr', 'Retirar toda la apuesta de la casilla enfocada.'],
+    ['Mayús + Entrar', 'Recoger la apuesta de la casilla y colocarla en otra.'],
+    ['Esc', 'Cerrar el diálogo, cancelar el movimiento o volver al lobby.'],
+    ...shortcuts.map(([key, , label]) => [`Mayús + ${key}`, label]),
+  ];
+  showDialog('Atajos de teclado', el('dl', { class: 'keyboard-list' },
+    rows.flatMap(([key, label]) => [el('dt', {}, el('kbd', {}, key)), el('dd', {}, label)])));
 }
 
 function showRules() {
@@ -443,6 +495,7 @@ async function init() {
   selectedChip = units(info.defaultChip);
   buildTable();
   bindChipDrag();
+  board.addEventListener('keydown', handleStakeKey);
   if (pending) setMessage('Hay un giro pendiente de confirmar.');
   history = await api(`/api/history?game=${encodeURIComponent(gameId)}`).catch(() => []);
   if (history[0]?.stakes) previous = new Map(history[0].stakes.map(({ id, units: value }) => [id, value]));
@@ -453,12 +506,13 @@ async function init() {
     el('button', { type: 'button', onclick: showHistory }, 'Historial'),
     el('button', { type: 'button', onclick: showStats }, 'Estadísticas'),
     el('button', { type: 'button', onclick: showRules }, 'Reglas y pagos'),
+    el('button', { type: 'button', onclick: showKeyboardHelp }, 'Atajos de teclado'),
   ));
   $('#insideType').onchange = () => changeInsidePage(0);
   $('#insidePrev').onclick = () => changeInsidePage(insidePage - 1);
   $('#insideNext').onclick = () => changeInsidePage(insidePage + 1);
   document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => switchMode(b.dataset.mode); });
-  $('#undo').onclick = () => { stakes = undoStack.pop(); setMessage(); sync(); };
+  $('#undo').onclick = () => { stakes = undoStack.pop(); updateLiftedBet(null, ''); };
   $('#double').onclick = () => edit(new Map([...stakes].map(([id, value]) => [id, value * 2])));
   $('#repeat').onclick = () => edit(new Map(previous));
   $('#clear').onclick = () => edit(new Map());
@@ -473,7 +527,12 @@ $('#soundBtn').onclick = () => {
   soundButton(Sound.on);
   if (Sound.on) { Sound.init(); Sound.pluck(440); }
 };
-bindLobbyKey();
+$('#keyboardHelp').onclick = showKeyboardHelp;
+bindRouletteKeyboard($('#game'), board);
+bindLobbyKey(() => {
+  if (liftedBet) updateLiftedBet(null, 'Movimiento cancelado.');
+  else $('.lobby-link').click();
+});
 init().catch((err) => {
   $('#resultTitle').textContent = 'Mesa no disponible';
   $('#resultDetail').textContent = err.message;

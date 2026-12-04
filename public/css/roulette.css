@@ -222,6 +222,9 @@ h1 {
 #chips button:enabled, .bet.has-stake:enabled { cursor: grab; touch-action: none; user-select: none; }
 #chips button:enabled:active, .bet.has-stake:enabled:active { cursor: grabbing; }
 .bet.drop-target { outline: 2px solid #fff2ae; outline-offset: -3px; z-index: 2; filter: brightness(1.3); }
+.bet.is-lifted::before {
+  content: ""; position: absolute; inset: 5px; border: 2px dashed #8ae5db; pointer-events: none;
+}
 .stake-chip.dragged-chip {
   --chip-size: clamp(30px, 6dvh, 48px);
   position: fixed; inset: auto; translate: -50% -50%; z-index: 10; opacity: .92;
@@ -289,6 +292,17 @@ h1 {
 .chips [aria-pressed="true"] { outline: 2px solid #ffe6a1; outline-offset: 1px; box-shadow: 0 0 10px #ffca6e99, inset 0 -2px #0007; }
 .chips button:focus-visible { outline: 2px solid #fff; }
 .message { margin: 0; min-height: 1em; font-size: .75rem; line-height: 1.18; color: #ffdb9a; }
+.board-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; }
+.keyboard-help {
+  flex: none; margin-inline-start: auto; min-height: 0; padding: 2px 6px;
+  border-radius: 4px; font-size: .7rem; color: var(--ink);
+}
+.keyboard-help kbd { font: inherit; color: var(--gold); margin-inline-start: 3px; }
+.keyboard-list { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; }
+.keyboard-list dd { margin: 0; }
+@media (max-width: 480px), (max-height: 500px) {
+  .keyboard-help kbd { display: none; }
+}
 .actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(4px, .65vw, 11px); }
 .actions button {
   --face: #0071d5; --base: #00204d;

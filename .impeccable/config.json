@@ -89,6 +89,33 @@
         ],
         "createdAt": "2026-12-04T14:58:17.498Z",
         "reason": "Revisión de la terminal: el gradiente es un reflejo especular recortado al esmalte de los controles, visible en los botones de la referencia."
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "public/roulette.html"
+        ],
+        "createdAt": "2026-12-04T15:58:22.406Z",
+        "reason": "Revisión de Ruleta del Eclipse: la iluminación preexistente de la marquesina y la botonera reproduce el gabinete de Las Vegas de la referencia."
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "public/roulette.html"
+        ],
+        "createdAt": "2026-12-04T15:59:43.761Z",
+        "reason": "Ruleta del Eclipse: el reflejo superior de 3 px es el canto del bisel metálico de la marquesina existente."
+      },
+      {
+        "rule": "radial-halo",
+        "value": "*",
+        "files": [
+          "public/roulette.html"
+        ],
+        "createdAt": "2026-12-04T15:59:43.867Z",
+        "reason": "Ruleta del Eclipse: el reflejo rojo queda recortado a la marquesina iluminada del gabinete de Las Vegas solicitado."
       }
     ]
   }
