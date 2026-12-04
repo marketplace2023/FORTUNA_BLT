@@ -140,6 +140,9 @@ input:is([type="checkbox"], [type="radio"]) { width: 16px; height: 16px; margin:
 .form { display: grid; gap: 16px; }
 .form .check-label { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; }
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 16px; margin-top: 4px; border-top: 1px solid var(--line); }
+.payment-summary { display: grid; gap: 4px; }
+.payment-ticket { display: grid; gap: 8px; }
+.payment-summary p, .payment-instructions { margin: 0; }
 
 .operations-notice {
   display: flex;

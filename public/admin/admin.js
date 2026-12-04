@@ -445,11 +445,12 @@ async function terminals(section) {
               }
             }), recoveryStatus) : null;
           formDialog('Registrar pago', [
-            el('p', {}, `${p.name} · ${p.reference} · ${bolivares(actualPayout(p))}`),
-            shift ? el('p', { class: 'mute' }, `${shift.drawerName} · Efectivo en bolívares`) : null,
-            ticketInput ? el('label', {}, 'Código del ticket', ticketInput) : null,
-            recovery,
-            el('p', {}, 'Entrega el efectivo cuando el sistema confirme el retiro.'),
+            el('div', { class: 'payment-summary' },
+              el('p', {}, `${p.name} · ${p.reference} · ${bolivares(actualPayout(p))}`),
+              shift ? el('p', { class: 'mute' }, `${shift.drawerName} · Efectivo en bolívares`) : null),
+            ticketInput ? el('div', { class: 'payment-ticket' },
+              el('label', {}, 'Código del ticket', ticketInput), recovery) : null,
+            el('p', { class: 'payment-instructions' }, 'Entrega el efectivo cuando el sistema confirme el retiro.'),
           ], 'Confirmar pago', async ({ code }) => {
             const result = await post(sessionPath(p, 'pay'), { reference: p.reference, code, shiftId: shift?.id });
             if (result.alreadyPaid) {
